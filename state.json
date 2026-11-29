@@ -8441,6 +8441,16 @@
       "run_id": "46277190000",
       "stage": "request_finished",
       "token": "c0a5df7c94cd719857756f3623933049"
+    },
+    {
+      "admission_key": "digest:1de6a525979d6fe5dec8a33a31c1c9676bfe6df4",
+      "at": "2026-11-29T15:21:11.666Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "cc93ab947a953416da0fe2b5cc7320731a2de857f86456013f5656a77265591e",
+      "outcome": "published",
+      "release_key": "bdfd8342b2908f77a89b76d3118116b94fb7fcfe5bd46849290fcdf02cfcc493",
+      "run_id": "46277190000",
+      "stage": "completed"
     }
   ],
   "schema_version": 1,
