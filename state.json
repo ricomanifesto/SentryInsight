@@ -8388,6 +8388,14 @@
       "run_id": "46234379893",
       "stage": "request_finished",
       "token": "36a68c0daee45d4a5a172f3d3035cba1"
+    },
+    {
+      "admission_key": "run:46234379893",
+      "at": "2026-11-29T06:44:49.763Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "46234379893",
+      "stage": "completed"
     }
   ],
   "schema_version": 1,
