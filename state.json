@@ -8411,6 +8411,12 @@
       "run_id": "46277190000",
       "source_revision": "1de6a525979d6fe5dec8a33a31c1c9676bfe6df4",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:1de6a525979d6fe5dec8a33a31c1c9676bfe6df4",
+      "at": "2026-11-29T15:18:01.082Z",
+      "run_id": "46277190000",
+      "stage": "invoked"
     }
   ],
   "schema_version": 1,
