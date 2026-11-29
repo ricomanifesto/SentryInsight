@@ -17450,6 +17450,17 @@
       "release_key": "27f0b1cfc64c67bb0f70e88f40349e8e8f3fbee53a695b268522732a3f13f9ea",
       "release_ref": "bc0b1f409dbddf31082864c19b2ef61c35dea750",
       "stage": "serving"
+    },
+    {
+      "at": "2026-11-29T18:30:19.685Z",
+      "kind": "release",
+      "payload_digest": "e6ec02e42a79710152034486798c25f1171f9fe7754792ee84113497b6f12c0e",
+      "proof": "on",
+      "release_key": "98d72d0de18072e7a50d57cf759c02925b64916d1594a3b6aebb7b181d4ce015",
+      "release_ref": "5051bdfb87a9be9ed7ac59965f4e10fc20394805",
+      "source_revision": "6013f28ad3d0954eed382705350b3d5f238384cd",
+      "stage": "released",
+      "tree_digest": "da5a5c9caf780e4e828aa965e609693b5d7a69ca2bdfe852436c9ed6470f6d20"
     }
   ],
   "schema_version": 1,
