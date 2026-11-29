@@ -17188,6 +17188,17 @@
       "release_key": "0d7dae5057e29cdff3011d2903a715fe62fbaaf4d6ee2162747614ab82c601e5",
       "release_ref": "59cdaf952cd62324bcc42b2e1baed7c56acfafea",
       "stage": "serving"
+    },
+    {
+      "at": "2026-11-29T06:50:14.468Z",
+      "kind": "release",
+      "payload_digest": "ecb21a31da078f85528c404af28d2454fc9f8aa8816565ddc8dc4f43318465fb",
+      "proof": "on",
+      "release_key": "6a6aa0430070978ade3517990991349bb5f46916e3a4fe173837126af355de0b",
+      "release_ref": "3ec14ae1edaa2f7880bb76b07117672c3c91acbc",
+      "source_revision": "23693d5d6a5e7342c7e04146f84694f49e0780a7",
+      "stage": "released",
+      "tree_digest": "013cf49b13272aba36917873eddbfeade19eac98a5094c1f2902133fdbdf1328"
     }
   ],
   "schema_version": 1,
