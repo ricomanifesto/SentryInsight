@@ -17843,6 +17843,17 @@
       "release_key": "fc003d4dcacb309ddb022a71ed8c992780db8957bf7924837301a6694fba83f2",
       "release_ref": "61bee8c867c66ebfec864b4d8cad2962d1e3369e",
       "stage": "serving"
+    },
+    {
+      "at": "2026-11-30T09:34:49.708Z",
+      "kind": "release",
+      "payload_digest": "6eaa9c00fa95e4ce506e754164c76a322a0fe9a2be6a2d2aabf790b6fbef273a",
+      "proof": "on",
+      "release_key": "c3336b34b71c8a3ecccba1b8194fd6dbddb33a09397e9fd43a5ef546033ab37a",
+      "release_ref": "6705fc4d666c197e63ef11e361be7a5ed60a8199",
+      "source_revision": "b361f3fec82e04d93143d03640321b8bcb6bfd33",
+      "stage": "released",
+      "tree_digest": "32f4e116b978ee12f003ca186cc8f9f270ff490740336a524ee1078025fad562"
     }
   ],
   "schema_version": 1,
