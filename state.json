@@ -8653,6 +8653,16 @@
       "run_id": "46389631883",
       "stage": "request_finished",
       "token": "64a6d25d6d04573b903afa2af0696515"
+    },
+    {
+      "admission_key": "digest:d72941c184a801583677ff447e8f7fc7666d05ea",
+      "at": "2026-11-30T09:29:17.472Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "0a61bba17888dd4b8cf35e66f803252fa835019c3e3a4e849fe3dee87ab74639",
+      "outcome": "published",
+      "release_key": "a94b18127ae57bb85bca35117f624b1aa0b427cdf0dc19e3a3a9db9136772de0",
+      "run_id": "46389631883",
+      "stage": "completed"
     }
   ],
   "schema_version": 1,
