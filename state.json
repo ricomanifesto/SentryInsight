@@ -8788,6 +8788,12 @@
       "run_id": "46483064280",
       "source_revision": "342913c8bb94d3739633480b95bc100325e137af",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:342913c8bb94d3739633480b95bc100325e137af",
+      "at": "2026-11-30T18:24:18.496Z",
+      "run_id": "46483064280",
+      "stage": "invoked"
     }
   ],
   "schema_version": 1,
