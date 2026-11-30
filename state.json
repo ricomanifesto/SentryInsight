@@ -8551,6 +8551,16 @@
       "run_id": "46367038881",
       "stage": "request_finished",
       "token": "484e76a9cf339f236cdd29e634d94a45"
+    },
+    {
+      "admission_key": "digest:5f4892061ad60214edb8a17a17df86659143aa36",
+      "at": "2026-11-30T06:39:44.542Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "593607f0cdd00a05f29c0e54e2ac92d68be73a7f89707b4903a1d23f0e120317",
+      "outcome": "published",
+      "release_key": "5ad47c9b3bb5aefa32f43bed93d9c6b0aa4227b381ac10cb3a63cfaecaa1f962",
+      "run_id": "46367038881",
+      "stage": "completed"
     }
   ],
   "schema_version": 1,
