@@ -8570,6 +8570,12 @@
       "run_attempt": "1",
       "run_id": "46369287782",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "run:46369287782",
+      "at": "2026-11-30T06:56:04.018Z",
+      "run_id": "46369287782",
+      "stage": "invoked"
     }
   ],
   "schema_version": 1,
