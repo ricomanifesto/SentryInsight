@@ -8818,6 +8818,16 @@
       "run_id": "46483064280",
       "stage": "request_finished",
       "token": "70f104812a7ebb0e021d66059188a279"
+    },
+    {
+      "admission_key": "digest:342913c8bb94d3739633480b95bc100325e137af",
+      "at": "2026-11-30T18:27:45.494Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "254774d48a32fade444ba0f03efb46e8f8ce4bda54469cd756aaa86c35e8a7bb",
+      "outcome": "published",
+      "release_key": "a9d73cb2f6c6fd50820acf046068c1799d8e2376a15b39a4261a272a4cd2b4e6",
+      "run_id": "46483064280",
+      "stage": "completed"
     }
   ],
   "schema_version": 1,
