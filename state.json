@@ -19415,6 +19415,17 @@
       "release_key": "a22bcfff59243ac4ba412109e68a8eeedbe111c9728f85b6d26dbce8dbc5fa25",
       "release_ref": "3538e7e8a8a955fe66ddfc9a142c7b0d326018db",
       "stage": "serving"
+    },
+    {
+      "at": "2026-12-01T21:33:03.175Z",
+      "kind": "release",
+      "payload_digest": "4aab50fc21bf1c79fe8e27eaffc3448e01954deb05a2575b24ec404dadb6b380",
+      "proof": "on",
+      "release_key": "90e0e5dd7ed1dd5eb64b7d9892e0ca5efcd89955f02aae8623550bce69c03e4c",
+      "release_ref": "20c1f6f4867b9b18c5ad87e3290fd7ad2a16e6e8",
+      "source_revision": "be49447a186f200c5480feb222256c0f1e270be5",
+      "stage": "released",
+      "tree_digest": "d8476037358f9f5c51ceefe85b61ff7f29e3880d9c864cf4404a2d327485a0f6"
     }
   ],
   "schema_version": 1,
