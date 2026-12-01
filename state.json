@@ -9110,6 +9110,12 @@
       "run_id": "46646418521",
       "source_revision": "9a6cc9311156a2c7c0b9ddb3b76c947c0e878148",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:9a6cc9311156a2c7c0b9ddb3b76c947c0e878148",
+      "at": "2026-12-01T12:32:45.863Z",
+      "run_id": "46646418521",
+      "stage": "invoked"
     }
   ],
   "schema_version": 1,
