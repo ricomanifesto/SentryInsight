@@ -18498,6 +18498,17 @@
       "release_key": "722782429442f31a9d386d8d10b0046d696a3a6e89a5fbc36c0a630c6c14210b",
       "release_ref": "b3a73c83a4b8ae0bf50d409f6c64ec31d4584201",
       "stage": "serving"
+    },
+    {
+      "at": "2026-12-01T01:00:40.003Z",
+      "kind": "release",
+      "payload_digest": "60ec870e218d6f4b365f1e13cc7e7365027888b338235e74d97636cfdff1f314",
+      "proof": "on",
+      "release_key": "9ebed0c7e36cd163534b0be0b3b86f9512c7b0b0ad280247fc39c6f9606462b1",
+      "release_ref": "55f450075a28dc108dbb8fb09a1b7acd5c2d0266",
+      "source_revision": "f2802707e1e3c2d3fbf5c987cf0d8fdfd5098a7a",
+      "stage": "released",
+      "tree_digest": "d427277b27e1047813ca55ad1425664c71c0bb8737f7086b494cb37e58f065c0"
     }
   ],
   "schema_version": 1,
