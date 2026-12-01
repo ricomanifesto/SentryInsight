@@ -9220,6 +9220,12 @@
       "run_id": "46716070780",
       "source_revision": "8a4b2fcd99dad6093afa719aa736be05a53c1bc0",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:8a4b2fcd99dad6093afa719aa736be05a53c1bc0",
+      "at": "2026-12-01T18:38:21.875Z",
+      "run_id": "46716070780",
+      "stage": "invoked"
     }
   ],
   "schema_version": 1,
