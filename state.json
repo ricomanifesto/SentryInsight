@@ -8928,6 +8928,16 @@
       "run_id": "46547723705",
       "stage": "request_finished",
       "token": "00794458a51402ec2541a27d08a16db0"
+    },
+    {
+      "admission_key": "digest:cb4af797740e52e3f677cf40a1ddc053f97f6169",
+      "at": "2026-12-01T00:53:10.892Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "4c53f22142d1301642532a625b2bf5208a85d8f4ddcc5f4c859cf014d64cf18e",
+      "outcome": "published",
+      "release_key": "633126a1f107146c0d3df4801f63ddf940c0e5fe95278599d8a06c63063fc251",
+      "run_id": "46547723705",
+      "stage": "completed"
     }
   ],
   "schema_version": 1,
