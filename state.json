@@ -9140,6 +9140,16 @@
       "run_id": "46646418521",
       "stage": "request_finished",
       "token": "b509f3d909b62d86ca5542f1c1f37bf9"
+    },
+    {
+      "admission_key": "digest:9a6cc9311156a2c7c0b9ddb3b76c947c0e878148",
+      "at": "2026-12-01T12:35:52.048Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "44b64e90c39e4b8a351a4bd3e83ee8e7bd1933501c9646f210c92363d9511666",
+      "outcome": "published",
+      "release_key": "2db62aabeb3dac8e559b96cb15086761661b33de9ba3727bc4875855d388e37a",
+      "run_id": "46646418521",
+      "stage": "completed"
     }
   ],
   "schema_version": 1,
