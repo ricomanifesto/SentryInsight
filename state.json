@@ -9032,6 +9032,14 @@
       "run_id": "46593756530",
       "stage": "request_finished",
       "token": "9f7c0e01f8c6fa91691c83639f68293e"
+    },
+    {
+      "admission_key": "run:46593756530",
+      "at": "2026-12-01T07:02:03.826Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "46593756530",
+      "stage": "completed"
     }
   ],
   "schema_version": 1,
