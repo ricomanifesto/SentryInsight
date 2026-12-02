@@ -9360,6 +9360,16 @@
       "run_id": "46780911827",
       "stage": "request_finished",
       "token": "b2a7d797e4d9fb903ea198804d946fba"
+    },
+    {
+      "admission_key": "digest:c26b15c2a254f3b2f662c1a0d64919c511ddc556",
+      "at": "2026-12-02T00:50:07.463Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "e150b2401f9936db0a751be5e39440835fef7f07597e1593a97e14a1083f3b70",
+      "outcome": "published",
+      "release_key": "91e55c7fa887bd9d830b7ed803781348f46d588041accac402e570d09a5ba5f8",
+      "run_id": "46780911827",
+      "stage": "completed"
     }
   ],
   "schema_version": 1,
