@@ -9652,6 +9652,12 @@
       "run_id": "46972970826",
       "source_revision": "edd45636e273539f0da66ec05a3e2308ead8d56e",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:edd45636e273539f0da66ec05a3e2308ead8d56e",
+      "at": "2026-12-02T21:23:29.048Z",
+      "run_id": "46972970826",
+      "stage": "invoked"
     }
   ],
   "schema_version": 1,
