@@ -9370,6 +9370,15 @@
       "release_key": "91e55c7fa887bd9d830b7ed803781348f46d588041accac402e570d09a5ba5f8",
       "run_id": "46780911827",
       "stage": "completed"
+    },
+    {
+      "admission_key": "run:46827898656",
+      "at": "2026-12-02T06:55:44.945Z",
+      "binding": "none",
+      "event": "schedule",
+      "run_attempt": "1",
+      "run_id": "46827898656",
+      "stage": "admitted"
     }
   ],
   "schema_version": 1,
