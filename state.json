@@ -9682,6 +9682,16 @@
       "run_id": "46972970826",
       "stage": "request_finished",
       "token": "8fd58e2163fbfd004eaf1ce74bd11545"
+    },
+    {
+      "admission_key": "digest:edd45636e273539f0da66ec05a3e2308ead8d56e",
+      "at": "2026-12-02T21:26:10.046Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "319c50b153281d5f8fc8cdba164da6e26db7b99add9ad8eee9035f16666ced29",
+      "outcome": "published",
+      "release_key": "36898e6a35c62ae05dc10588df3772f0fedc195f0b6ca5455f720c5146694520",
+      "run_id": "46972970826",
+      "stage": "completed"
     }
   ],
   "schema_version": 1,
