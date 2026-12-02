@@ -9385,6 +9385,17 @@
       "at": "2026-12-02T06:55:47.474Z",
       "run_id": "46827898656",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "run:46827898656",
+      "at": "2026-12-02T06:55:56.555Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "2800bc614d7522f17190d98de5ad18ec01438149662c79cdb28e40b153250c5a",
+      "revision": "76b2897022529f2058e65e74d8344df25c011438",
+      "run_id": "46827898656",
+      "stage": "request_reserved",
+      "token": "62bca7727eaedcd68f39679732bada6f"
     }
   ],
   "schema_version": 1,
