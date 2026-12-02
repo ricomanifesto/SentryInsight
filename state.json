@@ -9637,6 +9637,21 @@
       "release_key": "eb9df1950abd068bfdcc48a7ddeb88510eccf27d30ecb4d686ab42e0561c12f6",
       "run_id": "46941804007",
       "stage": "completed"
+    },
+    {
+      "admission_key": "digest:edd45636e273539f0da66ec05a3e2308ead8d56e",
+      "at": "2026-12-02T21:23:27.344Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "319c50b153281d5f8fc8cdba164da6e26db7b99add9ad8eee9035f16666ced29",
+      "event": "repository_dispatch",
+      "feed_sha256": "05d58339ec018c6d7f298659177d300afa3a36577af841b3822a291796fadbe9",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/19b3016c156ed8746b4f354bf7929dc94e831634/site/feed.xml",
+      "release_key": "36898e6a35c62ae05dc10588df3772f0fedc195f0b6ca5455f720c5146694520",
+      "release_ref": "19b3016c156ed8746b4f354bf7929dc94e831634",
+      "run_attempt": "1",
+      "run_id": "46972970826",
+      "source_revision": "edd45636e273539f0da66ec05a3e2308ead8d56e",
+      "stage": "admitted"
     }
   ],
   "schema_version": 1,
