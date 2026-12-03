@@ -9870,6 +9870,17 @@
       "at": "2026-12-03T09:25:25.066Z",
       "run_id": "47075102090",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:b6f1931b2c4faa1d00b71e77d07d2acde345af8d",
+      "at": "2026-12-03T09:25:31.540Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "0772f6d56d8b4cc8338197c719449849310eb5c7a5c5b4d76f4390e671bcf0d9",
+      "revision": "ff3e29197a8137cc7cb0ada93f0b9177a681a2a2",
+      "run_id": "47075102090",
+      "stage": "request_reserved",
+      "token": "6aa533f5274921791b6b1bb7d88ef013"
     }
   ],
   "schema_version": 1,
