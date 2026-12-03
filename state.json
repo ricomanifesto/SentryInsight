@@ -9864,6 +9864,12 @@
       "run_id": "47075102090",
       "source_revision": "b6f1931b2c4faa1d00b71e77d07d2acde345af8d",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:b6f1931b2c4faa1d00b71e77d07d2acde345af8d",
+      "at": "2026-12-03T09:25:25.066Z",
+      "run_id": "47075102090",
+      "stage": "invoked"
     }
   ],
   "schema_version": 1,
