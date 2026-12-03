@@ -9841,6 +9841,14 @@
       "run_id": "47053452676",
       "stage": "request_finished",
       "token": "279692985f7123e98180578a40346fe2"
+    },
+    {
+      "admission_key": "run:47053452676",
+      "at": "2026-12-03T07:00:52.997Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "47053452676",
+      "stage": "completed"
     }
   ],
   "schema_version": 1,
