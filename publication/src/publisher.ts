@@ -1,0 +1,990 @@
+import { Effect, Schedule } from "effect";
+
+import { buildArtifactTree, extractPayload } from "./artifact";
+import { inventoryOfDir, sha256 } from "./canonical";
+import { PublicationState, SiteConfig, ConsumerConfig, loadSiteConfig } from "./config";
+import { PublisherError, errorMessage, isCompareAndSetLost } from "./errors";
+import { createGit } from "./git";
+import { FetchUrlFn, ProofResult, proveServing } from "./proof";
+import {
+  BuiltDescriptor,
+  LAYOUT,
+  ReleaseDescriptor,
+  SHA1,
+  buildDescriptor,
+  parseDescriptor,
+} from "./release";
+import {
+  NowFn,
+  SleepFn,
+  defaultNow,
+  defaultSleep,
+  runEffectPromise,
+  withTempDir,
+} from "./runtime";
+import { StateRecord, createStore } from "./store";
+
+const RELEASE_STAGES = new Set([
+  "released",
+  "serving",
+  "verification-failed",
+  "failed-attested",
+  "alias-regressed",
+]);
+const TERMINAL_DELIVERY = new Set([
+  "sent",
+  "ineligible",
+  "not-applicable",
+  "superseded",
+]);
+const MAX_ADVANCE_ATTEMPTS = 5;
+
+export interface ArtifactHistoryEntry {
+  readonly commit: string;
+  readonly releaseKey: string;
+  readonly kind?: string;
+  readonly sourceRevision?: string;
+  readonly payloadDigest?: string;
+  readonly proof?: string;
+}
+
+export interface PublisherContext {
+  readonly tip: string | null;
+  readonly entries: Array<ArtifactHistoryEntry>;
+  records: Array<StateRecord>;
+  readonly boundary: ArtifactHistoryEntry | null;
+}
+
+export interface PublisherHooks {
+  beforeDelivery?: () => Promise<void> | void;
+  afterDispatch?: (consumer: ConsumerConfig) => Promise<void> | void;
+  beforeArtifactPush?: () => Promise<void> | void;
+  afterArtifactPush?: () => Promise<void> | void;
+}
+
+export interface CreatePublisherOptions {
+  readonly repoRoot: string;
+  readonly remote: string;
+  readonly config: Readonly<SiteConfig>;
+  readonly buildPayload: (params: {
+    readonly sourceRevision: string;
+  }) => Promise<{
+    readonly payloadDir: string;
+    readonly contentIdentity: Record<string, unknown>;
+  }>;
+  readonly fetchUrl: FetchUrlFn;
+  readonly dispatch?: (
+    consumer: ConsumerConfig,
+    payload: Record<string, unknown>,
+  ) => Promise<void> | void;
+  readonly readMainHeadPublication?: () =>
+    | Promise<PublicationState | null | undefined>
+    | PublicationState
+    | null
+    | undefined;
+  readonly readPublication?: (revision: string) => PublicationState;
+  readonly contentIdentityAt?: (
+    revision: string,
+  ) => Promise<{ readonly digest_content_digest: string }>;
+  readonly proofAttempts?: number;
+  readonly proofBaseDelayMs?: number;
+  readonly sleep?: SleepFn;
+  readonly now?: NowFn;
+  readonly gitEnv?: NodeJS.ProcessEnv;
+  readonly hooks?: PublisherHooks;
+  readonly log?: (message: string) => void;
+}
+
+export function createPublisher(options: CreatePublisherOptions) {
+  const {
+    repoRoot,
+    remote,
+    config,
+    buildPayload,
+    fetchUrl,
+    dispatch,
+    readMainHeadPublication,
+    readPublication,
+    contentIdentityAt,
+    proofAttempts = 6,
+    proofBaseDelayMs = 10000,
+    sleep = defaultSleep,
+    now = defaultNow,
+    gitEnv = process.env,
+    hooks = {},
+    log = () => {},
+  } = options;
+
+  const git = createGit(repoRoot, { env: gitEnv });
+  const branch = config.artifact_branch;
+  const store = createStore({
+    git,
+    remote,
+    branch: config.state_branch,
+    site: config.site,
+    now,
+  });
+  const consumers = config.consumers || [];
+
+  const publicationAt =
+    readPublication ||
+    ((revision: string) => {
+      const text = git.showFile(revision, "publication/site.json", {
+        encoding: "utf8",
+      });
+      if (!text) {
+        throw new PublisherError({
+          message: `publication/site.json is missing at ${revision}`,
+        });
+      }
+      return loadSiteConfig(text).publication;
+    });
+
+  const identityAt =
+    contentIdentityAt ||
+    (async (revision: string) => {
+      const built = await buildPayload({ sourceRevision: revision });
+      return built.contentIdentity as { readonly digest_content_digest: string };
+    });
+
+  function history(tip: string | null): Array<ArtifactHistoryEntry> {
+    if (!tip) return [];
+    const output = git.run([
+      "log",
+      "--first-parent",
+      "--reverse",
+      "--format=%H%x1f%B%x1e",
+      tip,
+    ]);
+    return output
+      .split("\x1e")
+      .map((chunk) => chunk.trim())
+      .filter(Boolean)
+      .map((chunk) => {
+        const [commit, body = ""] = chunk.split("\x1f");
+        const trailer = (name: string) =>
+          body.match(new RegExp(`^${name}: (\\S+)$`, "m"))?.[1];
+        return {
+          commit,
+          releaseKey: trailer("Release-Key") || "",
+          kind: trailer("Kind"),
+          sourceRevision: trailer("Source-Revision"),
+          payloadDigest: trailer("Payload-Digest"),
+          proof: trailer("Proof"),
+        };
+      });
+  }
+
+  async function readContext(): Promise<PublisherContext> {
+    const tip = git.fetchBranch(remote, branch);
+    const entries = history(tip);
+    const { records } = await store.read();
+    return {
+      tip,
+      entries,
+      records,
+      boundary: entries.find((entry) => entry.proof === "on") || null,
+    };
+  }
+
+  const recordsFor = (records: ReadonlyArray<StateRecord>, commit: string) =>
+    records.filter((record) => record.release_ref === commit);
+
+  function releaseStatus(
+    records: ReadonlyArray<StateRecord>,
+    entry: ArtifactHistoryEntry | undefined,
+  ): string {
+    if (!entry) return "none";
+    if (entry.proof === "off") return "pre-boundary";
+    const stages = recordsFor(records, entry.commit)
+      .map((record) => String(record.stage))
+      .filter((stage) => RELEASE_STAGES.has(stage));
+    if (stages.includes("failed-attested")) return "failed-attested";
+    if (stages.includes("alias-regressed")) return "alias-regressed";
+    if (stages.includes("serving")) return "serving";
+    if (stages.includes("verification-failed")) return "verification-failed";
+    if (stages.includes("released")) return "released";
+    return "unrecorded";
+  }
+
+  const isTerminal = (status: string) =>
+    [
+      "none",
+      "pre-boundary",
+      "serving",
+      "failed-attested",
+      "alias-regressed",
+    ].includes(status);
+
+  function descriptorOf(commit: string): {
+    readonly bytes: Buffer;
+    readonly descriptor: ReleaseDescriptor;
+  } {
+    const bytes = git.showFile(commit, LAYOUT.descriptor);
+    if (!bytes) {
+      throw new PublisherError({
+        message: `${commit} has no release descriptor`,
+      });
+    }
+    return { bytes, descriptor: parseDescriptor(bytes) };
+  }
+
+  function payloadEntriesOf(commit: string) {
+    const entries = git
+      .listTree(commit)
+      .filter((entry) => entry.path.startsWith(LAYOUT.payloadPrefix));
+    const blobs = git.readBlobs(entries.map((entry) => entry.oid));
+    return entries.map((entry, index) => ({
+      path: entry.path.slice(LAYOUT.payloadPrefix.length),
+      sha256: sha256(blobs[index]),
+      bytes: blobs[index].length,
+    }));
+  }
+
+  const record = (records: ReadonlyArray<StateRecord>) =>
+    store.append(() => records);
+
+  async function prove(
+    entry: Pick<ArtifactHistoryEntry, "commit" | "releaseKey">,
+    attempts = proofAttempts,
+  ): Promise<ProofResult> {
+    const { bytes } = descriptorOf(entry.commit);
+    return proveServing({
+      config,
+      release: {
+        releaseKey: entry.releaseKey,
+        releaseRef: entry.commit,
+        descriptorBytes: bytes,
+        payloadEntries: payloadEntriesOf(entry.commit),
+      },
+      fetchUrl,
+      attempts,
+      baseDelayMs: proofBaseDelayMs,
+      sleep,
+      now,
+    });
+  }
+
+  async function recordProof(
+    entry: Pick<ArtifactHistoryEntry, "commit" | "releaseKey">,
+  ): Promise<ProofResult> {
+    const proof = await prove(entry);
+    await record([
+      {
+        stage: proof.ok ? "serving" : "verification-failed",
+        release_key: entry.releaseKey,
+        release_ref: entry.commit,
+        proof,
+      },
+    ]);
+    log(
+      `${entry.releaseKey}: ${proof.ok ? "serving" : `verification failed: ${proof.failures.join("; ")}`}`,
+    );
+    return proof;
+  }
+
+  // ----- downstream delivery (sites with consumers) -----
+
+  function deliveryStatuses(
+    records: ReadonlyArray<StateRecord>,
+    releaseKey: string,
+    consumer: string,
+  ): Array<string> {
+    return records
+      .filter(
+        (r) =>
+          r.stage === "delivery" &&
+          r.release_key === releaseKey &&
+          r.consumer === consumer,
+      )
+      .map((r) => String(r.status));
+  }
+
+  function lastDelivered(
+    records: ReadonlyArray<StateRecord>,
+    consumer: string,
+  ): unknown {
+    let value: unknown = null;
+    for (const r of records) {
+      if (r.stage === "seed" && r.consumer === consumer) {
+        value = r.last_delivered;
+      }
+      if (
+        r.stage === "delivery" &&
+        r.consumer === consumer &&
+        r.status === "sent"
+      ) {
+        value = r.digest_content_digest;
+      }
+    }
+    return value;
+  }
+
+  async function sendBlocker(
+    entry: Pick<ArtifactHistoryEntry, "commit" | "releaseKey">,
+  ): Promise<string | null> {
+    const tip = git.fetchBranch(remote, branch);
+    if (tip !== entry.commit) return `artifact branch moved to ${tip}`;
+    const mainHead = readMainHeadPublication
+      ? await readMainHeadPublication()
+      : null;
+    if (mainHead?.mode !== "active") {
+      return `main head publication is ${mainHead?.mode ?? "unknown"}`;
+    }
+    const proof = await prove(entry, 1);
+    if (!proof.ok) return `release is not proved serving now: ${proof.failures[0]}`;
+    return null;
+  }
+
+  async function deliver(
+    ctx: PublisherContext,
+    entry: Pick<ArtifactHistoryEntry, "commit" | "releaseKey">,
+  ): Promise<{ readonly status: string; readonly reason?: string }> {
+    if (consumers.length === 0) return { status: "no-consumers" };
+    if (hooks.beforeDelivery) await hooks.beforeDelivery();
+    const { descriptor } = descriptorOf(entry.commit);
+    let { records } = await store.read();
+
+    const supersede: Array<StateRecord> = [];
+    for (const older of ctx.entries.slice(0, -1)) {
+      for (const consumer of consumers) {
+        const statuses = deliveryStatuses(
+          records,
+          older.releaseKey,
+          consumer.name,
+        );
+        const latestStatus = statuses.at(-1);
+        if (latestStatus && !TERMINAL_DELIVERY.has(latestStatus)) {
+          supersede.push({
+            stage: "delivery",
+            release_key: older.releaseKey,
+            consumer: consumer.name,
+            status: "superseded",
+            by: entry.releaseKey,
+          });
+        }
+      }
+    }
+    if (supersede.length > 0) records = (await record(supersede)).records;
+
+    if (descriptor.kind === "rollback") {
+      const additions = consumers
+        .filter(
+          (consumer) =>
+            deliveryStatuses(records, entry.releaseKey, consumer.name).length ===
+            0,
+        )
+        .map((consumer) => ({
+          stage: "delivery",
+          release_key: entry.releaseKey,
+          consumer: consumer.name,
+          status: "not-applicable",
+        }));
+      if (additions.length > 0) await record(additions);
+      return { status: "not-applicable" };
+    }
+    if (descriptor.publication_mode.mode !== "active") {
+      return { status: "legacy-notifier" };
+    }
+    const mainHead = readMainHeadPublication
+      ? await readMainHeadPublication()
+      : null;
+    if (mainHead?.mode !== "active") {
+      await record([
+        {
+          stage: "delivery-summary",
+          release_key: entry.releaseKey,
+          status: "awaiting-authority",
+          main_head_mode: mainHead?.mode ?? null,
+        },
+      ]);
+      return { status: "awaiting-authority" };
+    }
+
+    const identity = descriptor.content_identity;
+    const payload = {
+      schema: "sentrydigest-release/v1",
+      site: config.site,
+      release_key: entry.releaseKey,
+      release_ref: entry.commit,
+      source_revision: descriptor.source_revision,
+      payload_digest: descriptor.payload_digest,
+      digest_content_digest: identity.digest_content_digest,
+      feed_sha256: identity.feed_sha256,
+      news_data_sha256: identity.news_data_sha256,
+    };
+    const base = { stage: "delivery", release_key: entry.releaseKey };
+    let failed = false;
+    for (const consumer of consumers) {
+      ({ records } = await store.read());
+      const statuses = deliveryStatuses(records, entry.releaseKey, consumer.name);
+      const latest = statuses.at(-1);
+      if (latest && TERMINAL_DELIVERY.has(latest)) continue;
+      if (
+        latest === undefined &&
+        lastDelivered(records, consumer.name) === identity.digest_content_digest
+      ) {
+        await record([
+          {
+            ...base,
+            consumer: consumer.name,
+            status: "ineligible",
+            digest_content_digest: identity.digest_content_digest,
+          },
+        ]);
+        continue;
+      }
+      const blocker = await sendBlocker(entry);
+      if (blocker) {
+        await record([
+          {
+            stage: "delivery-summary",
+            release_key: entry.releaseKey,
+            release_ref: entry.commit,
+            status: "held",
+            reason: blocker,
+          },
+        ]);
+        log(`${entry.releaseKey}: delivery held: ${blocker}`);
+        return { status: "held", reason: blocker };
+      }
+      if (latest === undefined) {
+        await record([{ ...base, consumer: consumer.name, status: "pending" }]);
+      } else if (latest === "sending") {
+        await record([{ ...base, consumer: consumer.name, status: "uncertain" }]);
+      }
+      await record([{ ...base, consumer: consumer.name, status: "sending" }]);
+      try {
+        if (!dispatch) {
+          throw new PublisherError({ message: "dispatch callback is not configured" });
+        }
+        await dispatch(consumer, payload);
+      } catch (error) {
+        failed = true;
+        await record([
+          {
+            ...base,
+            consumer: consumer.name,
+            status: "failed",
+            reason: errorMessage(error),
+          },
+        ]);
+        continue;
+      }
+      if (hooks.afterDispatch) await hooks.afterDispatch(consumer);
+      await record([
+        {
+          ...base,
+          consumer: consumer.name,
+          status: "sent",
+          digest_content_digest: identity.digest_content_digest,
+        },
+      ]);
+    }
+    const status = failed ? "partial" : "delivered";
+    await record([
+      { stage: "delivery-summary", release_key: entry.releaseKey, status },
+    ]);
+    return { status };
+  }
+
+  // ----- releases -----
+
+  async function stagePayload(
+    sourceRevision: string,
+    publication: PublicationState,
+  ) {
+    const { payloadDir, contentIdentity } = await buildPayload({
+      sourceRevision,
+    });
+    const entries = inventoryOfDir(payloadDir);
+    const built = buildDescriptor({
+      config,
+      kind: "release",
+      sourceRevision,
+      sourceCommittedAt: new Date(git.commitDate(sourceRevision)).toISOString(),
+      publicationMode: publication,
+      payloadEntries: entries,
+      contentIdentity,
+    });
+    return { ...built, payloadDir, entries };
+  }
+
+  function commitMessage(built: BuiltDescriptor, treeDigest: string): string {
+    const d = built.descriptor;
+    return [
+      `Release ${d.site} ${d.kind} of ${d.source_revision.slice(0, 12)}`,
+      "",
+      `Release-Key: ${built.releaseKey}`,
+      `Kind: ${d.kind}`,
+      `Source-Revision: ${d.source_revision}`,
+      `Payload-Digest: ${d.payload_digest}`,
+      `Tree-Digest: ${treeDigest}`,
+      `Proof: ${d.publication_mode.proof}`,
+      "",
+    ].join("\n");
+  }
+
+  async function advance(
+    ctx: PublisherContext,
+    built: BuiltDescriptor & { readonly payloadDir: string },
+    params: { readonly sourceRevision: string },
+  ): Promise<Record<string, unknown>> {
+    const { sourceRevision } = params;
+    const tipEntry = ctx.entries.at(-1);
+    const status = releaseStatus(ctx.records, tipEntry);
+    if (!isTerminal(status)) {
+      await record([
+        {
+          stage: "held",
+          release_key: built.releaseKey,
+          source_revision: sourceRevision,
+          tip_release_key: tipEntry?.releaseKey,
+          tip_status: status,
+        },
+      ]);
+      return {
+        outcome: "held",
+        release_key: built.releaseKey,
+        tip_status: status,
+      };
+    }
+    const tree = buildArtifactTree({
+      payloadDir: built.payloadDir,
+      descriptorBytes: built.bytes,
+    });
+    const commit = git.commitFiles(tree.files, {
+      parent: ctx.tip,
+      message: commitMessage(built, tree.treeDigest),
+    });
+    if (hooks.beforeArtifactPush) await hooks.beforeArtifactPush();
+    git.pushBranch(remote, commit, branch, ctx.tip);
+    if (hooks.afterArtifactPush) await hooks.afterArtifactPush();
+    await record([
+      {
+        stage: "released",
+        release_key: built.releaseKey,
+        release_ref: commit,
+        kind: built.descriptor.kind,
+        source_revision: sourceRevision,
+        payload_digest: built.payloadDigest,
+        tree_digest: tree.treeDigest,
+        proof: built.descriptor.publication_mode.proof,
+      },
+    ]);
+    const entry = {
+      commit,
+      releaseKey: built.releaseKey,
+      proof: built.descriptor.publication_mode.proof,
+    };
+    if (entry.proof === "off") {
+      return {
+        outcome: "released",
+        release_key: built.releaseKey,
+        release_ref: commit,
+      };
+    }
+    const proof = await recordProof(entry);
+    if (proof.ok) await deliver(await readContext(), entry);
+    return {
+      outcome: proof.ok ? "serving" : "verification-failed",
+      release_key: built.releaseKey,
+      release_ref: commit,
+      proof,
+    };
+  }
+
+  // Uses Effect.acquireRelease / Scope so rollback staging directories are
+  // always removed even if extraction, descriptor validation or advance fails.
+  function rollbackRelease(
+    ctx: PublisherContext,
+    target: ArtifactHistoryEntry,
+    reason: string,
+  ): Promise<Record<string, unknown>> {
+    return runEffectPromise(
+      withTempDir("publication-rollback-", (scratch) =>
+        Effect.tryPromise({
+          try: async () => {
+            const top = ctx.entries.at(-1);
+            const payloadDir = extractPayload(git, target.commit, scratch);
+            const { descriptor } = descriptorOf(target.commit);
+            const built = buildDescriptor({
+              config,
+              kind: "rollback",
+              sourceRevision: descriptor.source_revision,
+              sourceCommittedAt: descriptor.source_committed_at,
+              publicationMode: descriptor.publication_mode,
+              payloadEntries: inventoryOfDir(payloadDir),
+              contentIdentity: descriptor.content_identity,
+              rollbackOf: target.releaseKey,
+              reason,
+            });
+            if (top && top.releaseKey === built.releaseKey) {
+              return {
+                outcome: "no-op",
+                release_key: built.releaseKey,
+                release_ref: top.commit,
+              };
+            }
+            return await advance(
+              ctx,
+              { ...built, payloadDir },
+              { sourceRevision: descriptor.source_revision },
+            );
+          },
+          catch: (error) => error,
+        }),
+      ),
+    );
+  }
+
+  async function resumeTip(
+    ctx: PublisherContext,
+  ): Promise<Record<string, unknown>> {
+    const entry = ctx.entries.at(-1);
+    if (!entry) return { outcome: "none" };
+    if (!recordsFor(ctx.records, entry.commit).some((r) => r.stage === "released")) {
+      await record([
+        {
+          stage: "released",
+          release_key: entry.releaseKey,
+          release_ref: entry.commit,
+          kind: entry.kind,
+          source_revision: entry.sourceRevision,
+          payload_digest: entry.payloadDigest,
+          proof: entry.proof,
+          recovered: true,
+        },
+      ]);
+      ctx.records = (await store.read()).records;
+    }
+    const status = releaseStatus(ctx.records, entry);
+    if (status === "pre-boundary" || status === "failed-attested") {
+      return { outcome: status };
+    }
+    if (status === "serving" || status === "alias-regressed") {
+      if (ctx.records.some((r) => r.stage === "failed-attested")) {
+        const regressed = await detectRegression(ctx, entry);
+        if (regressed) return regressed;
+      }
+      const delivery = await deliver(ctx, entry);
+      return { outcome: "serving", delivery };
+    }
+    const proof = await recordProof(entry);
+    if (!proof.ok) return { outcome: "verification-failed", proof };
+    const delivery = await deliver(await readContext(), entry);
+    return { outcome: "serving", proof, delivery };
+  }
+
+  async function detectRegression(
+    ctx: PublisherContext,
+    entry: ArtifactHistoryEntry,
+  ): Promise<Record<string, unknown> | null> {
+    let served: unknown;
+    try {
+      const response = await fetchUrl(
+        `${config.origins[config.site].production}${LAYOUT.descriptor}`,
+      );
+      const body = Buffer.isBuffer(response.body)
+        ? response.body
+        : Buffer.from(response.body ?? "");
+      served = (JSON.parse(body.toString("utf8")) as { release_key?: unknown })
+        .release_key;
+    } catch {
+      return null;
+    }
+    const attested = new Set(
+      ctx.records
+        .filter((r) => r.stage === "failed-attested")
+        .map((r) => r.release_key),
+    );
+    if (served === entry.releaseKey || !attested.has(served)) return null;
+    await record([
+      {
+        stage: "alias-regressed",
+        release_key: entry.releaseKey,
+        release_ref: entry.commit,
+        served_release_key: served,
+      },
+    ]);
+    const repair = await rollbackRelease(
+      await readContext(),
+      entry,
+      "alias-regressed",
+    );
+    return { outcome: "alias-regressed", served_release_key: served, repair };
+  }
+
+  async function resume() {
+    const ctx = await readContext();
+    return { tip: await resumeTip(ctx) };
+  }
+
+  function advanceRetrySchedule(onRetry?: (error: unknown) => void) {
+    return Schedule.recurs(MAX_ADVANCE_ATTEMPTS - 1).pipe(
+      Schedule.setInputType<unknown>(),
+      Schedule.while(({ input }) => isCompareAndSetLost(input)),
+      Schedule.tap(({ input }) =>
+        Effect.sync(() => {
+          if (onRetry) onRetry(input);
+        }),
+      ),
+    );
+  }
+
+  async function publish(params: { readonly sourceRevision: string }) {
+    const { sourceRevision } = params;
+    if (!SHA1.test(sourceRevision || "")) {
+      throw new PublisherError({
+        message: "source revision must be a full commit id",
+      });
+    }
+    git.run(["cat-file", "-e", `${sourceRevision}^{commit}`]);
+    const publication = publicationAt(sourceRevision);
+
+    const singleAttempt = Effect.tryPromise({
+      try: async () => {
+        const tipResult = await resumeTip(await readContext());
+        const ctx = await readContext();
+
+        if (publication.mode === "disabled") {
+          const built = await stagePayload(sourceRevision, publication);
+          return {
+            outcome: "disabled",
+            release_key: built.releaseKey,
+            payload_digest: built.payloadDigest,
+            tip: tipResult,
+          };
+        }
+        let built: Awaited<ReturnType<typeof stagePayload>>;
+        try {
+          built = await stagePayload(sourceRevision, publication);
+        } catch (error) {
+          const reason = errorMessage(error);
+          await record([
+            { stage: "rejected", source_revision: sourceRevision, reason },
+          ]);
+          return { outcome: "rejected", reason, tip: tipResult };
+        }
+        const top = ctx.entries.at(-1);
+        if (top && top.releaseKey === built.releaseKey) {
+          return {
+            outcome: "no-op",
+            release_key: built.releaseKey,
+            release_ref: ctx.tip,
+            tip: tipResult,
+          };
+        }
+        if (
+          top &&
+          top.sourceRevision &&
+          top.sourceRevision !== sourceRevision &&
+          git.isAncestor(sourceRevision, top.sourceRevision)
+        ) {
+          await record([
+            {
+              stage: "superseded",
+              release_key: built.releaseKey,
+              source_revision: sourceRevision,
+              by: top.releaseKey,
+            },
+          ]);
+          return {
+            outcome: "superseded",
+            release_key: built.releaseKey,
+            tip: tipResult,
+          };
+        }
+        if (ctx.boundary && publication.proof === "off") {
+          const reason =
+            "publication proof is off after the proof boundary; proof-off releases can no longer advance";
+          await record([
+            {
+              stage: "rejected",
+              release_key: built.releaseKey,
+              source_revision: sourceRevision,
+              reason,
+            },
+          ]);
+          return { outcome: "rejected", reason, tip: tipResult };
+        }
+        return {
+          ...(await advance(ctx, built, { sourceRevision })),
+          tip: tipResult,
+        };
+      },
+      catch: (error) => error,
+    });
+
+    return runEffectPromise(
+      singleAttempt.pipe(
+        Effect.retry(
+          advanceRetrySchedule((error) => {
+            if (isCompareAndSetLost(error)) {
+              log(`artifact branch moved; re-reading (${error.message})`);
+            }
+          }),
+        ),
+        Effect.mapError((error) =>
+          isCompareAndSetLost(error)
+            ? new PublisherError({
+                message: `${branch} kept moving; gave up after ${MAX_ADVANCE_ATTEMPTS} attempts`,
+              })
+            : error,
+        ),
+      ),
+    );
+  }
+
+  async function rollback(params: {
+    readonly targetReleaseKey: string;
+    readonly reason: string;
+  }) {
+    const { targetReleaseKey, reason } = params;
+    if (!reason) {
+      throw new PublisherError({ message: "a rollback needs a reason" });
+    }
+
+    const singleAttempt = Effect.tryPromise({
+      try: async () => {
+        const ctx = await readContext();
+        await resumeTip(ctx);
+        const fresh = await readContext();
+        const candidates = fresh.entries.filter(
+          (entry) => entry.releaseKey === targetReleaseKey,
+        );
+        if (candidates.length === 0) {
+          throw new PublisherError({
+            message: `release ${targetReleaseKey} is not on the artifact branch`,
+          });
+        }
+        if (candidates.some((entry) => entry.proof !== "on")) {
+          throw new PublisherError({
+            message: `release ${targetReleaseKey} is pre-boundary and cannot be a rollback target`,
+          });
+        }
+        const proved = (entry: ArtifactHistoryEntry) => {
+          const stages = recordsFor(fresh.records, entry.commit).map(
+            (record) => record.stage,
+          );
+          return (
+            stages.includes("serving") && !stages.includes("failed-attested")
+          );
+        };
+        const target = candidates.findLast(proved);
+        if (!target) {
+          throw new PublisherError({
+            message: `release ${targetReleaseKey} was never proved serving and cannot be a rollback target`,
+          });
+        }
+        return await rollbackRelease(fresh, target, reason);
+      },
+      catch: (error) => error,
+    });
+
+    return runEffectPromise(
+      singleAttempt.pipe(
+        Effect.retry(advanceRetrySchedule()),
+        Effect.mapError((error) =>
+          isCompareAndSetLost(error)
+            ? new PublisherError({
+                message: `${branch} kept moving; gave up after ${MAX_ADVANCE_ATTEMPTS} attempts`,
+              })
+            : error,
+        ),
+      ),
+    );
+  }
+
+  async function resolve(params: {
+    readonly releaseKey: string;
+    readonly attestation: string;
+  }) {
+    const { releaseKey, attestation } = params;
+    if (!attestation || !String(attestation).trim()) {
+      throw new PublisherError({
+        message: "an operator attestation is required",
+      });
+    }
+    const ctx = await readContext();
+    const top = ctx.entries.at(-1);
+    if (!top || top.releaseKey !== releaseKey) {
+      throw new PublisherError({
+        message: `release ${releaseKey} is not the artifact tip`,
+      });
+    }
+    const status = releaseStatus(ctx.records, top);
+    if (!["released", "verification-failed", "unrecorded"].includes(status)) {
+      throw new PublisherError({
+        message: `release ${releaseKey} is ${status}; only an unproved tip can be attested as failed`,
+      });
+    }
+    await record([
+      {
+        stage: "failed-attested",
+        release_key: releaseKey,
+        release_ref: top.commit,
+        attestation: String(attestation),
+      },
+    ]);
+    return { outcome: "failed-attested", release_key: releaseKey };
+  }
+
+  async function seed(params: {
+    readonly consumers: Record<string, string>;
+    readonly attestation: string;
+  }) {
+    const { consumers: seeds, attestation } = params;
+    if (!attestation || !String(attestation).trim()) {
+      throw new PublisherError({
+        message: "an attestation of the legacy dispatch history is required",
+      });
+    }
+    const additions: Array<StateRecord> = [];
+    for (const [name, revision] of Object.entries(seeds || {})) {
+      if (!consumers.some((consumer) => consumer.name === name)) {
+        throw new PublisherError({
+          message: `${name} is not a configured consumer`,
+        });
+      }
+      if (revision === "none") {
+        additions.push({
+          stage: "seed",
+          consumer: name,
+          last_delivered: null,
+          digest_revision: null,
+          attestation,
+        });
+      } else {
+        if (!SHA1.test(revision)) {
+          throw new PublisherError({
+            message: `seed revision for ${name} must be a full commit id or none`,
+          });
+        }
+        const identity = await identityAt(revision);
+        additions.push({
+          stage: "seed",
+          consumer: name,
+          last_delivered: identity.digest_content_digest,
+          digest_revision: revision,
+          attestation,
+        });
+      }
+    }
+    if (additions.length === 0) {
+      throw new PublisherError({ message: "no consumers to seed" });
+    }
+    await record(additions);
+    return {
+      outcome: "seeded",
+      consumers: additions.map((a) => a.consumer as string),
+    };
+  }
+
+  async function readState() {
+    const { records } = await store.read();
+    return { records, tip: git.fetchBranch(remote, branch) };
+  }
+
+  return { publish, readState, resolve, resume, rollback, seed };
+}

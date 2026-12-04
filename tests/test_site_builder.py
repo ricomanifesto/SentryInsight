@@ -963,14 +963,17 @@ def test_real_archive_history_matches_a_recount_from_parsed_artifacts(tmp_path):
     also = sum(1 for c in current_cves if previous in earlier_by_cve.get(c, ()))
     earlier = len(current_cves) - new - also
     page = (site / "index.html").read_text()
-    summary = text_of(
-        re.search(r'<p id="cve-history-summary".*?</p>', page, re.S).group(0)
-    )
-    assert summary.startswith("Compared with the retained archive:")
-    numbers = [
-        int(n) for n in re.findall(r"(\d+) (?:CVEs? )?(?:is|are|was|were)", summary)
-    ]
-    assert numbers == [n for n in (new, also, earlier) if n], summary
+    if current_cves:
+        match = re.search(r'<p id="cve-history-summary".*?</p>', page, re.S)
+        assert match is not None
+        summary = text_of(match.group(0))
+        assert summary.startswith("Compared with the retained archive:")
+        numbers = [
+            int(n) for n in re.findall(r"(\d+) (?:CVEs? )?(?:is|are|was|were)", summary)
+        ]
+        assert numbers == [n for n in (new, also, earlier) if n], summary
+    else:
+        assert 'id="cve-history-summary"' not in page
     all_dates = {a.report_date for a in archived} | {current.report_date}
     by_cve = {c: set(d) for c, d in earlier_by_cve.items()}
     for finding in current.findings:
@@ -1240,6 +1243,6 @@ def test_real_archive_pages_open_on_their_first_section_and_keep_notices(tmp_pat
             notice = coverage_notice_html(artifact.source_coverage)
             assert page.count(notice) == 1 and notice in about, path.name
         assert ("cve-history-summary" in about) == (
-            path.name == "index.html"
+            path.name == "index.html" and any(f.cve_ids for f in artifact.findings)
         ), path.name
     assert schema_five >= 6

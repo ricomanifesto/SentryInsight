@@ -487,6 +487,37 @@ test('GRC: explicit readmission releases a saved handle that can no longer be re
   assert.equal(released.abandoned_handle, 'report-gone');
 });
 
+test('GRC: terminal refusal settles the handle and preserves input deduplication', async (t) => {
+  const world = consumerWorld(t, 'GRCInsight');
+  const claim = await world.admission().admit(dispatch(world.release.event, 1));
+  assert.equal(claim.decision, 'admitted');
+  await world.admission().invoked({ admissionKey: claim.admission_key, runId: '1', handle: 'report-refused' });
+
+  assert.equal(
+    await world.admission().complete({
+      admissionKey: claim.admission_key,
+      runId: '1',
+      outcome: 'not-published',
+      binding: 'feed-bytes',
+    }),
+    'completed',
+  );
+
+  // Settling the handle allows a fresh scheduled intent without reattaching the refused handle.
+  const nextScheduled = await world.admission().admit(scheduled(2));
+  assert.equal(nextScheduled.decision, 'admitted');
+  assert.equal(nextScheduled.reattach_handle, undefined);
+
+  // Replaying the same Digest commit is skipped as a duplicate key.
+  assert.equal((await world.admission().admit(dispatch(world.release.event, 3))).decision, 'skipped-duplicate');
+
+  // A distinct release with identical semantic content is still deduplicated against the settled refusal.
+  const sameContent = digestRelease({ releaseRef: '8'.repeat(40), sourceRevision: '9'.repeat(40) });
+  world.serving = sameContent;
+  world.snapshot(sameContent);
+  assert.equal((await world.admission().admit(dispatch(sameContent.event, 4))).decision, 'skipped-duplicate-content');
+});
+
 test('recovered-report evidence needs the exact key, the report path and the bound feed', async (t) => {
   const { repo } = consumerRepo(t);
   const repoGit = createGit(repo, { env: GIT_ENV });

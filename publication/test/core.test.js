@@ -7,7 +7,8 @@ const test = require('node:test');
 const { canonicalJson, inventoryDigest, inventoryOfDir, inventoryText, parseInventory } = require('../kit/canonical');
 const { loadSiteConfig } = require('../kit/config');
 const { LAYOUT, buildDescriptor, releaseKeyOf } = require('../kit/release');
-const { buildArtifactTree } = require('../kit/artifact');
+const { buildArtifactTree, extractPayload } = require('../kit/artifact');
+const { createGit } = require('../kit/git');
 const { proveServing } = require('../kit/proof');
 const { PAYLOAD, fakeOrigin, sha256, siteConfig, tempDir, writeFiles } = require('./helpers');
 
@@ -297,4 +298,115 @@ test('serving proof accepts the exact release and rejects every binding mismatch
   const unavailable = await prove(async () => { throw new Error('ECONNREFUSED'); });
   assert.equal(unavailable.ok, false);
   assert.match(unavailable.failures.join('\n'), /ECONNREFUSED/);
+});
+
+test('rollback payload extraction rejects invalid relative paths before reading or writing blobs', (t) => {
+  const targetDir = tempDir(t, 'extract-invalid-');
+  let readBlobsCalled = 0;
+  for (const badPath of [
+    'site/../escape.txt',
+    'site/a//b.txt',
+    'site/./index.html',
+    'site/sub\\file.txt',
+    'site/',
+    'site/sub/../../escape.txt',
+  ]) {
+    const fakeGit = {
+      listTree: () => [
+        { mode: '100644', type: 'blob', oid: '1'.repeat(40), path: 'site/good.txt' },
+        { mode: '100644', type: 'blob', oid: '2'.repeat(40), path: badPath },
+      ],
+      readBlobs: () => {
+        readBlobsCalled += 1;
+        return [Buffer.from('good'), Buffer.from('bad')];
+      },
+    };
+    assert.throws(() => extractPayload(fakeGit, 'a'.repeat(40), targetDir), /safe relative path/, badPath);
+  }
+  const nonRegularGit = {
+    listTree: () => [
+      { mode: '120000', type: 'blob', oid: '3'.repeat(40), path: 'site/link.html' },
+    ],
+    readBlobs: () => {
+      readBlobsCalled += 1;
+      return [Buffer.from('index.html')];
+    },
+  };
+  assert.throws(() => extractPayload(nonRegularGit, 'a'.repeat(40), targetDir), /not a regular file/);
+  assert.equal(readBlobsCalled, 0);
+  assert.deepEqual(fs.readdirSync(targetDir), []);
+});
+
+test('rollback payload extraction refuses pre-existing symlinks and preserves prior files', (t) => {
+  const targetDir = tempDir(t, 'extract-symlink-');
+  const outsideDir = tempDir(t, 'extract-outside-');
+  const outsideFile = path.join(outsideDir, 'secret.txt');
+  fs.writeFileSync(outsideFile, 'original-outside');
+  fs.symlinkSync(outsideDir, path.join(targetDir, 'nested'));
+  fs.writeFileSync(path.join(targetDir, 'keep.txt'), 'keep-me');
+
+  let readBlobsCalled = 0;
+  const fakeGit = {
+    listTree: () => [
+      { mode: '100644', type: 'blob', oid: '1'.repeat(40), path: 'site/new.txt' },
+      { mode: '100644', type: 'blob', oid: '2'.repeat(40), path: 'site/nested/secret.txt' },
+    ],
+    readBlobs: () => {
+      readBlobsCalled += 1;
+      return [Buffer.from('new'), Buffer.from('overwritten')];
+    },
+  };
+  assert.throws(() => extractPayload(fakeGit, 'b'.repeat(40), targetDir), /symlink/);
+  assert.equal(readBlobsCalled, 0);
+  assert.equal(fs.readFileSync(outsideFile, 'utf8'), 'original-outside');
+  assert.equal(fs.readFileSync(path.join(targetDir, 'keep.txt'), 'utf8'), 'keep-me');
+  assert.equal(fs.existsSync(path.join(targetDir, 'new.txt')), false);
+
+  const existingFileGit = {
+    listTree: () => [
+      { mode: '100644', type: 'blob', oid: '3'.repeat(40), path: 'site/keep.txt' },
+    ],
+    readBlobs: () => {
+      readBlobsCalled += 1;
+      return [Buffer.from('clobbered')];
+    },
+  };
+  assert.throws(() => extractPayload(existingFileGit, 'b'.repeat(40), targetDir), /already exists/);
+  assert.equal(readBlobsCalled, 0);
+  assert.equal(fs.readFileSync(path.join(targetDir, 'keep.txt'), 'utf8'), 'keep-me');
+});
+
+test('rollback payload extraction preserves exact nested regular-file bytes', (t) => {
+  const targetDir = tempDir(t, 'extract-nested-');
+  const binary = Buffer.from([0x00, 0x01, 0xfe, 0xff, 0x0a, 0x42]);
+  const text = Buffer.from('<!doctype html><title>Nested</title>\n', 'utf8');
+  const fakeGit = {
+    listTree: () => [
+      { mode: '100644', type: 'blob', oid: '1'.repeat(40), path: '_release/descriptor.json' },
+      { mode: '100644', type: 'blob', oid: '2'.repeat(40), path: 'site/archive/2026-01-02/index.html' },
+      { mode: '100755', type: 'blob', oid: '3'.repeat(40), path: 'site/assets/data.bin' },
+    ],
+    readBlobs: (oids) => {
+      assert.deepEqual(oids, ['2'.repeat(40), '3'.repeat(40)]);
+      return [text, binary];
+    },
+  };
+  const result = extractPayload(fakeGit, 'c'.repeat(40), targetDir);
+  assert.equal(result, targetDir);
+  assert.deepEqual(fs.readFileSync(path.join(targetDir, 'archive', '2026-01-02', 'index.html')), text);
+  assert.deepEqual(fs.readFileSync(path.join(targetDir, 'assets', 'data.bin')), binary);
+  assert.equal(fs.existsSync(path.join(targetDir, '_release')), false);
+});
+
+test('Git commit inventories reject noncanonical paths before invoking Git', (t) => {
+  const missingRepo = path.join(tempDir(t, 'git-validate-'), 'not-a-repo');
+  const gitClient = createGit(missingRepo);
+  for (const badPath of ['', '/etc/passwd', '../escape', 'a//b', './index.html', 'a\\b', 'a\0b']) {
+    const files = new Map([[badPath, Buffer.from('x')]]);
+    assert.throws(
+      () => gitClient.commitFiles(files, { parent: null, message: 'should not run git' }),
+      /safe relative path/,
+      JSON.stringify(badPath),
+    );
+  }
 });
