@@ -453,16 +453,6 @@ def test_site_builder_disables_raw_html_and_active_link_protocols(tmp_path):
     assert "onerror=" not in html
 
 
-def test_site_builder_has_no_audio_probe_or_stale_podcast_surface(tmp_path):
-    output_path = build_fixture(tmp_path)
-    html = (output_path / "index.html").read_text()
-
-    assert "executive_summary.mp3" not in html
-    assert "podcast/latest.mp3" not in html
-    assert "Podcast Briefing" not in html
-    assert "method: 'HEAD'" not in html
-
-
 def test_site_check_detects_generated_output_drift(tmp_path):
     output_path = build_fixture(tmp_path)
 

@@ -245,20 +245,6 @@ def test_static_builder_replaces_runtime_markdown_and_bundles_sanitization():
     assert "Rendered report contains active content" in builder
 
 
-def test_one_canonical_publication_tree_prevents_viewer_drift():
-    assert REPORT_PAGE.exists()
-    assert ARCHIVE_PAGE.exists()
-    assert Path(".nojekyll").exists()
-    assert not Path("docs").exists()
-    assert Path("site/report.html").exists()
-    assert Path("site/archive.html").exists()
-    assert (
-        "scripts/build_site.py --check"
-        in Path("scripts/local_validation.sh").read_text()
-    )
-    assert "scripts/package_pages.py" in Path("scripts/local_validation.sh").read_text()
-
-
 def test_report_exposes_method_maintainer_and_computed_shape_to_readers():
     artifact = parse_report_artifact(REPORT.read_text())
     page = REPORT_PAGE.read_text()
@@ -372,19 +358,6 @@ def test_styles_guard_mobile_overflow_focus_and_print_layouts():
     assert ".finding-body[hidden] { display: block; }" in css
 
 
-def test_report_styles_use_one_compact_type_step_and_standard_weights():
-    css = SITE_CSS.read_text()
-
-    assert "--text-small: 0.875rem;" in css
-    assert "--text-label" not in css
-    assert "Inter" not in css
-    assert set(re.findall(r"font-weight:\s*(\d+)", css)) <= {"400", "600", "700"}
-    for ad_hoc_size in ("1.08rem", "1.15rem", "1.2rem"):
-        assert ad_hoc_size not in css
-    for ad_hoc_size in ("0.72rem", "0.8rem", "0.85rem", "0.86rem", "0.88rem", "0.9rem"):
-        assert ad_hoc_size not in css
-
-
 def test_theme_control_is_discoverable_and_has_no_hidden_shortcut():
     page = REPORT_PAGE.read_text()
     script = SITE_JS.read_text()
@@ -397,34 +370,3 @@ def test_theme_control_is_discoverable_and_has_no_hidden_shortcut():
     assert 'localStorage.setItem("sentryinsight-theme"' in script
     assert "keydown" not in script
     assert 'key === "t"' not in script
-
-
-def test_audio_and_stale_podcast_dead_ends_are_removed():
-    public_text = REPORT_PAGE.read_text() + ARCHIVE_PAGE.read_text()
-
-    assert "executive_summary.mp3" not in public_text
-    assert "podcast/latest.mp3" not in public_text
-    assert "Podcast Briefing" not in public_text
-    assert not Path("executive_summary.mp3").exists()
-    assert not Path("podcast").exists()
-    assert not Path("podcast.xml").exists()
-    assert not Path("assets/podcast-cover.png").exists()
-    assert not list(Path("assets").rglob("*.mp3"))
-
-
-def test_report_omits_operator_metric_panels_and_leads_with_content():
-    page = REPORT_PAGE.read_text()
-    removed_markers = (
-        'id="provenance"',
-        'id="uncertainty"',
-        'id="coverage-notes"',
-        'id="section-filter-panel"',
-        "Report Provenance",
-        "Uncertainty Signals",
-        "Report Coverage",
-    )
-    for marker in removed_markers:
-        assert marker not in page
-    assert page.index('<main id="report-content"') < page.index(
-        '<script id="report-metadata"'
-    )

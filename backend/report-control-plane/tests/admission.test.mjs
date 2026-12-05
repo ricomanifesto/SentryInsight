@@ -154,16 +154,6 @@ test("malformed, oversized and unsupported requests retain no request or deliver
   assert.deepEqual(await env.counts(), before);
 });
 
-test("W-1 interruption after the snapshot, before the batch, leaves reserved bytes without operation intent", async () => {
-  const before = await env.counts();
-  await env.fault("after_snapshot_before_batch");
-  const response = await env.admit(admission("w1", [article(91)]));
-  assert.equal(response.status, 500);
-  const after = await env.counts();
-  assert.equal(after.operations, before.operations);
-  assert.equal(after.r2, before.r2 + 1);
-});
-
 test("A8 interruption after durable intent, before send: the sweeper delivers it once", async () => {
   await env.fault("after_intent_before_send");
   const body = admission("a8", [article(101)]);

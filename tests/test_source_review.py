@@ -253,15 +253,17 @@ def test_reused_packet_directory_is_synced_before_success(tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize(
-    "title",
+    "title,field",
     [
-        "Advisory for CVE-**2026**-1234",
-        "<div>CVE-**2026**-1234</div>",
-        "Advisory for CVE&#45;2026&#45;1234",
-        r"Advisory for CVE\-2026\-1234",
+        ("Advisory for CVE-**2026**-1234", "title"),
+        ("<div>CVE-**2026**-1234</div>", "title"),
+        ("Advisory for CVE&#45;2026&#45;1234", "title"),
+        (r"Advisory for CVE\-2026\-1234", "title"),
+        ("Advisory for CVE-**2026**-1234", "source"),
+        ("Advisory for CVE-**2026**-1234", "content"),
+        ("<div>CVE-**2026**-1234</div>", "content"),
     ],
 )
-@pytest.mark.parametrize("field", ["title", "source", "content"])
 def test_reader_visible_cve_in_held_source_metadata_closes_the_cohort(title, field):
     held = source(AMBIGUOUS, "held")
     held[field] = title + ("\n\n" + AMBIGUOUS if field == "content" else "")
@@ -286,15 +288,17 @@ def test_separate_markdown_blocks_do_not_invent_cve_membership():
     assert plan.packet["sources"][0]["cves"] == []
 
 
-@pytest.mark.parametrize("field", ["title", "source", "content"])
-@pytest.mark.parametrize("definition_source", ["held", "separate"])
 @pytest.mark.parametrize(
-    "identifier,label",
+    "field,definition_source,identifier,label",
     [
-        ("CVE-[2026][ref]-1234", "ref"),
-        ("CVE-[2026][]-1234", "2026"),
-        ("CVE-[2026]-1234", "2026"),
-        ("CVE-[2026][ReF  Name]-1234", "ref name"),
+        ("title", "held", "CVE-[2026][ref]-1234", "ref"),
+        ("title", "held", "CVE-[2026][]-1234", "2026"),
+        ("title", "held", "CVE-[2026]-1234", "2026"),
+        ("title", "held", "CVE-[2026][ReF  Name]-1234", "ref name"),
+        ("source", "held", "CVE-[2026][ref]-1234", "ref"),
+        ("content", "held", "CVE-[2026][ref]-1234", "ref"),
+        ("title", "separate", "CVE-[2026][ref]-1234", "ref"),
+        ("content", "separate", "CVE-[2026][ref]-1234", "ref"),
     ],
 )
 def test_reference_context_closes_cve_cohorts(

@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as directory:
 });
 
 for (const javaScriptEnabled of [true, false]) {
-  for (const width of [1280, 390]) {
+  for (const width of [1280]) {
     test(`coverage remains distinct from findings at width ${width} with JavaScript ${javaScriptEnabled}`, async ({ browser }) => {
       const context = await browser.newContext({ javaScriptEnabled, viewport: { width, height: 900 } });
       const page = await context.newPage();

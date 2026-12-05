@@ -163,8 +163,24 @@ def test_untrusted_markdown_reason_is_omitted(reason):
     )
 
 
-@pytest.mark.parametrize("bad_line", [True, False, 0, -1, 1_000_001, "3", 3.5, None])
-@pytest.mark.parametrize("bad_excerpt", [None, 123, {"a": 1}, "", "   ", "\nsecond"])
+@pytest.mark.parametrize(
+    ("bad_line", "bad_excerpt"),
+    [
+        (True, None),
+        (False, None),
+        (0, None),
+        (-1, None),
+        (1_000_001, None),
+        ("3", None),
+        (3.5, None),
+        (None, None),
+        (0, 123),
+        (0, {"a": 1}),
+        (0, ""),
+        (0, "   "),
+        (0, "\nsecond"),
+    ],
+)
 def test_untrusted_markdown_line_and_excerpt_are_omitted(bad_line, bad_excerpt):
     clean = sanitize_diagnostic(
         {

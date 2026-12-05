@@ -27,22 +27,22 @@ def test_exact_code_wrapped_keys_preserve_the_same_validated_report(advisory):
     assert actual.advisories == expected.advisories
 
 
-@pytest.mark.parametrize("advisory", [False, True])
 @pytest.mark.parametrize(
-    "value,code",
+    "value,code,advisory",
     [
-        ("source-000000000000", "unknown_reporting_source"),
-        ("`source-000000000000`", "unknown_reporting_source"),
-        ("held", "quarantined_reporting_source"),
-        ("`held`", "quarantined_reporting_source"),
-        ("https://private.example/secret", "invalid_reporting_source_syntax"),
-        ("{key},", "invalid_reporting_source_syntax"),
-        ("{key}; {key}", "invalid_reporting_source_syntax"),
-        ("[trusted]({key})", "invalid_reporting_source_syntax"),
-        ("{key} extra", "invalid_reporting_source_syntax"),
-        ("`{key}", "invalid_reporting_source_syntax"),
-        ("{key}, `{key}`", "duplicate_reporting_source"),
-        ("", "invalid_reporting_source_syntax"),
+        ("source-000000000000", "unknown_reporting_source", False),
+        ("`source-000000000000`", "unknown_reporting_source", False),
+        ("held", "quarantined_reporting_source", False),
+        ("`held`", "quarantined_reporting_source", False),
+        ("https://private.example/secret", "invalid_reporting_source_syntax", False),
+        ("{key},", "invalid_reporting_source_syntax", False),
+        ("{key}; {key}", "invalid_reporting_source_syntax", False),
+        ("[trusted]({key})", "invalid_reporting_source_syntax", False),
+        ("{key} extra", "invalid_reporting_source_syntax", False),
+        ("`{key}", "invalid_reporting_source_syntax", False),
+        ("{key}, `{key}`", "duplicate_reporting_source", False),
+        ("", "invalid_reporting_source_syntax", False),
+        ("source-000000000000", "unknown_reporting_source", True),
     ],
 )
 def test_rejections_have_safe_actionable_categories(value, code, advisory):

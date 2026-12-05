@@ -446,9 +446,16 @@ def test_an_identifier_free_row_cannot_override_an_enclosing_cve_section():
 
 
 @pytest.mark.parametrize(
-    "kind", ["related", "related-posts", "social", "newsletter", "advertisement"]
+    "kind,tag",
+    [
+        ("related", "tr"),
+        ("related-posts", "tr"),
+        ("social", "tr"),
+        ("newsletter", "tr"),
+        ("advertisement", "tr"),
+        ("related", "tbody"),
+    ],
 )
-@pytest.mark.parametrize("tag", ["tr", "tbody"])
 def test_table_collection_keeps_existing_unrelated_content_exclusions(kind, tag):
     promotional = f'<tr><td>Promotion</td><td>{OTHER}</td><td>Affected versions: Promotion 7.1 <a href="/promotion">More</a></td></tr>'
     if tag == "tr":

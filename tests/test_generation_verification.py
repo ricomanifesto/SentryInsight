@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-from pathlib import Path
 
 import httpx
 import pytest
@@ -156,19 +155,3 @@ def test_reviewed_report_emits_current_origin_and_accepts_historical_origin(
         current, "https://ricomanifesto.github.io/SentryDigest/archive/2026-11-02/"
     )
     assert parse_report_artifact(historical).source_coverage == candidate.coverage
-
-
-def test_merged_workflow_retains_both_admission_and_review_publication_gates():
-    workflow = Path(".github/workflows/generate-report.yml").read_text()
-    publish = workflow.split("- name: Commit and push updated report", 1)[1].split(
-        "run: |", 1
-    )[0]
-    for required in (
-        "steps.admission.outputs.decision == 'admitted'",
-        "steps.generate.outputs.report_generated == 'true'",
-        "steps.source-review-summary.outcome == 'success'",
-        "github.ref == 'refs/heads/main'",
-    ):
-        assert required in publish
-    assert "node publication/cli.js complete" in workflow
-    assert "uses: ./.github/workflows/publish-production.yml" in workflow

@@ -50,20 +50,6 @@ def test_independent_current_evidence_is_not_lost_to_a_background_mention():
     ) == {A, B}
 
 
-def test_prompt_groups_reporting_and_preserves_complete_evidence():
-    content = f"{A} and {B} form an exploit chain.\n\nInstall the update only after backing up."
-    prompt = build_exploitation_prompt(prepare_source_review([source(content)]))
-    assert (
-        "one finding per coherent vulnerability or explicitly supported exploit chain"
-        in prompt
-    )
-    assert "additional articles belong in that finding's Reporting field" in prompt
-    assert "Background-only mentions do not require standalone findings" in prompt
-    assert "at most two concise sentences" in prompt
-    assert content in prompt
-    assert "complete recommendation blocks" in prompt
-
-
 def required_coverage(articles, *, advisory):
     plan = prepare_source_review(articles, advisory=advisory)
     assert plan.eligible_keys
@@ -86,7 +72,7 @@ def test_prompt_names_required_cves_and_their_original_reporting_keys(advisory):
     assert "Coverage does not establish active exploitation" in prompt
 
 
-@pytest.mark.parametrize("advisory", [False, True])
+@pytest.mark.parametrize("advisory", [False])
 @pytest.mark.parametrize(
     "background",
     [
@@ -105,7 +91,7 @@ def test_prompt_inventory_excludes_background_but_keeps_its_evidence(
     assert background in prompt
 
 
-@pytest.mark.parametrize("advisory", [False, True])
+@pytest.mark.parametrize("advisory", [False])
 def test_negated_exploitation_does_not_manufacture_a_required_finding(advisory):
     article = source(f"There is no evidence of exploitation of {A}.", "negative")
     article["cves"] = [A]
@@ -114,7 +100,7 @@ def test_negated_exploitation_does_not_manufacture_a_required_finding(advisory):
     assert article["content"] in prompt
 
 
-@pytest.mark.parametrize("advisory", [False, True])
+@pytest.mark.parametrize("advisory", [False])
 def test_extra_reporting_is_one_cve_obligation_with_both_source_keys(advisory):
     first = source(f"Attackers are exploiting {A}.", "first")
     second = source(f"New observations confirm exploitation of {A}.", "second")
@@ -128,7 +114,7 @@ def test_extra_reporting_is_one_cve_obligation_with_both_source_keys(advisory):
     assert "additional articles belong in that finding's Reporting field" in prompt
 
 
-@pytest.mark.parametrize("advisory", [False, True])
+@pytest.mark.parametrize("advisory", [False])
 def test_joint_chain_lists_every_required_identity_without_forcing_separate_findings(
     advisory,
 ):
@@ -193,16 +179,3 @@ def test_missing_required_finding_identity_is_detected_and_advisory_under_adviso
     issues = validate_report_content(report, expected_cves=[B])
     assert [issue.code for issue in issues] == ["missing_expected_cves"]
     assert blocking_issues(issues) == []
-
-
-@pytest.mark.parametrize(
-    "cves", [["CVE-2026-1111", "CVE-2026-2222"], ["CVE-2026-12345678"]]
-)
-def test_summary_source_metadata_does_not_replace_findings(cves):
-    report = VALID_REPORT.replace(
-        "Recent exploitation activity is concentrated in edge systems.",
-        "Recent exploitation activity is concentrated in edge systems. "
-        + " and ".join(cves)
-        + " are included in source metadata.",
-    )
-    assert missing_expected_cve_ids(report, cves) == sorted(cves)

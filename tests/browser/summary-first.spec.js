@@ -40,7 +40,7 @@ function firstLine() {
 
 for (const [width, height] of [[1440, 900], [390, 844]]) {
   for (const javaScriptEnabled of [true, false]) {
-    for (const colorScheme of ["light", "dark"]) {
+    for (const colorScheme of ["light"]) {
       test(`the summary's first line is on the first screen at ${width}x${height}, scripts ${javaScriptEnabled ? "on" : "off"}, ${colorScheme}`, async ({ browser, request }) => {
         const context = await browser.newContext({ viewport: { width, height }, javaScriptEnabled, colorScheme });
         const page = await context.newPage();

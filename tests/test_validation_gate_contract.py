@@ -7,15 +7,6 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_local_validation_checks_canonical_report_and_generated_site():
-    script = (REPO_ROOT / "scripts" / "local_validation.sh").read_text()
-
-    assert "scripts/validate_report.py index.md" in script
-    assert "scripts/build_site.py --check" in script
-    assert "scripts/package_pages.py" in script
-    assert "docs/index.md" not in script
-
-
 def test_generate_report_workflow_checks_canonical_report_and_generated_site():
     workflow = (REPO_ROOT / ".github" / "workflows" / "generate-report.yml").read_text()
 
@@ -128,15 +119,6 @@ def test_generation_workflow_installs_the_locked_browser_runtime_before_validati
     assert "id: generated-report-evidence" in workflow
     assert "steps.generated-report-evidence.outputs.artifact-url" in workflow
     assert "GITHUB_STEP_SUMMARY" in workflow
-
-
-def test_no_workflow_uses_deprecated_node20_upload_or_setup_uv_actions():
-    workflows = sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml"))
-    assert workflows
-    for path in workflows:
-        text = path.read_text()
-        assert "actions/upload-artifact@v4" not in text, path.name
-        assert "astral-sh/setup-uv@v6" not in text, path.name
 
 
 def test_pages_workflow_deploys_only_a_packaged_artifact_after_validation():

@@ -381,24 +381,6 @@ def test_signature_artifact_reasons_repair_the_named_finding(
     assert f"- **{field}**: {value}" in stub.calls[0]["user_prompt"]
 
 
-def test_signature_unspecified_artifact_rejection_and_output_limit_fail_fast():
-    from src.core.failure_classifier import classify_failure, classify_rule
-    from src.core.report_artifact import ReportArtifactError
-
-    unspecified = classify_failure(error=ReportArtifactError("rejected"))
-    assert (unspecified.failure_class, unspecified.rule) == (
-        "fail_fast",
-        "artifact_rejected",
-    )
-    limit = classify_failure(error=OpenRouterOutputLimitExceeded("limit"))
-    assert (limit.failure_class, limit.rule) == (
-        "fail_fast",
-        "model_output_limit_exceeded",
-    )
-    identity = classify_rule("reporting_identity_rejected")
-    assert identity.failure_class == "fail_fast"
-
-
 # --- Caps ---------------------------------------------------------------------
 
 

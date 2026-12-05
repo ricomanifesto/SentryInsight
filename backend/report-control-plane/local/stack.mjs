@@ -24,7 +24,7 @@ const TEST_FAULTS_TABLE = `CREATE TABLE IF NOT EXISTS test_faults (
   point TEXT PRIMARY KEY, remaining INTEGER NOT NULL, mode TEXT NOT NULL,
   delay_ms INTEGER NOT NULL DEFAULT 0, fired INTEGER NOT NULL DEFAULT 0)`;
 
-export function splitSql(text) {
+function splitSql(text) {
   return text
     .split("\n")
     .filter((line) => !line.trimStart().startsWith("--"))

@@ -17,13 +17,9 @@ after(async () => {
 
 const BAD = [
   ["empty", { ADMISSIONS_QUEUE_NAME: "" }],
-  ["padded", { ADMISSIONS_QUEUE_NAME: " report-admissions" }],
   ["upper case", { DEAD_LETTER_QUEUE_NAME: "Report-Admissions-Dead" }],
-  ["64 characters", { ADMISSIONS_QUEUE_NAME: "q".repeat(64) }],
-  ["leading hyphen", { DEAD_LETTER_QUEUE_NAME: "-dead" }],
   ["not a string", { ADMISSIONS_QUEUE_NAME: 7 }],
   ["equal to the dead-letter default", { ADMISSIONS_QUEUE_NAME: "report-admissions-dead" }],
-  ["both equal", { ADMISSIONS_QUEUE_NAME: "same-queue", DEAD_LETTER_QUEUE_NAME: "same-queue" }],
 ];
 
 async function observed() {

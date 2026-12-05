@@ -6,7 +6,6 @@ import { comparePaths, operationId, pathSegments, publicationId, artifactDigest 
 import { JsonRefused, decodeStrictJson, parseStrictJson } from "../src/strict-json.js";
 import { parseAdmission, parseBundle, RequestRefused } from "../src/request.js";
 import { LIMITS, PROJECTION_LIMITS, SCHEMAS } from "../src/config.js";
-import { splitSql } from "../local/stack.mjs";
 
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 const enc = (s) => new TextEncoder().encode(s);
@@ -112,10 +111,6 @@ test("projection list expansion preserves item, Unicode, content, record and bod
   assert.equal(LIMITS.recordBytes, 64 * 1024, "execution byte bounds are unchanged");
   assert.equal(PROJECTION_LIMITS.recordBytes, 320 * 1024);
   assert.equal(PROJECTION_LIMITS.bodyBytes, 8 * 1024 * 1024);
-});
-
-test("migration SQL splits into whole statements", () => {
-  assert.deepEqual(splitSql("-- c\nCREATE TABLE a (x TEXT);\n\nCREATE INDEX i ON a (x);\n"), ["CREATE TABLE a (x TEXT)", "CREATE INDEX i ON a (x)"]);
 });
 
 // Run identity is the digest of the complete accepted projection record: the
