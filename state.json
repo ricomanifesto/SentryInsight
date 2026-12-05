@@ -9919,6 +9919,12 @@
       "run_id": "47535179502",
       "source_revision": "3130805a019bc01dc8178355adc7e0f92d017292",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:3130805a019bc01dc8178355adc7e0f92d017292",
+      "at": "2026-12-05T15:21:57.497Z",
+      "run_id": "47535179502",
+      "stage": "invoked"
     }
   ],
   "schema_version": 1,
