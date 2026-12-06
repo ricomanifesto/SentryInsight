@@ -40,6 +40,36 @@ def test_validation_and_generation_use_the_owner_reporting_identity_verifier():
         ) < workflow.index("Check reporting identity contract drift")
 
 
+def test_validation_and_generation_use_the_owner_portfolio_primitives_verifier():
+    verifier = "contracts/portfolio-primitives-verifier-v1.py"
+    expected_steps = (
+        "Fetch canonical portfolio primitives verifier",
+        "Check portfolio primitives verifier drift",
+        "Fetch canonical portfolio primitives contract",
+        "Check portfolio primitives contract drift",
+        "Verify shared publication kit parity",
+    )
+    for workflow_name in ("validate.yml", "generate-report.yml"):
+        workflow = (REPO_ROOT / ".github" / "workflows" / workflow_name).read_text()
+        anchor = workflow.index("Check reporting identity contract drift")
+        previous_index = anchor
+        for step_name in expected_steps:
+            assert step_name in workflow
+            step_index = workflow.index(step_name)
+            assert previous_index < step_index
+            previous_index = step_index
+        assert workflow.count(f"python3 {verifier} fetch") == 2
+        assert workflow.count(f"python3 {verifier} compare") == 2
+        assert workflow.count(f"python3 {verifier} verify-publication-kit") == 1
+        assert workflow.count("python3 scripts/fetch_portfolio_primitives.py") == 2
+
+    validation = (REPO_ROOT / "scripts" / "local_validation.sh").read_text()
+    assert f"{verifier} verify-publication-kit --repo-root ." in validation
+    assert validation.index(
+        "scripts/package_pages.py --output test-results/pages"
+    ) < validation.index(f"{verifier} verify-publication-kit --repo-root .")
+
+
 def test_generate_report_workflow_stages_canonical_site_without_audio_or_docs():
     workflow = (REPO_ROOT / ".github" / "workflows" / "generate-report.yml").read_text()
 

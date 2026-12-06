@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
@@ -22,6 +23,8 @@ from src.core.public_site import SITES, emitted_origin
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-v1.json"
 VERIFIER_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-verifier-v1.py"
+CONTRACT_SHA256 = "1de2780b78f021633dc704646c1a806ff0fe71d8711e87bd589695c351fc017e"
+VERIFIER_SHA256 = "5eee8874f494d602a75dedbcd0036f5f16ecfed3e2b6acdc4e9a5fdc9f8dd3ae"
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
 
 
@@ -777,3 +780,148 @@ def test_portfolio_primitives_verifier_cli_fetch_compare_and_kit(tmp_path):
         check=False,
     )
     assert kit_check.returncode == 0, kit_check.stderr
+
+
+# 7. Pinned digests and resilient multi-origin fetch fallback
+
+
+def test_portfolio_primitives_artifacts_match_pinned_digests():
+    assert hashlib.sha256(CONTRACT_PATH.read_bytes()).hexdigest() == CONTRACT_SHA256
+    assert hashlib.sha256(VERIFIER_PATH.read_bytes()).hexdigest() == VERIFIER_SHA256
+
+
+def test_fetch_portfolio_primitives_succeeds_from_primary_url(tmp_path, capsys):
+    from scripts.fetch_portfolio_primitives import fetch_with_fallback
+
+    output = tmp_path / "canonical-contract.json"
+    code = fetch_with_fallback(
+        artifact="contract",
+        canonical_output=output,
+        canonical_url=CONTRACT_PATH.resolve().as_uri(),
+        rounds=1,
+        backoff_seconds=0,
+        attempts=1,
+        timeout_seconds=1.0,
+    )
+    captured = capsys.readouterr()
+    assert code == 0
+    assert output.read_bytes() == CONTRACT_PATH.read_bytes()
+    assert "canonical_primitives_fetch_fallback" not in captured.out
+    assert "::warning" not in captured.err
+
+
+def test_fetch_portfolio_primitives_falls_back_to_secondary_url(tmp_path, capsys):
+    from scripts.fetch_portfolio_primitives import fetch_with_fallback
+
+    missing_primary = (tmp_path / "missing-primary.json").resolve().as_uri()
+    valid_secondary = CONTRACT_PATH.resolve().as_uri()
+    output = tmp_path / "canonical-contract.json"
+    code = fetch_with_fallback(
+        artifact="contract",
+        canonical_output=output,
+        canonical_url=missing_primary,
+        secondary_url=valid_secondary,
+        rounds=1,
+        backoff_seconds=0,
+        attempts=1,
+        timeout_seconds=1.0,
+    )
+    captured = capsys.readouterr()
+    assert code == 0
+    assert output.read_bytes() == CONTRACT_PATH.read_bytes()
+    assert "canonical_primitives_fetch_fallback" not in captured.out
+    assert "::warning" not in captured.err
+
+
+def test_fetch_portfolio_primitives_falls_back_to_pinned_copy_when_secondary_is_stale(
+    tmp_path, capsys
+):
+    from scripts.fetch_portfolio_primitives import fetch_with_fallback
+
+    missing_primary = (tmp_path / "missing-primary.json").resolve().as_uri()
+    stale_secondary_file = tmp_path / "stale-secondary.json"
+    stale_secondary_file.write_text('{"stale": true}\n', encoding="utf-8")
+    output = tmp_path / "canonical-contract.json"
+    code = fetch_with_fallback(
+        artifact="contract",
+        canonical_output=output,
+        canonical_url=missing_primary,
+        secondary_url=stale_secondary_file.resolve().as_uri(),
+        rounds=1,
+        backoff_seconds=0,
+        attempts=1,
+        timeout_seconds=1.0,
+    )
+    captured = capsys.readouterr()
+    assert code == 0
+    assert output.read_bytes() == CONTRACT_PATH.read_bytes()
+    assert "::warning" in captured.err
+    advisory_line = next(
+        line
+        for line in captured.out.splitlines()
+        if "canonical_primitives_fetch_fallback" in line
+    )
+    advisory = json.loads(advisory_line.split(": ", 1)[1])
+    assert advisory["code"] == "canonical_primitives_fetch_fallback"
+    assert advisory["artifact"] == "contract"
+    assert advisory["fallback"] == "pinned_local"
+    assert advisory["sha256"] == CONTRACT_SHA256
+
+
+def test_fetch_portfolio_primitives_falls_back_to_pinned_copy_when_origins_unavailable(
+    tmp_path, capsys
+):
+    from scripts.fetch_portfolio_primitives import fetch_with_fallback
+
+    missing_primary = (tmp_path / "missing-primary.json").resolve().as_uri()
+    missing_secondary = (tmp_path / "missing-secondary.json").resolve().as_uri()
+    output = tmp_path / "canonical-contract.json"
+    code = fetch_with_fallback(
+        artifact="contract",
+        canonical_output=output,
+        canonical_url=missing_primary,
+        secondary_url=missing_secondary,
+        rounds=1,
+        backoff_seconds=0,
+        attempts=1,
+        timeout_seconds=1.0,
+    )
+    captured = capsys.readouterr()
+    assert code == 0
+    assert output.read_bytes() == CONTRACT_PATH.read_bytes()
+    assert "::warning" in captured.err
+    advisory_line = next(
+        line
+        for line in captured.out.splitlines()
+        if "canonical_primitives_fetch_fallback" in line
+    )
+    advisory = json.loads(advisory_line.split(": ", 1)[1])
+    assert advisory["code"] == "canonical_primitives_fetch_fallback"
+    assert advisory["artifact"] == "contract"
+    assert advisory["fallback"] == "pinned_local"
+    assert advisory["sha256"] == CONTRACT_SHA256
+
+
+def test_fetch_portfolio_primitives_refuses_tampered_pinned_copy(tmp_path, capsys):
+    from scripts.fetch_portfolio_primitives import DRIFT_EXIT_CODE, fetch_with_fallback
+
+    missing_primary = (tmp_path / "missing-primary.json").resolve().as_uri()
+    tampered = tmp_path / "tampered-contract.json"
+    tampered.write_text('{"tampered": true}\n', encoding="utf-8")
+    output = tmp_path / "canonical-contract.json"
+    code = fetch_with_fallback(
+        artifact="contract",
+        canonical_output=output,
+        canonical_url=missing_primary,
+        secondary_url="",
+        pinned_artifact=tampered,
+        rounds=1,
+        backoff_seconds=0,
+        attempts=1,
+        timeout_seconds=1.0,
+    )
+    captured = capsys.readouterr()
+    assert code == DRIFT_EXIT_CODE == 3
+    assert not output.exists()
+    assert "::error" in captured.err
+    assert "digest mismatch" in captured.err
