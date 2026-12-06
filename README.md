@@ -99,7 +99,7 @@ STATIC_ARTIFACT_STORE=<store> npx playwright test -c playwright.artifact.config.
 
 ## Publishing
 
-- `.github/workflows/generate-report.yml` runs after a SentryDigest update, once daily as a backup, or by manual trigger.
+- `.github/workflows/generate-report.yml` runs after a SentryDigest update, once daily as a backup, or by manual trigger. Daily scheduled backup runs execute a zero-token host preflight (`scripts/check_schedule_preflight.mjs`) against `publication-admission` and SentryDigest's live release descriptor before booting the Playwright container, skipping generation when the current release was already conclusively processed while still resuming any interrupted publication.
 - `.github/workflows/validate.yml` checks pull requests and pushes to `main`.
 - `.github/workflows/publish-production.yml` runs after Validate succeeds for a push to `main`, builds the payload, commits it to `vercel-production`, and verifies the production origin ([static release guide](publication/README.md)). Manual dispatch on `main` supports publish, resume, rollback, or resolve with exact-commit validation.
 - The earlier GitHub Pages workflow (`deploy-pages.yml`) is disabled and kept behind the same Validate guard.

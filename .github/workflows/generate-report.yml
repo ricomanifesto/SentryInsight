@@ -38,8 +38,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Lightweight host preflight avoids booting the Playwright container when a
+  # daily schedule backup sees that SentryDigest's live release was already
+  # conclusively processed. Non-schedule events pass straight through.
+  preflight:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+      reason: ${{ steps.check.outputs.reason }}
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.ref == 'refs/heads/main' && github.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+
+      - name: Check scheduled backup preflight
+        id: check
+        env:
+          SENTRYINSIGHT_ADMISSION_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+            export GIT_CONFIG_COUNT=1
+            export GIT_CONFIG_KEY_0="http.https://github.com/${GITHUB_REPOSITORY}.git.extraheader"
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SENTRYINSIGHT_ADMISSION_GITHUB_TOKEN" | base64 | tr -d '\n')"
+            printf '::add-mask::%s\n' "${GIT_CONFIG_VALUE_0#AUTHORIZATION: basic }"
+            export GIT_CONFIG_VALUE_0
+          fi
+          node scripts/check_schedule_preflight.mjs \
+            --event-name "$GITHUB_EVENT_NAME" \
+            --repo-root . \
+            --remote origin \
+            --github-output "$GITHUB_OUTPUT" \
+            --step-summary "$GITHUB_STEP_SUMMARY"
+
   # Match host Python tool-cache builds to the Noble container's OS libraries.
   generate-report:
+    needs: preflight
+    if: needs.preflight.outputs.should_run == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -545,7 +590,7 @@ jobs:
   # the single publisher resumes the current release (state record, proof),
   # so an interrupted publication recovers without promoting new source.
   resume-publication:
-    needs: generate-report
+    needs: [preflight, generate-report]
     if: always() && needs.generate-report.outputs.published != 'true'
     permissions:
       contents: write

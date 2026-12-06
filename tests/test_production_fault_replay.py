@@ -252,9 +252,17 @@ def test_transient_and_output_ceiling_keep_shared_request_cap_and_last_good(
                 (tmp_path / "index.md").read_text()
             ).findings
         ] == [TITLES[0]]
+        from src.core.content_fingerprint import (
+            read_stored_fingerprint,
+            read_stored_pretriage_fingerprint,
+        )
+
+        fp_path = str(tmp_path / ".sentryinsight-articles-fingerprint")
+        assert read_stored_fingerprint(fp_path) == outcome["articles_fingerprint"]
         assert (
-            tmp_path / ".sentryinsight-articles-fingerprint"
-        ).read_text().strip() == outcome["articles_fingerprint"]
+            read_stored_pretriage_fingerprint(fp_path)
+            == outcome["pretriage_fingerprint"]
+        )
     else:
         assert outcome["status"] == "failed"
         assert error_class in outcome["failure"]["codes"]

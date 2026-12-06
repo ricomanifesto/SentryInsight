@@ -254,7 +254,7 @@ def test_an_unchanged_generation_resumes_the_current_release():
     # A pushed report is published after Validate; otherwise the same single
     # publisher resumes the current release, never promoting new source.
     assert re.search(
-        r"\n  resume-publication:\n    needs: generate-report\n"
+        r"\n  resume-publication:\n    needs: \[preflight, generate-report\]\n"
         r"    if: always\(\) && needs\.generate-report\.outputs\.published != 'true'\n"
         r"    permissions:\n      contents: write\n      actions: read\n"
         r"    uses: \./\.github/workflows/publish-production\.yml\n"

@@ -144,9 +144,14 @@ def test_partial_valid_report_advances_bound_fingerprint_and_discloses_coverage(
     state["analysis_results"] = prepared_result(articles)
     result = asyncio.run(workflow.generate_report(state))
     assert result.get("report_generated") is True, result.get("failure")
-    assert (
-        tmp_path / ".sentryinsight-articles-fingerprint"
-    ).read_text().strip() == state["articles_fingerprint"]
+    from src.core.content_fingerprint import (
+        read_stored_fingerprint,
+        read_stored_pretriage_fingerprint,
+    )
+
+    fp_path = str(tmp_path / ".sentryinsight-articles-fingerprint")
+    assert read_stored_fingerprint(fp_path) == state["articles_fingerprint"]
+    assert read_stored_pretriage_fingerprint(fp_path) == state["pretriage_fingerprint"]
     assert "Partial source coverage" in (tmp_path / "index.html").read_text()
     assert "https://example.test/held" in (tmp_path / "index.md").read_text()
     result = asyncio.run(workflow.publish_results(result))

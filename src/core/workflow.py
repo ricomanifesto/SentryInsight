@@ -14,7 +14,7 @@ from .analyze import filter_exploitation_articles, analyze_exploitation
 from .article_policy import (
     exclude_virtual_event_promotions,
 )
-from .exploitation_triage import run_triage
+from .exploitation_triage import TriageConfigError, resolve_settings, run_triage
 from .paid_verification import initialize_verification, active_verification
 from .prior_coverage import (
     resolve_prior_coverage_before_date,
@@ -49,7 +49,9 @@ from scripts.build_site import (
 )
 from .content_fingerprint import (
     FINGERPRINT_PATH,
+    compute_articles_fingerprint,
     read_stored_fingerprint,
+    read_stored_pretriage_fingerprint,
     write_stored_fingerprint,
 )
 
@@ -96,6 +98,7 @@ class ExploitationAnalysisState(TypedDict):
     report_path: NotRequired[str]
     report_validation_errors: NotRequired[list[str]]
     articles_fingerprint: NotRequired[str]
+    pretriage_fingerprint: NotRequired[str]
     failure: NotRequired[WorkflowFailure]
     failure_diagnostic: NotRequired[dict]
     unresolved_version_count: NotRequired[int]
@@ -221,11 +224,61 @@ async def filter_articles(
 
     articles = exclude_virtual_event_promotions(state["articles"])
     state["articles"] = articles
-    filtered = exclude_virtual_event_promotions(filter_exploitation_articles(articles))
+    candidates = exclude_virtual_event_promotions(
+        filter_exploitation_articles(articles)
+    )
+    pretriage_fingerprint = compute_articles_fingerprint(candidates)
+    state["pretriage_fingerprint"] = pretriage_fingerprint
+    state["report_generated"] = False
+    output_path = state["config"].get("output_path", "index.md")
+    root = Path(output_path).parent
+    fp_path = _fingerprint_path_for(output_path)
+
+    triage_mode: str | None = None
+    try:
+        triage_mode = resolve_settings(state["config"]).mode
+    except TriageConfigError:
+        triage_mode = None
+
+    if (
+        candidates
+        and active_verification() is None
+        and triage_mode is not None
+        and triage_mode != "shadow"
+    ):
+        try:
+            stored_fingerprint = read_stored_fingerprint(fp_path)
+            stored_pretriage = read_stored_pretriage_fingerprint(fp_path)
+            if stored_fingerprint and pretriage_fingerprint == stored_pretriage:
+                ensure_no_pending_publication(root)
+                logger.info(
+                    "Pre-triage exploitation candidate set is unchanged; skipping triage and analysis"
+                )
+                state["filtered_articles"] = candidates
+                state["articles_fingerprint"] = stored_fingerprint
+                state["status"] = "completed_unchanged"
+                return state
+        except (PublicationError, OSError) as exc:
+            code = (
+                exc.code
+                if isinstance(exc, PublicationError)
+                else "review_packet_write_failed"
+            )
+            stage = (
+                "site_publication"
+                if isinstance(exc, PublicationError)
+                else "source_review"
+            )
+            _record_failure(state, stage, [code])
+            state["status"] = "failed"
+            return state
+
     # Optional decision-model triage runs before source review, so the review
     # packet, plan_id and unchanged-skip fingerprint describe the triaged set.
     # Off mode returns the input unchanged and constructs no client.
-    filtered, triage_summary = await run_triage(filtered, _prior_coverage_config(state))
+    filtered, triage_summary = await run_triage(
+        candidates, _prior_coverage_config(state)
+    )
     if triage_summary is not None:
         state["triage"] = triage_summary
         if triage_summary["mode"] == "enabled" and articles and not filtered:
@@ -233,9 +286,6 @@ async def filter_articles(
 
     state["filtered_articles"] = filtered
 
-    state["report_generated"] = False
-    output_path = state["config"].get("output_path", "index.md")
-    root = Path(output_path).parent
     try:
         ensure_no_pending_publication(root)
         if filtered:
@@ -251,8 +301,7 @@ async def filter_articles(
             if not plan.eligible_keys:
                 state["status"] = "review_required"
             elif (
-                fingerprint
-                == read_stored_fingerprint(_fingerprint_path_for(output_path))
+                fingerprint == read_stored_fingerprint(fp_path)
                 and active_verification() is None
             ):
                 logger.info("Source review plan is unchanged; skipping analysis")
@@ -517,7 +566,9 @@ async def generate_report(
             )
 
             write_stored_fingerprint(
-                fingerprint, str(staged_root / Path(FINGERPRINT_PATH).name)
+                fingerprint,
+                str(staged_root / Path(FINGERPRINT_PATH).name),
+                pretriage_fingerprint=state.get("pretriage_fingerprint"),
             )
             promotion_status = promote_artifacts(staged_root, output_file.parent)
             if promotion_status == "publication_cleanup_pending":

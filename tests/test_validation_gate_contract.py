@@ -261,3 +261,45 @@ def test_container_runtime_preserves_full_validation_and_publisher_bash_semantic
     assert "2>/dev/null || true" in generation
     assert "case \"$count\" in ''|*[!0-9]*) count=0 ;; esac" in generation
     assert "if: steps.validated.outputs.passed != 'true'" in generation
+
+
+def test_generate_report_workflow_wires_host_preflight_before_container_generation():
+    raw = (REPO_ROOT / ".github" / "workflows" / "generate-report.yml").read_text()
+    document = yaml.load(raw, Loader=yaml.BaseLoader)
+    jobs = document["jobs"]
+
+    preflight = jobs["preflight"]
+    assert preflight["runs-on"] == "ubuntu-24.04"
+    assert "container" not in preflight
+    assert preflight["permissions"] == {"contents": "read"}
+    assert preflight["outputs"] == {
+        "should_run": "${{ steps.check.outputs.should_run }}",
+        "reason": "${{ steps.check.outputs.reason }}",
+    }
+    checkout = next(
+        step for step in preflight["steps"] if step.get("name") == "Checkout code"
+    )
+    assert checkout["with"]["persist-credentials"] == "false"
+    node_setup = next(
+        step for step in preflight["steps"] if step.get("name") == "Set up Node"
+    )
+    assert node_setup["with"]["node-version"] == "24"
+    check = next(
+        step
+        for step in preflight["steps"]
+        if step.get("name") == "Check scheduled backup preflight"
+    )
+    assert check["id"] == "check"
+    assert "node scripts/check_schedule_preflight.mjs" in check["run"]
+    assert "::add-mask::%s" in check["run"]
+
+    generate = jobs["generate-report"]
+    assert generate["needs"] == "preflight"
+    assert generate["if"] == "needs.preflight.outputs.should_run == 'true'"
+    assert "container" in generate
+
+    resume = jobs["resume-publication"]
+    assert resume["needs"] == ["preflight", "generate-report"]
+    assert (
+        resume["if"] == "always() && needs.generate-report.outputs.published != 'true'"
+    )
