@@ -25,6 +25,7 @@ export interface GitTreeEntry {
 
 export interface CommitFilesOptions {
   readonly parent?: string | null;
+  readonly inheritFromCommit?: string | null;
   readonly message: string;
   readonly extraEnv?: NodeJS.ProcessEnv;
 }
@@ -137,7 +138,7 @@ export function createGit(
     commitDate(revision) {
       return run(["show", "-s", "--format=%cI", revision]) as string;
     },
-    commitFiles(files, { parent, message, extraEnv = {} }) {
+    commitFiles(files, { parent, inheritFromCommit, message, extraEnv = {} }) {
       const entries = [...files];
       // Validate every relative path BEFORE creating any temporary directory or invoking git.
       for (const [relativePath] of entries) {
@@ -159,9 +160,32 @@ export function createGit(
               GIT_WORK_TREE: tree,
               ...extraEnv,
             };
-            run(["--work-tree", tree, "add", "--all", "--force", "."], {
-              extraEnv: scoped,
-            });
+            if (inheritFromCommit) {
+              run(["read-tree", inheritFromCommit], { extraEnv: scoped });
+              if (entries.length > 0) {
+                run(
+                  [
+                    "--literal-pathspecs",
+                    "--work-tree",
+                    tree,
+                    "add",
+                    "--force",
+                    "--pathspec-from-file=-",
+                    "--pathspec-file-nul",
+                  ],
+                  {
+                    extraEnv: scoped,
+                    input: Buffer.from(
+                      entries.map(([relativePath]) => relativePath).join("\0"),
+                    ),
+                  },
+                );
+              }
+            } else {
+              run(["--work-tree", tree, "add", "--all", "--force", "."], {
+                extraEnv: scoped,
+              });
+            }
             const treeId = run(["write-tree"], { extraEnv: scoped }) as string;
             const args = ["commit-tree", treeId, "-m", message];
             if (parent) args.push("-p", parent);

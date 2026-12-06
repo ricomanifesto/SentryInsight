@@ -47,6 +47,9 @@ and GRCInsight; only `site.json` differs.
 
 State records live on the `publication-state` branch; nothing operational
 is served. Every run first resumes what the current release still needs.
+Both `publication-state` and `publication-admission` automatically seal
+historical records into content-verified `segments/*.json` chunks
+(`schema_version: 2`) once the active `state.json` tail exceeds 200 records.
 
 A rollback targets a release commit that was proved serving and never
 attested as a provider failure. Repeating a rollback that is already the tip
