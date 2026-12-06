@@ -1,0 +1,1913 @@
+{
+  "records": [
+    {
+      "admission_key": "digest:163849a624c63e44396d6989f6fcc94b1b9deff1",
+      "at": "2026-11-09T21:18:12.016Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "af5472f3e6ccb1d7809a9777b82b6fc03b11f185fefd6c85bb4a38b4443336cb",
+      "outcome": "published",
+      "release_key": "a9ca531e7bcbbad3457a31b028cef634c2ba9339f4c2263cc332a8de1ecb90a8",
+      "run_id": "42700608939",
+      "stage": "completed"
+    },
+    {
+      "admission_key": "digest:589665821e115f70c9e7a3b1ffe63b7c0c073e23",
+      "at": "2026-11-10T00:31:52.724Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "31ee329717219b42bc2a7284cb8229ffbe022a240f7aaebf457a54635a0022b9",
+      "event": "repository_dispatch",
+      "feed_sha256": "2e9d0037d4db5f4b59bcd5f521088f7c6dd4f4cf46fddf722db430bcc3c8cf4f",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/f4fb356aede948b45ab88099823fce64dc8444b1/site/feed.xml",
+      "release_key": "88c91ac77621c17accb346e2fea0868029a664e520d4c218e91aee199a89a201",
+      "release_ref": "f4fb356aede948b45ab88099823fce64dc8444b1",
+      "run_attempt": "1",
+      "run_id": "42728916389",
+      "source_revision": "589665821e115f70c9e7a3b1ffe63b7c0c073e23",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:589665821e115f70c9e7a3b1ffe63b7c0c073e23",
+      "at": "2026-11-10T00:31:54.496Z",
+      "run_id": "42728916389",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:589665821e115f70c9e7a3b1ffe63b7c0c073e23",
+      "at": "2026-11-10T00:32:02.997Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "789db3a4d52f78302f0e32a16940d84ca40eb6d57e31f1856450a5e713aa53ea",
+      "revision": "b00d2d8c42190e249e6abab754820920a2eb3497",
+      "run_id": "42728916389",
+      "stage": "request_reserved",
+      "token": "8782385c439d2225e74ac4aba8df6574"
+    },
+    {
+      "admission_key": "digest:589665821e115f70c9e7a3b1ffe63b7c0c073e23",
+      "at": "2026-11-10T00:34:45.012Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "789db3a4d52f78302f0e32a16940d84ca40eb6d57e31f1856450a5e713aa53ea",
+      "retry_after": 0,
+      "revision": "b00d2d8c42190e249e6abab754820920a2eb3497",
+      "run_id": "42728916389",
+      "stage": "request_finished",
+      "token": "8782385c439d2225e74ac4aba8df6574"
+    },
+    {
+      "admission_key": "digest:589665821e115f70c9e7a3b1ffe63b7c0c073e23",
+      "at": "2026-11-10T00:34:49.697Z",
+      "outcome": "failed",
+      "run_id": "42728916389",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:589665821e115f70c9e7a3b1ffe63b7c0c073e23",
+      "at": "2026-11-10T06:39:14.696Z",
+      "run_id": "42769741111",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "run:42769741111",
+      "at": "2026-11-10T06:39:16.473Z",
+      "binding": "none",
+      "event": "schedule",
+      "run_attempt": "1",
+      "run_id": "42769741111",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "run:42769741111",
+      "at": "2026-11-10T06:39:18.033Z",
+      "run_id": "42769741111",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "run:42769741111",
+      "at": "2026-11-10T06:39:27.529Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "f8b8b694d14524720843fc489473558427260ff90dd0784e1dbe200231b2bb01",
+      "revision": "b00d2d8c42190e249e6abab754820920a2eb3497",
+      "run_id": "42769741111",
+      "stage": "request_reserved",
+      "token": "a3a476ac73ac01907626ebc475557700"
+    },
+    {
+      "admission_key": "run:42769741111",
+      "at": "2026-11-10T06:42:14.767Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "f8b8b694d14524720843fc489473558427260ff90dd0784e1dbe200231b2bb01",
+      "retry_after": 0,
+      "revision": "b00d2d8c42190e249e6abab754820920a2eb3497",
+      "run_id": "42769741111",
+      "stage": "request_finished",
+      "token": "a3a476ac73ac01907626ebc475557700"
+    },
+    {
+      "admission_key": "run:42769741111",
+      "at": "2026-11-10T06:42:19.451Z",
+      "outcome": "failed",
+      "run_id": "42769741111",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "run:42769741111",
+      "at": "2026-11-10T09:18:34.388Z",
+      "run_id": "42789511428",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:f6a07c0cd89ddb83e2a67262bf60069f0f1c6927",
+      "at": "2026-11-10T09:18:38.148Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "3a84b8fa33de7a8bdbf0d60f3648ec25d145c373bb5a38dcc0f3c6362a252957",
+      "event": "repository_dispatch",
+      "feed_sha256": "47ac8a5b38377dd3b92ddeae185581ac9d25bab09316dcf272ed901e94a5dd14",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/0933a4d70fff345ec69e3627a23b81f2f7bf2bfe/site/feed.xml",
+      "release_key": "e3aa4abf3d12043ef24b15ced727a03446d4bdacca4b81203fe8987949d71acb",
+      "release_ref": "0933a4d70fff345ec69e3627a23b81f2f7bf2bfe",
+      "run_attempt": "1",
+      "run_id": "42789511428",
+      "source_revision": "f6a07c0cd89ddb83e2a67262bf60069f0f1c6927",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:f6a07c0cd89ddb83e2a67262bf60069f0f1c6927",
+      "at": "2026-11-10T09:18:39.886Z",
+      "run_id": "42789511428",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:f6a07c0cd89ddb83e2a67262bf60069f0f1c6927",
+      "at": "2026-11-10T09:18:48.069Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "d4ee55990558b71dbdaed6743111c2d130cb893318199853bd74b0f74d20595b",
+      "revision": "b00d2d8c42190e249e6abab754820920a2eb3497",
+      "run_id": "42789511428",
+      "stage": "request_reserved",
+      "token": "6a3c211d29ddeaa304be60c0c117b744"
+    },
+    {
+      "admission_key": "digest:f6a07c0cd89ddb83e2a67262bf60069f0f1c6927",
+      "at": "2026-11-10T09:21:01.947Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "d4ee55990558b71dbdaed6743111c2d130cb893318199853bd74b0f74d20595b",
+      "retry_after": 0,
+      "revision": "b00d2d8c42190e249e6abab754820920a2eb3497",
+      "run_id": "42789511428",
+      "stage": "request_finished",
+      "token": "6a3c211d29ddeaa304be60c0c117b744"
+    },
+    {
+      "admission_key": "digest:f6a07c0cd89ddb83e2a67262bf60069f0f1c6927",
+      "at": "2026-11-10T09:21:31.912Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "3a84b8fa33de7a8bdbf0d60f3648ec25d145c373bb5a38dcc0f3c6362a252957",
+      "outcome": "published",
+      "release_key": "e3aa4abf3d12043ef24b15ced727a03446d4bdacca4b81203fe8987949d71acb",
+      "run_id": "42789511428",
+      "stage": "completed"
+    },
+    {
+      "admission_key": "digest:bf1709a4a2a288053b613e6839ec0d9c97db8d07",
+      "at": "2026-11-10T12:21:51.808Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "528ee5d37a9e8abc5d8e493ae68d666b4b1cf1d86370414e8f542e0158fd94c4",
+      "event": "repository_dispatch",
+      "feed_sha256": "7250dc4a595807af7155fd921f476db11befa183d18439872af9242ef0d81384",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/3c943a09751206fa3400d70c6b2bd85c09266d92/site/feed.xml",
+      "release_key": "098c4fd7b8538f14324d5cad62e44b60c7101d56de0e0d0d493b56c9c750a3a1",
+      "release_ref": "3c943a09751206fa3400d70c6b2bd85c09266d92",
+      "run_attempt": "1",
+      "run_id": "42815018079",
+      "source_revision": "bf1709a4a2a288053b613e6839ec0d9c97db8d07",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:bf1709a4a2a288053b613e6839ec0d9c97db8d07",
+      "at": "2026-11-10T12:21:54.438Z",
+      "run_id": "42815018079",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:bf1709a4a2a288053b613e6839ec0d9c97db8d07",
+      "at": "2026-11-10T12:22:02.322Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "7669d87d9472e709606532a6f58798afbfbcae69253925da6aef3b51e910cdf9",
+      "revision": "05ae2a3c340f1cb07616de6317784655842619a6",
+      "run_id": "42815018079",
+      "stage": "request_reserved",
+      "token": "d6ca48661a0fcba946c23e6b62e7ac07"
+    },
+    {
+      "admission_key": "digest:bf1709a4a2a288053b613e6839ec0d9c97db8d07",
+      "at": "2026-11-10T12:23:46.847Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "7669d87d9472e709606532a6f58798afbfbcae69253925da6aef3b51e910cdf9",
+      "retry_after": 0,
+      "revision": "05ae2a3c340f1cb07616de6317784655842619a6",
+      "run_id": "42815018079",
+      "stage": "request_finished",
+      "token": "d6ca48661a0fcba946c23e6b62e7ac07"
+    },
+    {
+      "admission_key": "digest:bf1709a4a2a288053b613e6839ec0d9c97db8d07",
+      "at": "2026-11-10T12:23:51.864Z",
+      "outcome": "failed",
+      "run_id": "42815018079",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:bf1709a4a2a288053b613e6839ec0d9c97db8d07",
+      "at": "2026-11-10T15:16:10.504Z",
+      "run_id": "42842424225",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:00badbbd295b1fea4d8d6a952a7a7c8076f8b291",
+      "at": "2026-11-10T15:16:12.973Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "0d13aeef5fcec1c4589f218f710ceaf813a43c158eaa70dbb825d3e7d9c7a269",
+      "event": "repository_dispatch",
+      "feed_sha256": "8b49a467138ccfdc73ce53f00fe29967ddadad994d68645356a1c4d258cbb734",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/0a0481f2632fa397c28d69a32e1b9f185a2e3ccf/site/feed.xml",
+      "release_key": "99237cf31b7ba538f47eaae43ee8795cb122b7052e829abe967bd5b3c1a1a657",
+      "release_ref": "0a0481f2632fa397c28d69a32e1b9f185a2e3ccf",
+      "run_attempt": "1",
+      "run_id": "42842424225",
+      "source_revision": "00badbbd295b1fea4d8d6a952a7a7c8076f8b291",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:00badbbd295b1fea4d8d6a952a7a7c8076f8b291",
+      "at": "2026-11-10T15:16:15.626Z",
+      "run_id": "42842424225",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:00badbbd295b1fea4d8d6a952a7a7c8076f8b291",
+      "at": "2026-11-10T15:16:25.031Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "fcb2d7113f9b7ba740bdf9851438fe20efc427e51d37fe9b5c3f63b80d9ae075",
+      "revision": "05ae2a3c340f1cb07616de6317784655842619a6",
+      "run_id": "42842424225",
+      "stage": "request_reserved",
+      "token": "3c56d8c9a3ea25a41b35155f6ba4e36d"
+    },
+    {
+      "admission_key": "digest:00badbbd295b1fea4d8d6a952a7a7c8076f8b291",
+      "at": "2026-11-10T15:21:06.149Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "fcb2d7113f9b7ba740bdf9851438fe20efc427e51d37fe9b5c3f63b80d9ae075",
+      "retry_after": 0,
+      "revision": "05ae2a3c340f1cb07616de6317784655842619a6",
+      "run_id": "42842424225",
+      "stage": "request_finished",
+      "token": "3c56d8c9a3ea25a41b35155f6ba4e36d"
+    },
+    {
+      "admission_key": "digest:00badbbd295b1fea4d8d6a952a7a7c8076f8b291",
+      "at": "2026-11-10T15:21:42.994Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "0d13aeef5fcec1c4589f218f710ceaf813a43c158eaa70dbb825d3e7d9c7a269",
+      "outcome": "published",
+      "release_key": "99237cf31b7ba538f47eaae43ee8795cb122b7052e829abe967bd5b3c1a1a657",
+      "run_id": "42842424225",
+      "stage": "completed"
+    },
+    {
+      "admission_key": "digest:7c5e0646e354d818605bb12cdc38dfce82eb640c",
+      "at": "2026-11-10T18:17:06.701Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "d23483a4903baab3cc6b7356786f90807b5afb810e830356ff96faa02e18adde",
+      "event": "repository_dispatch",
+      "feed_sha256": "fbdc1d464acaf347689d8e273caeabd8325a32d0ddce82273f7217791f487c4f",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/39b9b1f86138ff5c1c578be7d141d8386ffb208e/site/feed.xml",
+      "release_key": "bce3b76983d1c8bacc5127cc0fc0a62ccc91a9730e4c66247e7e1505c42e89b3",
+      "release_ref": "39b9b1f86138ff5c1c578be7d141d8386ffb208e",
+      "run_attempt": "1",
+      "run_id": "42873517823",
+      "source_revision": "7c5e0646e354d818605bb12cdc38dfce82eb640c",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:7c5e0646e354d818605bb12cdc38dfce82eb640c",
+      "at": "2026-11-10T18:17:08.545Z",
+      "run_id": "42873517823",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:7c5e0646e354d818605bb12cdc38dfce82eb640c",
+      "at": "2026-11-10T18:17:15.985Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "89907c1afb751c7bd53e3f56c5b42964842807b02baca74bd6f26a43d796912e",
+      "revision": "933d89a5ae9d3261534bca88a893bf2ad6bc57e7",
+      "run_id": "42873517823",
+      "stage": "request_reserved",
+      "token": "85e7bb00a88a69f7acb552ebe4aebf16"
+    },
+    {
+      "admission_key": "digest:7c5e0646e354d818605bb12cdc38dfce82eb640c",
+      "at": "2026-11-10T18:20:12.658Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "89907c1afb751c7bd53e3f56c5b42964842807b02baca74bd6f26a43d796912e",
+      "retry_after": 0,
+      "revision": "933d89a5ae9d3261534bca88a893bf2ad6bc57e7",
+      "run_id": "42873517823",
+      "stage": "request_finished",
+      "token": "85e7bb00a88a69f7acb552ebe4aebf16"
+    },
+    {
+      "admission_key": "digest:7c5e0646e354d818605bb12cdc38dfce82eb640c",
+      "at": "2026-11-10T18:20:43.370Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "d23483a4903baab3cc6b7356786f90807b5afb810e830356ff96faa02e18adde",
+      "outcome": "published",
+      "release_key": "bce3b76983d1c8bacc5127cc0fc0a62ccc91a9730e4c66247e7e1505c42e89b3",
+      "run_id": "42873517823",
+      "stage": "completed"
+    },
+    {
+      "admission_key": "digest:e8a953f5b7b59912da783db9d76abbe3d05fde67",
+      "at": "2026-11-10T21:15:16.487Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "f5694d679c5d16c32ea42f2a06368db31072e2fdca566710f254b2ee82f4a862",
+      "event": "repository_dispatch",
+      "feed_sha256": "b829f650b3fae81e2860542edbfe4cd26ac16ec640e1bb898fe87ca827b5f91c",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/cd8493414782166f561d29291ac5c4e1c5753cee/site/feed.xml",
+      "release_key": "f69028217080895e5ffcb80c75812a9f2e78fe28644236384177fe3e52f0e003",
+      "release_ref": "cd8493414782166f561d29291ac5c4e1c5753cee",
+      "run_attempt": "1",
+      "run_id": "42903093777",
+      "source_revision": "e8a953f5b7b59912da783db9d76abbe3d05fde67",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:e8a953f5b7b59912da783db9d76abbe3d05fde67",
+      "at": "2026-11-10T21:15:18.600Z",
+      "run_id": "42903093777",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:e8a953f5b7b59912da783db9d76abbe3d05fde67",
+      "at": "2026-11-10T21:15:32.335Z",
+      "outcome": "failed",
+      "run_id": "42903093777",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:e8a953f5b7b59912da783db9d76abbe3d05fde67",
+      "at": "2026-11-11T00:32:52.141Z",
+      "run_id": "42932118496",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:187dbcc218da892da6c8241dd5483e8f930f3d8b",
+      "at": "2026-11-11T00:32:54.798Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "dfec7a6f7269bca9c9eefcb0f14be8fb8be10bb38e92f82cc01b903ff9a4b992",
+      "event": "repository_dispatch",
+      "feed_sha256": "a62c8d04848b95ebad56dfb29bd86add7cb1e33b4cfff8bb1ee4675f1faf7e62",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/6300075f27f381f2b44c46b73c8e529a6655e592/site/feed.xml",
+      "release_key": "7135fa2a1535de7e4140c109ec5386986dd4ab1cf40e824029f553cd1cf91b65",
+      "release_ref": "6300075f27f381f2b44c46b73c8e529a6655e592",
+      "run_attempt": "1",
+      "run_id": "42932118496",
+      "source_revision": "187dbcc218da892da6c8241dd5483e8f930f3d8b",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:187dbcc218da892da6c8241dd5483e8f930f3d8b",
+      "at": "2026-11-11T00:32:56.411Z",
+      "run_id": "42932118496",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:187dbcc218da892da6c8241dd5483e8f930f3d8b",
+      "at": "2026-11-11T00:33:09.315Z",
+      "outcome": "failed",
+      "run_id": "42932118496",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:187dbcc218da892da6c8241dd5483e8f930f3d8b",
+      "at": "2026-11-11T06:24:29.404Z",
+      "run_id": "42972128960",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:e34b50db9eb34eae8a70344aa3e80033b0d6d223",
+      "at": "2026-11-11T06:24:31.255Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "198f6b399b13257d10edef6dccfb3a30edc3a9ab934225779f2380894d1291e8",
+      "event": "repository_dispatch",
+      "feed_sha256": "1b0db27f81998127626c7b562e176b315284911643b20a35033ef281552f42e2",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/831194edcbfd67fb393f9beaee9507cf879f5907/site/feed.xml",
+      "release_key": "bc1320583b42efc5a1a29ee00a022325007eedeb26a0e062411417b12b93f4fe",
+      "release_ref": "831194edcbfd67fb393f9beaee9507cf879f5907",
+      "run_attempt": "1",
+      "run_id": "42972128960",
+      "source_revision": "e34b50db9eb34eae8a70344aa3e80033b0d6d223",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:e34b50db9eb34eae8a70344aa3e80033b0d6d223",
+      "at": "2026-11-11T06:24:32.604Z",
+      "run_id": "42972128960",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:e34b50db9eb34eae8a70344aa3e80033b0d6d223",
+      "at": "2026-11-11T06:24:44.432Z",
+      "outcome": "failed",
+      "run_id": "42972128960",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:e34b50db9eb34eae8a70344aa3e80033b0d6d223",
+      "at": "2026-11-11T06:39:05.050Z",
+      "run_id": "42973831342",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "run:42973831342",
+      "at": "2026-11-11T06:39:07.282Z",
+      "binding": "none",
+      "event": "schedule",
+      "run_attempt": "1",
+      "run_id": "42973831342",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "run:42973831342",
+      "at": "2026-11-11T06:39:08.922Z",
+      "run_id": "42973831342",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "run:42973831342",
+      "at": "2026-11-11T06:39:23.633Z",
+      "outcome": "failed",
+      "run_id": "42973831342",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "run:42973831342",
+      "at": "2026-11-11T09:15:56.708Z",
+      "run_id": "42993629530",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:83facca293cf3f0cbbbb64850fa4d20b6d60efd9",
+      "at": "2026-11-11T09:15:58.898Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "211089d926a6344a5aae3a1538ec4da0c775f65812c3f40a1297ad41427727f5",
+      "event": "repository_dispatch",
+      "feed_sha256": "6754151ab3cdafb85dd97d93e5fd3e600369dd042c9a311d8e6b4716a6707c5e",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/b8542dd00be4584a73df3c2fea661aef420e3419/site/feed.xml",
+      "release_key": "e2967afc290909a06e816712fda5719828dadc27e85fe396ca0821e27b3e2058",
+      "release_ref": "b8542dd00be4584a73df3c2fea661aef420e3419",
+      "run_attempt": "1",
+      "run_id": "42993629530",
+      "source_revision": "83facca293cf3f0cbbbb64850fa4d20b6d60efd9",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:83facca293cf3f0cbbbb64850fa4d20b6d60efd9",
+      "at": "2026-11-11T09:16:00.383Z",
+      "run_id": "42993629530",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:83facca293cf3f0cbbbb64850fa4d20b6d60efd9",
+      "at": "2026-11-11T09:16:11.605Z",
+      "outcome": "failed",
+      "run_id": "42993629530",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:83facca293cf3f0cbbbb64850fa4d20b6d60efd9",
+      "at": "2026-11-11T12:20:38.269Z",
+      "run_id": "43019389428",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:e131d59e5c2a1851be61925fa6f966a5a7b51c36",
+      "at": "2026-11-11T12:20:41.232Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "2b801feb3ac4177e2a39d7a334ef3d8f7dfb9d76b1332e5882202b7a5e2db68b",
+      "event": "repository_dispatch",
+      "feed_sha256": "2bb72c9cca46a0be5d277345ab62491469869658c57936bd839017513f6dffce",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/bd11f2ec61a80aefd14e734c7297c7b543c78c4d/site/feed.xml",
+      "release_key": "944b592598a89b99204f9264e7dbb920d7c973c595d835db395406347f8af561",
+      "release_ref": "bd11f2ec61a80aefd14e734c7297c7b543c78c4d",
+      "run_attempt": "1",
+      "run_id": "43019389428",
+      "source_revision": "e131d59e5c2a1851be61925fa6f966a5a7b51c36",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:e131d59e5c2a1851be61925fa6f966a5a7b51c36",
+      "at": "2026-11-11T12:20:43.342Z",
+      "run_id": "43019389428",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:e131d59e5c2a1851be61925fa6f966a5a7b51c36",
+      "at": "2026-11-11T12:20:59.325Z",
+      "outcome": "failed",
+      "run_id": "43019389428",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:e131d59e5c2a1851be61925fa6f966a5a7b51c36",
+      "at": "2026-11-11T15:42:16.444Z",
+      "run_id": "43050447866",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "run:43050447866",
+      "at": "2026-11-11T15:42:18.521Z",
+      "binding": "none",
+      "event": "workflow_dispatch",
+      "run_attempt": "1",
+      "run_id": "43050447866",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "run:43050447866",
+      "at": "2026-11-11T15:42:20.466Z",
+      "run_id": "43050447866",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "run:43050447866",
+      "at": "2026-11-11T15:42:33.889Z",
+      "outcome": "failed",
+      "run_id": "43050447866",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "run:43050447866",
+      "at": "2026-11-11T17:50:18.348Z",
+      "run_id": "43071471828",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "run:43071471828",
+      "at": "2026-11-11T17:50:20.432Z",
+      "binding": "none",
+      "event": "workflow_dispatch",
+      "run_attempt": "1",
+      "run_id": "43071471828",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "run:43071471828",
+      "at": "2026-11-11T17:50:22.090Z",
+      "run_id": "43071471828",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "run:43071471828",
+      "at": "2026-11-11T17:50:30.875Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "38e6bfbdfcfc62bf2b21d50efd3f5a365e7def0545cd4606f88d8892ed4d891a",
+      "revision": "1a4f6248f61ccf02da41d936fc2c313e3689bed7",
+      "run_id": "43071471828",
+      "stage": "request_reserved",
+      "token": "54cc1d347f4a2a14ab5c49655bcdb92f"
+    },
+    {
+      "admission_key": "run:43071471828",
+      "at": "2026-11-11T17:50:33.325Z",
+      "attempt": 1,
+      "disposition": "retryable_rejection",
+      "limit": 3,
+      "request_sha256": "38e6bfbdfcfc62bf2b21d50efd3f5a365e7def0545cd4606f88d8892ed4d891a",
+      "retry_after": 1,
+      "revision": "1a4f6248f61ccf02da41d936fc2c313e3689bed7",
+      "run_id": "43071471828",
+      "stage": "request_finished",
+      "token": "54cc1d347f4a2a14ab5c49655bcdb92f"
+    },
+    {
+      "admission_key": "run:43071471828",
+      "at": "2026-11-11T17:50:36.324Z",
+      "attempt": 2,
+      "limit": 3,
+      "request_sha256": "38e6bfbdfcfc62bf2b21d50efd3f5a365e7def0545cd4606f88d8892ed4d891a",
+      "revision": "1a4f6248f61ccf02da41d936fc2c313e3689bed7",
+      "run_id": "43071471828",
+      "stage": "request_reserved",
+      "token": "d434ebc4dda30ef1d37f98983aaef67f"
+    },
+    {
+      "admission_key": "run:43071471828",
+      "at": "2026-11-11T17:54:19.509Z",
+      "attempt": 2,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "38e6bfbdfcfc62bf2b21d50efd3f5a365e7def0545cd4606f88d8892ed4d891a",
+      "retry_after": 0,
+      "revision": "1a4f6248f61ccf02da41d936fc2c313e3689bed7",
+      "run_id": "43071471828",
+      "stage": "request_finished",
+      "token": "d434ebc4dda30ef1d37f98983aaef67f"
+    },
+    {
+      "admission_key": "run:43071471828",
+      "at": "2026-11-11T17:54:25.611Z",
+      "outcome": "failed",
+      "run_id": "43071471828",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "run:43071471828",
+      "at": "2026-11-11T18:20:44.513Z",
+      "run_id": "43076192687",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:455b1fbb0935e00e32442866279fd30de6f84cdd",
+      "at": "2026-11-11T18:20:47.034Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "25f61bb3601ea2095ac7350d88890bf190256259af48216593a20e812cf211af",
+      "event": "repository_dispatch",
+      "feed_sha256": "177f21acc2908035ee05fc737bfeb0c3be23f298331caa1a25124477fc89f9e6",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/9272cac8c6c64cc80c6d119d250aa7b690f93282/site/feed.xml",
+      "release_key": "ef2858a5ddfced80ea576dde89cef0630638946be39ba595fc87f3d16e85c304",
+      "release_ref": "9272cac8c6c64cc80c6d119d250aa7b690f93282",
+      "run_attempt": "1",
+      "run_id": "43076192687",
+      "source_revision": "455b1fbb0935e00e32442866279fd30de6f84cdd",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:455b1fbb0935e00e32442866279fd30de6f84cdd",
+      "at": "2026-11-11T18:20:48.764Z",
+      "run_id": "43076192687",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:455b1fbb0935e00e32442866279fd30de6f84cdd",
+      "at": "2026-11-11T18:20:56.251Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "724487e41b784bbd8515d8cc36dd7733bf884bca5adced973c50e2c5763764e0",
+      "revision": "1a4f6248f61ccf02da41d936fc2c313e3689bed7",
+      "run_id": "43076192687",
+      "stage": "request_reserved",
+      "token": "bcd67edb2affbed64a5a4cdd14035b7a"
+    },
+    {
+      "admission_key": "digest:455b1fbb0935e00e32442866279fd30de6f84cdd",
+      "at": "2026-11-11T18:23:44.015Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "724487e41b784bbd8515d8cc36dd7733bf884bca5adced973c50e2c5763764e0",
+      "retry_after": 0,
+      "revision": "1a4f6248f61ccf02da41d936fc2c313e3689bed7",
+      "run_id": "43076192687",
+      "stage": "request_finished",
+      "token": "bcd67edb2affbed64a5a4cdd14035b7a"
+    },
+    {
+      "admission_key": "digest:455b1fbb0935e00e32442866279fd30de6f84cdd",
+      "at": "2026-11-11T18:23:48.711Z",
+      "outcome": "failed",
+      "run_id": "43076192687",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:455b1fbb0935e00e32442866279fd30de6f84cdd",
+      "at": "2026-11-11T18:52:05.437Z",
+      "run_id": "43081201701",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "run:43081201701",
+      "at": "2026-11-11T18:52:08.030Z",
+      "binding": "none",
+      "event": "workflow_dispatch",
+      "run_attempt": "1",
+      "run_id": "43081201701",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "run:43081201701",
+      "at": "2026-11-11T18:52:10.047Z",
+      "run_id": "43081201701",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "run:43081201701",
+      "at": "2026-11-11T18:52:18.902Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "328f20f3a9ec96b27b1a75a2a8e9b5ce9004b243ecdccee561434b3a93032e25",
+      "revision": "24cf78d97d64b8dab28b69abff89e67c2e9d03d0",
+      "run_id": "43081201701",
+      "stage": "request_reserved",
+      "token": "7beab364b89922930be5079c36f44b2a"
+    },
+    {
+      "admission_key": "run:43081201701",
+      "at": "2026-11-11T18:55:51.107Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "328f20f3a9ec96b27b1a75a2a8e9b5ce9004b243ecdccee561434b3a93032e25",
+      "retry_after": 0,
+      "revision": "24cf78d97d64b8dab28b69abff89e67c2e9d03d0",
+      "run_id": "43081201701",
+      "stage": "request_finished",
+      "token": "7beab364b89922930be5079c36f44b2a"
+    },
+    {
+      "admission_key": "run:43081201701",
+      "at": "2026-11-11T18:55:57.384Z",
+      "outcome": "failed",
+      "run_id": "43081201701",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "run:43081201701",
+      "at": "2026-11-11T21:24:21.700Z",
+      "run_id": "43102068566",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:fdc6273f4c104d1f2ff210df24482bdc6831a7e9",
+      "at": "2026-11-11T21:24:24.246Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "e6e45e8ba7fa5f0f78f9320f90b15004625300cc65245a7cf012306878146c0f",
+      "event": "repository_dispatch",
+      "feed_sha256": "3b2cc7f50c24635991acdc7f543c833076204b07c356ddcc7eb7e7855a599df5",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/d30c8f90e3c6c4011c0640432ffe84ef5e8facf4/site/feed.xml",
+      "release_key": "5d0613442645008cbae5250bba1ddd1bf8d30dd23a486dc6aa22ac95203b7bb2",
+      "release_ref": "d30c8f90e3c6c4011c0640432ffe84ef5e8facf4",
+      "run_attempt": "1",
+      "run_id": "43102068566",
+      "source_revision": "fdc6273f4c104d1f2ff210df24482bdc6831a7e9",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:fdc6273f4c104d1f2ff210df24482bdc6831a7e9",
+      "at": "2026-11-11T21:24:26.065Z",
+      "run_id": "43102068566",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:fdc6273f4c104d1f2ff210df24482bdc6831a7e9",
+      "at": "2026-11-11T21:24:34.898Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "5f4b8dcaba821401105c90946bb76eaff1e52d57a3aaac05a6a150a3d2564614",
+      "revision": "24cf78d97d64b8dab28b69abff89e67c2e9d03d0",
+      "run_id": "43102068566",
+      "stage": "request_reserved",
+      "token": "1a595de6a55ac1058cf028df67f0332a"
+    },
+    {
+      "admission_key": "digest:fdc6273f4c104d1f2ff210df24482bdc6831a7e9",
+      "at": "2026-11-11T21:29:22.797Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "5f4b8dcaba821401105c90946bb76eaff1e52d57a3aaac05a6a150a3d2564614",
+      "retry_after": 0,
+      "revision": "24cf78d97d64b8dab28b69abff89e67c2e9d03d0",
+      "run_id": "43102068566",
+      "stage": "request_finished",
+      "token": "1a595de6a55ac1058cf028df67f0332a"
+    },
+    {
+      "admission_key": "digest:fdc6273f4c104d1f2ff210df24482bdc6831a7e9",
+      "at": "2026-11-11T21:30:04.149Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "e6e45e8ba7fa5f0f78f9320f90b15004625300cc65245a7cf012306878146c0f",
+      "outcome": "published",
+      "release_key": "5d0613442645008cbae5250bba1ddd1bf8d30dd23a486dc6aa22ac95203b7bb2",
+      "run_id": "43102068566",
+      "stage": "completed"
+    },
+    {
+      "admission_key": "digest:ca2a012d543ea4bf7839dbbcb9c1717191a3ac0e",
+      "at": "2026-11-12T03:21:25.846Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "022d6fb38c762b8554ba39e59c442e6cd1908a99af82b9f33506be8fd8e8506f",
+      "event": "repository_dispatch",
+      "feed_sha256": "3cc6fdd0cb60b96456288eaaa78c22c6441673d1dd61d3aeeb222fc658f5c0bd",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/9b57273ee961363358cf1fcc7ab64c7b4494f6ce/site/feed.xml",
+      "release_key": "c062343080056585d84b09ca398244d655affa1abc2b949a427e46af5f5fc98b",
+      "release_ref": "9b57273ee961363358cf1fcc7ab64c7b4494f6ce",
+      "run_attempt": "1",
+      "run_id": "43147139754",
+      "source_revision": "ca2a012d543ea4bf7839dbbcb9c1717191a3ac0e",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:ca2a012d543ea4bf7839dbbcb9c1717191a3ac0e",
+      "at": "2026-11-12T03:21:27.495Z",
+      "run_id": "43147139754",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:ca2a012d543ea4bf7839dbbcb9c1717191a3ac0e",
+      "at": "2026-11-12T03:21:35.585Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "f834e1afc829131d2f913f0c6741f2859c359e132ff1ff945ca7f6c3b53e143b",
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43147139754",
+      "stage": "request_reserved",
+      "token": "13c90f408cdf0d017366642b25c12b4b"
+    },
+    {
+      "admission_key": "digest:ca2a012d543ea4bf7839dbbcb9c1717191a3ac0e",
+      "at": "2026-11-12T03:23:26.740Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "f834e1afc829131d2f913f0c6741f2859c359e132ff1ff945ca7f6c3b53e143b",
+      "retry_after": 0,
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43147139754",
+      "stage": "request_finished",
+      "token": "13c90f408cdf0d017366642b25c12b4b"
+    },
+    {
+      "admission_key": "digest:ca2a012d543ea4bf7839dbbcb9c1717191a3ac0e",
+      "at": "2026-11-12T03:23:31.662Z",
+      "outcome": "failed",
+      "run_id": "43147139754",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:ca2a012d543ea4bf7839dbbcb9c1717191a3ac0e",
+      "at": "2026-11-12T06:28:28.408Z",
+      "run_id": "43167812487",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:f1a8f4006f5895872ba222a500ca818e621ab7b6",
+      "at": "2026-11-12T06:28:32.853Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "0a3bf66415e55e0ec7c29a89ec3cedbf2ca686687cc3c0d48199204cc92bf8c8",
+      "event": "repository_dispatch",
+      "feed_sha256": "fcc23f2cb5df74201120f81420feae9f930bb0102d3889a3465148e7890717cc",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/58352dc655eae33cb3f7593dcaafdd304ffe0f84/site/feed.xml",
+      "release_key": "a424362bc74324f5ac2929f9f3e5662a1744d3f188043c5ba062e22557592a74",
+      "release_ref": "58352dc655eae33cb3f7593dcaafdd304ffe0f84",
+      "run_attempt": "1",
+      "run_id": "43167812487",
+      "source_revision": "f1a8f4006f5895872ba222a500ca818e621ab7b6",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:f1a8f4006f5895872ba222a500ca818e621ab7b6",
+      "at": "2026-11-12T06:28:35.629Z",
+      "run_id": "43167812487",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:f1a8f4006f5895872ba222a500ca818e621ab7b6",
+      "at": "2026-11-12T06:28:47.201Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "aa706514ea52f77e550247b9a90f49369c40bff069544a63a1eefe0414394c57",
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43167812487",
+      "stage": "request_reserved",
+      "token": "7375b495ab2b161b2e0c521cefa013b3"
+    },
+    {
+      "admission_key": "digest:f1a8f4006f5895872ba222a500ca818e621ab7b6",
+      "at": "2026-11-12T06:32:28.565Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "aa706514ea52f77e550247b9a90f49369c40bff069544a63a1eefe0414394c57",
+      "retry_after": 0,
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43167812487",
+      "stage": "request_finished",
+      "token": "7375b495ab2b161b2e0c521cefa013b3"
+    },
+    {
+      "admission_key": "digest:f1a8f4006f5895872ba222a500ca818e621ab7b6",
+      "at": "2026-11-12T06:32:35.195Z",
+      "outcome": "failed",
+      "run_id": "43167812487",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:f1a8f4006f5895872ba222a500ca818e621ab7b6",
+      "at": "2026-11-12T06:43:02.703Z",
+      "run_id": "43169529748",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "run:43169529748",
+      "at": "2026-11-12T06:43:05.390Z",
+      "binding": "none",
+      "event": "schedule",
+      "run_attempt": "1",
+      "run_id": "43169529748",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "run:43169529748",
+      "at": "2026-11-12T06:43:07.290Z",
+      "run_id": "43169529748",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "run:43169529748",
+      "at": "2026-11-12T06:43:16.584Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "8d1469c76b982a74961abce0befb2fbf6382b842ca747694f9291f021f6c6bd5",
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43169529748",
+      "stage": "request_reserved",
+      "token": "1f66aed9feb89ad0e486f13b5b04fbcd"
+    },
+    {
+      "admission_key": "run:43169529748",
+      "at": "2026-11-12T06:46:14.887Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "8d1469c76b982a74961abce0befb2fbf6382b842ca747694f9291f021f6c6bd5",
+      "retry_after": 0,
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43169529748",
+      "stage": "request_finished",
+      "token": "1f66aed9feb89ad0e486f13b5b04fbcd"
+    },
+    {
+      "admission_key": "run:43169529748",
+      "at": "2026-11-12T06:46:21.415Z",
+      "outcome": "failed",
+      "run_id": "43169529748",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "run:43169529748",
+      "at": "2026-11-12T09:19:56.756Z",
+      "run_id": "43189937912",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:684fd1354951ca97c776118add0a67650fa7b59b",
+      "at": "2026-11-12T09:19:59.443Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "b5d4833428c8cf51b6023f98d823e198e67ca4f1f6ff364f7d735759e3daff1d",
+      "event": "repository_dispatch",
+      "feed_sha256": "152319211f0d38ab0c2de4928f821da4e957bfd52fd82a3833416d8e7b8aba7f",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/af41d5061bae9d3ca6b1a3dfa2196bf95592cf5f/site/feed.xml",
+      "release_key": "346fd0bde57e654361df8b4202f5f8896d598913270e7e3acc98818d04f43120",
+      "release_ref": "af41d5061bae9d3ca6b1a3dfa2196bf95592cf5f",
+      "run_attempt": "1",
+      "run_id": "43189937912",
+      "source_revision": "684fd1354951ca97c776118add0a67650fa7b59b",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:684fd1354951ca97c776118add0a67650fa7b59b",
+      "at": "2026-11-12T09:20:01.461Z",
+      "run_id": "43189937912",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:684fd1354951ca97c776118add0a67650fa7b59b",
+      "at": "2026-11-12T09:20:09.923Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "17b17aa9a603dbc92c9f98ffe387e69ded7176ea14c5cc57e4d15704dbb8a70b",
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43189937912",
+      "stage": "request_reserved",
+      "token": "a9ec0fade8bea148f705cef420a9d008"
+    },
+    {
+      "admission_key": "digest:684fd1354951ca97c776118add0a67650fa7b59b",
+      "at": "2026-11-12T09:23:34.322Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "17b17aa9a603dbc92c9f98ffe387e69ded7176ea14c5cc57e4d15704dbb8a70b",
+      "retry_after": 0,
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43189937912",
+      "stage": "request_finished",
+      "token": "a9ec0fade8bea148f705cef420a9d008"
+    },
+    {
+      "admission_key": "digest:684fd1354951ca97c776118add0a67650fa7b59b",
+      "at": "2026-11-12T09:23:39.965Z",
+      "outcome": "failed",
+      "run_id": "43189937912",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:684fd1354951ca97c776118add0a67650fa7b59b",
+      "at": "2026-11-12T12:25:46.423Z",
+      "run_id": "43217055003",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:c07ed4eff56c71dea7be3870dc1fa5b15b4150a5",
+      "at": "2026-11-12T12:25:48.668Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "9e9a6071df6cd0584203702655bd210b39b2ab090bf3371af62c1c5f523d4861",
+      "event": "repository_dispatch",
+      "feed_sha256": "ace49e32474bf7b70d028d3afe15a775ddb17a308bf3b6c27500c7ddd377da4a",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/e8f05f0777d85890373c269e049884abf7cb601e/site/feed.xml",
+      "release_key": "590c62ae4e637c53e7eb3c3eb33189f5adfefd9c2cbdba3e9d79786f8c15c53d",
+      "release_ref": "e8f05f0777d85890373c269e049884abf7cb601e",
+      "run_attempt": "1",
+      "run_id": "43217055003",
+      "source_revision": "c07ed4eff56c71dea7be3870dc1fa5b15b4150a5",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:c07ed4eff56c71dea7be3870dc1fa5b15b4150a5",
+      "at": "2026-11-12T12:25:50.250Z",
+      "run_id": "43217055003",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:c07ed4eff56c71dea7be3870dc1fa5b15b4150a5",
+      "at": "2026-11-12T12:25:58.811Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "ff134dc24361be3922b784a9592f01851c03f6fa51530af9715cddc56e0b8f89",
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43217055003",
+      "stage": "request_reserved",
+      "token": "b0e1111b2be341511665b7af9ce87f4a"
+    },
+    {
+      "admission_key": "digest:c07ed4eff56c71dea7be3870dc1fa5b15b4150a5",
+      "at": "2026-11-12T12:29:20.131Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "ff134dc24361be3922b784a9592f01851c03f6fa51530af9715cddc56e0b8f89",
+      "retry_after": 0,
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43217055003",
+      "stage": "request_finished",
+      "token": "b0e1111b2be341511665b7af9ce87f4a"
+    },
+    {
+      "admission_key": "digest:c07ed4eff56c71dea7be3870dc1fa5b15b4150a5",
+      "at": "2026-11-12T12:29:25.526Z",
+      "outcome": "failed",
+      "run_id": "43217055003",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:c07ed4eff56c71dea7be3870dc1fa5b15b4150a5",
+      "at": "2026-11-12T15:19:54.983Z",
+      "run_id": "43245805805",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:cad70cf69746e979f34649299bb04c686a7ffbb8",
+      "at": "2026-11-12T15:19:58.370Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "b31fc42365e59e44ca05cc6efdf6cc8b810c859245ebf43093193db07d3c49eb",
+      "event": "repository_dispatch",
+      "feed_sha256": "9e38bf76090d5ee6144c834153ef5e30eeb024294c678fc1c5986204d1beca4c",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/1b00afbc1f1cf6fe987e2dcad443d2c6b7a86ed6/site/feed.xml",
+      "release_key": "2bdc5e2f6c263384426105503dfe046ed97dec7ff3390ebd109c5cecb0af559e",
+      "release_ref": "1b00afbc1f1cf6fe987e2dcad443d2c6b7a86ed6",
+      "run_attempt": "1",
+      "run_id": "43245805805",
+      "source_revision": "cad70cf69746e979f34649299bb04c686a7ffbb8",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:cad70cf69746e979f34649299bb04c686a7ffbb8",
+      "at": "2026-11-12T15:20:00.531Z",
+      "run_id": "43245805805",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:cad70cf69746e979f34649299bb04c686a7ffbb8",
+      "at": "2026-11-12T15:20:10.134Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "917b32ca9adf252aaaa8669d37658de521b5c708197ab0648c7f7f8fb06cf6df",
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43245805805",
+      "stage": "request_reserved",
+      "token": "8162bb0c61f6e223784802e3d2a70982"
+    },
+    {
+      "admission_key": "digest:cad70cf69746e979f34649299bb04c686a7ffbb8",
+      "at": "2026-11-12T15:25:56.829Z",
+      "attempt": 1,
+      "disposition": "permanent_rejection",
+      "limit": 3,
+      "request_sha256": "917b32ca9adf252aaaa8669d37658de521b5c708197ab0648c7f7f8fb06cf6df",
+      "retry_after": 0,
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43245805805",
+      "stage": "request_finished",
+      "token": "8162bb0c61f6e223784802e3d2a70982"
+    },
+    {
+      "admission_key": "digest:cad70cf69746e979f34649299bb04c686a7ffbb8",
+      "at": "2026-11-12T15:26:02.113Z",
+      "outcome": "failed",
+      "run_id": "43245805805",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:cad70cf69746e979f34649299bb04c686a7ffbb8",
+      "at": "2026-11-12T18:21:38.147Z",
+      "run_id": "43278396016",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:693a30df4803b052623c68a27e74e91d41536f49",
+      "at": "2026-11-12T18:21:41.415Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "c444fd80453834a92aebf43a1881a8c9581041fd638cc1350f3449e61333e8da",
+      "event": "repository_dispatch",
+      "feed_sha256": "e76fb4878b7556e341a74642396a8e4b3b7ddb380b5031661a7e2bc6aaad18a1",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/d940bd3ba2b843fb6bc885c130072a56fd7afd33/site/feed.xml",
+      "release_key": "c2e3d4069f99467e57324fc7e4d35e6bb8a576bdaa9a5cebcb5eb4e10e122db8",
+      "release_ref": "d940bd3ba2b843fb6bc885c130072a56fd7afd33",
+      "run_attempt": "1",
+      "run_id": "43278396016",
+      "source_revision": "693a30df4803b052623c68a27e74e91d41536f49",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:693a30df4803b052623c68a27e74e91d41536f49",
+      "at": "2026-11-12T18:21:43.332Z",
+      "run_id": "43278396016",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:693a30df4803b052623c68a27e74e91d41536f49",
+      "at": "2026-11-12T18:21:50.153Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "d68adc8c256674268dd763fa976f5e3bf438b5e600e23c305e473826439660f7",
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43278396016",
+      "stage": "request_reserved",
+      "token": "bd4537beab2531c7ad21f278e144060f"
+    },
+    {
+      "admission_key": "digest:693a30df4803b052623c68a27e74e91d41536f49",
+      "at": "2026-11-12T18:26:40.268Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "d68adc8c256674268dd763fa976f5e3bf438b5e600e23c305e473826439660f7",
+      "retry_after": 0,
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43278396016",
+      "stage": "request_finished",
+      "token": "bd4537beab2531c7ad21f278e144060f"
+    },
+    {
+      "admission_key": "digest:693a30df4803b052623c68a27e74e91d41536f49",
+      "at": "2026-11-12T18:26:45.643Z",
+      "outcome": "failed",
+      "run_id": "43278396016",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:693a30df4803b052623c68a27e74e91d41536f49",
+      "at": "2026-11-12T21:19:00.359Z",
+      "run_id": "43308263696",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:eb2d6cf3adbf8646bdf6739275ac5fea33fd7ed7",
+      "at": "2026-11-12T21:19:02.671Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "9add2d531f2f6eb9df7fd2e4eaa146d9aa142db8319e4608026ca9603c382234",
+      "event": "repository_dispatch",
+      "feed_sha256": "29d71288b41f93ba80248deb703db36c90c46ca6726a97ec70d015b818ef8327",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/de283665fe32ae942103a40b7ba03b79ac1201b4/site/feed.xml",
+      "release_key": "1b9fadc52e27f196198c6d83d39ee04be64c6a9cedb410960b0c107c26166bb1",
+      "release_ref": "de283665fe32ae942103a40b7ba03b79ac1201b4",
+      "run_attempt": "1",
+      "run_id": "43308263696",
+      "source_revision": "eb2d6cf3adbf8646bdf6739275ac5fea33fd7ed7",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:eb2d6cf3adbf8646bdf6739275ac5fea33fd7ed7",
+      "at": "2026-11-12T21:19:04.439Z",
+      "run_id": "43308263696",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:eb2d6cf3adbf8646bdf6739275ac5fea33fd7ed7",
+      "at": "2026-11-12T21:19:13.172Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "f30eca832242d4c4157deb22fffa45a236d82cde969e787d3272e5fb2b90784c",
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43308263696",
+      "stage": "request_reserved",
+      "token": "cd466da782776d860a282692cd6eed2c"
+    },
+    {
+      "admission_key": "digest:eb2d6cf3adbf8646bdf6739275ac5fea33fd7ed7",
+      "at": "2026-11-12T21:21:42.244Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "f30eca832242d4c4157deb22fffa45a236d82cde969e787d3272e5fb2b90784c",
+      "retry_after": 0,
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43308263696",
+      "stage": "request_finished",
+      "token": "cd466da782776d860a282692cd6eed2c"
+    },
+    {
+      "admission_key": "digest:eb2d6cf3adbf8646bdf6739275ac5fea33fd7ed7",
+      "at": "2026-11-12T21:21:47.581Z",
+      "outcome": "failed",
+      "run_id": "43308263696",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:eb2d6cf3adbf8646bdf6739275ac5fea33fd7ed7",
+      "at": "2026-11-13T00:37:14.806Z",
+      "run_id": "43337956075",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:377f24705d127454774e2d9605f0e13a3cf13d79",
+      "at": "2026-11-13T00:37:23.442Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "bf717d35931c3ac3de286610f1629fb7710c40944a743e0ce74bde3c11a87bd5",
+      "event": "repository_dispatch",
+      "feed_sha256": "ca204ff337b5c838a8ddeabb801aa468b71a5531d708754ced98327edc6c1c5b",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/dc7cd252582124ba37026e57b2cf02aea5ee18a4/site/feed.xml",
+      "release_key": "dc715ad26b43e0186390d1bca13eea8577830c4974060995562c4b77309b9478",
+      "release_ref": "dc7cd252582124ba37026e57b2cf02aea5ee18a4",
+      "run_attempt": "1",
+      "run_id": "43337956075",
+      "source_revision": "377f24705d127454774e2d9605f0e13a3cf13d79",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:377f24705d127454774e2d9605f0e13a3cf13d79",
+      "at": "2026-11-13T00:37:25.787Z",
+      "run_id": "43337956075",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:377f24705d127454774e2d9605f0e13a3cf13d79",
+      "at": "2026-11-13T00:37:34.462Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "3ae7c9204a396966129127e2cf9550c0b04190d5c95310dfb47a9d5b05e616af",
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43337956075",
+      "stage": "request_reserved",
+      "token": "0c954382b169d51e79c9c6f2ceb73996"
+    },
+    {
+      "admission_key": "digest:377f24705d127454774e2d9605f0e13a3cf13d79",
+      "at": "2026-11-13T00:41:07.903Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "3ae7c9204a396966129127e2cf9550c0b04190d5c95310dfb47a9d5b05e616af",
+      "retry_after": 0,
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43337956075",
+      "stage": "request_finished",
+      "token": "0c954382b169d51e79c9c6f2ceb73996"
+    },
+    {
+      "admission_key": "digest:377f24705d127454774e2d9605f0e13a3cf13d79",
+      "at": "2026-11-13T00:41:14.572Z",
+      "outcome": "failed",
+      "run_id": "43337956075",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:377f24705d127454774e2d9605f0e13a3cf13d79",
+      "at": "2026-11-13T03:21:22.726Z",
+      "run_id": "43357932281",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:1d5891c6d9f41d9cc0a078c74828b33a87b0d6c4",
+      "at": "2026-11-13T03:21:25.957Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "00bf91c0b940b408fd18525368e8be669c111da59b122b758f180f4517ab3a00",
+      "event": "repository_dispatch",
+      "feed_sha256": "02ce0caffa7393370fbb91af1be34b67c9cec511fc757fb9718e77f506b7ff94",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/41135e118c9df17977b82c31126b511710f3ca52/site/feed.xml",
+      "release_key": "1a09f14267230857028dd610fc1cb46fb73f78d0d2e7b8c01db1463d07182623",
+      "release_ref": "41135e118c9df17977b82c31126b511710f3ca52",
+      "run_attempt": "1",
+      "run_id": "43357932281",
+      "source_revision": "1d5891c6d9f41d9cc0a078c74828b33a87b0d6c4",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:1d5891c6d9f41d9cc0a078c74828b33a87b0d6c4",
+      "at": "2026-11-13T03:21:27.727Z",
+      "run_id": "43357932281",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:1d5891c6d9f41d9cc0a078c74828b33a87b0d6c4",
+      "at": "2026-11-13T03:21:36.613Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "97578caf4238e5c65fffec84145a93c32e130569d522e987ad684dd57d2c89ac",
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43357932281",
+      "stage": "request_reserved",
+      "token": "8e46c40de0f20841f95c9a5aadfba2c7"
+    },
+    {
+      "admission_key": "digest:1d5891c6d9f41d9cc0a078c74828b33a87b0d6c4",
+      "at": "2026-11-13T03:23:42.959Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "97578caf4238e5c65fffec84145a93c32e130569d522e987ad684dd57d2c89ac",
+      "retry_after": 0,
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43357932281",
+      "stage": "request_finished",
+      "token": "8e46c40de0f20841f95c9a5aadfba2c7"
+    },
+    {
+      "admission_key": "digest:1d5891c6d9f41d9cc0a078c74828b33a87b0d6c4",
+      "at": "2026-11-13T03:23:49.055Z",
+      "outcome": "failed",
+      "run_id": "43357932281",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:1d5891c6d9f41d9cc0a078c74828b33a87b0d6c4",
+      "at": "2026-11-13T06:26:49.213Z",
+      "run_id": "43378274592",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:319dfa2380defc8e7801e47793b907f09702da21",
+      "at": "2026-11-13T06:26:52.258Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "7d5a2c42d4745222b802d56a6da459f6a364a15a8f827363f22d4ad261ab5a85",
+      "event": "repository_dispatch",
+      "feed_sha256": "ff42cae06ecc178fc2559afd9878efe204444d212b2fd6ca321fc6e6131c7d3c",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/f9ad5a7d5422fa237693c167bf46b2a56d2aecb7/site/feed.xml",
+      "release_key": "d036eda1782d17d46de3d652ab0484ce7e9de541818315da7dbfbffcc203228c",
+      "release_ref": "f9ad5a7d5422fa237693c167bf46b2a56d2aecb7",
+      "run_attempt": "1",
+      "run_id": "43378274592",
+      "source_revision": "319dfa2380defc8e7801e47793b907f09702da21",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:319dfa2380defc8e7801e47793b907f09702da21",
+      "at": "2026-11-13T06:26:54.157Z",
+      "run_id": "43378274592",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:319dfa2380defc8e7801e47793b907f09702da21",
+      "at": "2026-11-13T06:27:02.638Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "e5373c03746451d0a3a667beb91fd217fb1b4ec76ffbb23177dfec5998da225b",
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43378274592",
+      "stage": "request_reserved",
+      "token": "6c7b96ae976a30e9871a004754e1f280"
+    },
+    {
+      "admission_key": "digest:319dfa2380defc8e7801e47793b907f09702da21",
+      "at": "2026-11-13T06:32:44.786Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "e5373c03746451d0a3a667beb91fd217fb1b4ec76ffbb23177dfec5998da225b",
+      "retry_after": 0,
+      "revision": "baec5caba1b22fc158876dbc787f6504855602d7",
+      "run_id": "43378274592",
+      "stage": "request_finished",
+      "token": "6c7b96ae976a30e9871a004754e1f280"
+    },
+    {
+      "admission_key": "digest:319dfa2380defc8e7801e47793b907f09702da21",
+      "at": "2026-11-13T06:33:27.963Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "7d5a2c42d4745222b802d56a6da459f6a364a15a8f827363f22d4ad261ab5a85",
+      "outcome": "published",
+      "release_key": "d036eda1782d17d46de3d652ab0484ce7e9de541818315da7dbfbffcc203228c",
+      "run_id": "43378274592",
+      "stage": "completed"
+    },
+    {
+      "admission_key": "run:43380158800",
+      "at": "2026-11-13T06:43:24.323Z",
+      "binding": "none",
+      "event": "schedule",
+      "run_attempt": "1",
+      "run_id": "43380158800",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "run:43380158800",
+      "at": "2026-11-13T06:43:26.410Z",
+      "run_id": "43380158800",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "run:43380158800",
+      "at": "2026-11-13T06:43:36.140Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "dd4515629613abc03cfaf7a7777d215398c0a0e6190dfb237d415080f8ed10aa",
+      "revision": "fdc0316b40c8b24dbbc27b9b48164f14277e6a36",
+      "run_id": "43380158800",
+      "stage": "request_reserved",
+      "token": "cadd2c3730a83f70fb0f7ae01cebf708"
+    },
+    {
+      "admission_key": "run:43380158800",
+      "at": "2026-11-13T06:45:13.648Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "dd4515629613abc03cfaf7a7777d215398c0a0e6190dfb237d415080f8ed10aa",
+      "retry_after": 0,
+      "revision": "fdc0316b40c8b24dbbc27b9b48164f14277e6a36",
+      "run_id": "43380158800",
+      "stage": "request_finished",
+      "token": "cadd2c3730a83f70fb0f7ae01cebf708"
+    },
+    {
+      "admission_key": "run:43380158800",
+      "at": "2026-11-13T06:45:20.028Z",
+      "outcome": "failed",
+      "run_id": "43380158800",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "run:43380158800",
+      "at": "2026-11-13T09:22:53.890Z",
+      "run_id": "43400107476",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:50769796df6da8f09e444d52fb21469f34d1916a",
+      "at": "2026-11-13T09:22:57.263Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "7c248d4b437bf1545435c9aae0e1358b0b9afad871b40e2c035680c870885b3c",
+      "event": "repository_dispatch",
+      "feed_sha256": "ca1f7caf802d80bb062a9c03a426ff97f68bc213f52f638041a84e3821e9a7bc",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/5cb23360abb67565b1b19be6d037a3dbf069f373/site/feed.xml",
+      "release_key": "db0f6efabd63497afb21dedaf1f33ceeb79d5c7f1cc7b4a06b0a3b8310fe9135",
+      "release_ref": "5cb23360abb67565b1b19be6d037a3dbf069f373",
+      "run_attempt": "1",
+      "run_id": "43400107476",
+      "source_revision": "50769796df6da8f09e444d52fb21469f34d1916a",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:50769796df6da8f09e444d52fb21469f34d1916a",
+      "at": "2026-11-13T09:22:59.276Z",
+      "run_id": "43400107476",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:50769796df6da8f09e444d52fb21469f34d1916a",
+      "at": "2026-11-13T09:23:09.411Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "d21ebd469a19e3619c9537104f4f9a05c13be4097add319b58ae1f18bc7a0950",
+      "revision": "fdc0316b40c8b24dbbc27b9b48164f14277e6a36",
+      "run_id": "43400107476",
+      "stage": "request_reserved",
+      "token": "8722581048d2e4f37e23800f3e11ca9b"
+    },
+    {
+      "admission_key": "digest:50769796df6da8f09e444d52fb21469f34d1916a",
+      "at": "2026-11-13T09:25:34.821Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "d21ebd469a19e3619c9537104f4f9a05c13be4097add319b58ae1f18bc7a0950",
+      "retry_after": 0,
+      "revision": "fdc0316b40c8b24dbbc27b9b48164f14277e6a36",
+      "run_id": "43400107476",
+      "stage": "request_finished",
+      "token": "8722581048d2e4f37e23800f3e11ca9b"
+    },
+    {
+      "admission_key": "digest:50769796df6da8f09e444d52fb21469f34d1916a",
+      "at": "2026-11-13T09:25:42.157Z",
+      "outcome": "failed",
+      "run_id": "43400107476",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:50769796df6da8f09e444d52fb21469f34d1916a",
+      "at": "2026-11-13T12:23:44.126Z",
+      "run_id": "43424263424",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:a7810c540ab004a1539b4f74700e9dbb9f4ff290",
+      "at": "2026-11-13T12:23:46.750Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "0fc9242fde5eafc8f3d2e8c2ec40aa2ab813b347b22ec8d9eb57e824ce0d6dbe",
+      "event": "repository_dispatch",
+      "feed_sha256": "9d6321fc1b05580c9d1c146bcbfc4edf7532de40d3d967ffc4eddb101ca7766c",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/b222f72d511f9ed9d1165f814d4411dae2f748c8/site/feed.xml",
+      "release_key": "466cad5c848fa686492bbe2458e03ca09b21f117d7a04b9260a0661cdffbe792",
+      "release_ref": "b222f72d511f9ed9d1165f814d4411dae2f748c8",
+      "run_attempt": "1",
+      "run_id": "43424263424",
+      "source_revision": "a7810c540ab004a1539b4f74700e9dbb9f4ff290",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:a7810c540ab004a1539b4f74700e9dbb9f4ff290",
+      "at": "2026-11-13T12:23:48.594Z",
+      "run_id": "43424263424",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:a7810c540ab004a1539b4f74700e9dbb9f4ff290",
+      "at": "2026-11-13T12:23:55.527Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "3b40d0c428503e9e1bf4f02c40209012296bb8b494c66fb11e98edb3948300e6",
+      "revision": "fdc0316b40c8b24dbbc27b9b48164f14277e6a36",
+      "run_id": "43424263424",
+      "stage": "request_reserved",
+      "token": "a8c1433c881c94c0948d276279609c11"
+    },
+    {
+      "admission_key": "digest:a7810c540ab004a1539b4f74700e9dbb9f4ff290",
+      "at": "2026-11-13T12:27:47.973Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "3b40d0c428503e9e1bf4f02c40209012296bb8b494c66fb11e98edb3948300e6",
+      "retry_after": 0,
+      "revision": "fdc0316b40c8b24dbbc27b9b48164f14277e6a36",
+      "run_id": "43424263424",
+      "stage": "request_finished",
+      "token": "a8c1433c881c94c0948d276279609c11"
+    },
+    {
+      "admission_key": "digest:a7810c540ab004a1539b4f74700e9dbb9f4ff290",
+      "at": "2026-11-13T12:27:53.074Z",
+      "outcome": "failed",
+      "run_id": "43424263424",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:a7810c540ab004a1539b4f74700e9dbb9f4ff290",
+      "at": "2026-11-13T15:19:57.169Z",
+      "run_id": "43450625776",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:b5579052357471eb9de8b1ac351f0d401ddbe087",
+      "at": "2026-11-13T15:20:00.517Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "029433eafe643e5ec2ad4865a14627c70ed9ba2683ae3af2692a77511af36378",
+      "event": "repository_dispatch",
+      "feed_sha256": "0aea7e575d4f65b5f1a627b1aa9f65837cb8c3d85bc59fbc5e8363290879fc5b",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/62bf2daf0b451499312f0178c4932b42eac2b9ce/site/feed.xml",
+      "release_key": "2efcac2dd8abc80d079dd31b3035b7908d8c2ad36393a566bdeeda8994e999c6",
+      "release_ref": "62bf2daf0b451499312f0178c4932b42eac2b9ce",
+      "run_attempt": "1",
+      "run_id": "43450625776",
+      "source_revision": "b5579052357471eb9de8b1ac351f0d401ddbe087",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:b5579052357471eb9de8b1ac351f0d401ddbe087",
+      "at": "2026-11-13T15:20:02.722Z",
+      "run_id": "43450625776",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:b5579052357471eb9de8b1ac351f0d401ddbe087",
+      "at": "2026-11-13T15:20:13.030Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "3d3c7af7f671bc13c2451b62847b05f17d97fdd1137ab3a8fac7e2e9742f3fef",
+      "revision": "fdc0316b40c8b24dbbc27b9b48164f14277e6a36",
+      "run_id": "43450625776",
+      "stage": "request_reserved",
+      "token": "c9c7f94ce6a5812c5984b0785c5ecff3"
+    },
+    {
+      "admission_key": "digest:b5579052357471eb9de8b1ac351f0d401ddbe087",
+      "at": "2026-11-13T15:24:33.509Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "3d3c7af7f671bc13c2451b62847b05f17d97fdd1137ab3a8fac7e2e9742f3fef",
+      "retry_after": 0,
+      "revision": "fdc0316b40c8b24dbbc27b9b48164f14277e6a36",
+      "run_id": "43450625776",
+      "stage": "request_finished",
+      "token": "c9c7f94ce6a5812c5984b0785c5ecff3"
+    },
+    {
+      "admission_key": "digest:b5579052357471eb9de8b1ac351f0d401ddbe087",
+      "at": "2026-11-13T15:25:15.245Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "029433eafe643e5ec2ad4865a14627c70ed9ba2683ae3af2692a77511af36378",
+      "outcome": "published",
+      "release_key": "2efcac2dd8abc80d079dd31b3035b7908d8c2ad36393a566bdeeda8994e999c6",
+      "run_id": "43450625776",
+      "stage": "completed"
+    },
+    {
+      "admission_key": "digest:897aa1d9dbaed3ea2cdad95bf450a055a157f5b4",
+      "at": "2026-11-13T18:19:51.229Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "d6da3cadd3180a8f4eec8f0dce585fc83e1b2a299a0eed8b2fd6d83c135e7d50",
+      "event": "repository_dispatch",
+      "feed_sha256": "870a72f2a93ca3298bd625fe3917d7594ce3fe3f24bc0fabc6fe8f6962c46df4",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/155da3747ad96ee7e10390c04811ddff49086fca/site/feed.xml",
+      "release_key": "33d898eb3e45362664bad332cdb7e7d1edabb34d374b40f8e6e7b76780b69ee9",
+      "release_ref": "155da3747ad96ee7e10390c04811ddff49086fca",
+      "run_attempt": "1",
+      "run_id": "43480896476",
+      "source_revision": "897aa1d9dbaed3ea2cdad95bf450a055a157f5b4",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:897aa1d9dbaed3ea2cdad95bf450a055a157f5b4",
+      "at": "2026-11-13T18:19:53.414Z",
+      "run_id": "43480896476",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:897aa1d9dbaed3ea2cdad95bf450a055a157f5b4",
+      "at": "2026-11-13T18:20:02.712Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "bbef6225012c27c7fcaec1aeff27c00fd044f56f7578d0c4b3b96dfa3248bf11",
+      "revision": "f00a40b0f9e13f1b28945e8844f9c78118893aec",
+      "run_id": "43480896476",
+      "stage": "request_reserved",
+      "token": "4440899324ab997010a0f2d5c2dd3749"
+    },
+    {
+      "admission_key": "digest:897aa1d9dbaed3ea2cdad95bf450a055a157f5b4",
+      "at": "2026-11-13T18:21:53.034Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "bbef6225012c27c7fcaec1aeff27c00fd044f56f7578d0c4b3b96dfa3248bf11",
+      "retry_after": 0,
+      "revision": "f00a40b0f9e13f1b28945e8844f9c78118893aec",
+      "run_id": "43480896476",
+      "stage": "request_finished",
+      "token": "4440899324ab997010a0f2d5c2dd3749"
+    },
+    {
+      "admission_key": "digest:897aa1d9dbaed3ea2cdad95bf450a055a157f5b4",
+      "at": "2026-11-13T18:21:59.326Z",
+      "outcome": "failed",
+      "run_id": "43480896476",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:897aa1d9dbaed3ea2cdad95bf450a055a157f5b4",
+      "at": "2026-11-13T21:15:56.371Z",
+      "run_id": "43508609784",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:14c4155263f368b1a2290029af9a18f87d8ec142",
+      "at": "2026-11-13T21:15:58.599Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "0916f9caeaf43e5d283413a65b1e772865f15748992d62530261994bb5adf24d",
+      "event": "repository_dispatch",
+      "feed_sha256": "f65270e7436e62c5e9a9f5e21fccdacf8a214d6c2bb2a148dbe2364327785999",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/f526d1326c41c45b3613c99ffdcedb78d24e2973/site/feed.xml",
+      "release_key": "e1e22cf6339d3d93125281068abb25cf035e2004db0346da37eb29cc48b61822",
+      "release_ref": "f526d1326c41c45b3613c99ffdcedb78d24e2973",
+      "run_attempt": "1",
+      "run_id": "43508609784",
+      "source_revision": "14c4155263f368b1a2290029af9a18f87d8ec142",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:14c4155263f368b1a2290029af9a18f87d8ec142",
+      "at": "2026-11-13T21:16:00.121Z",
+      "run_id": "43508609784",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:14c4155263f368b1a2290029af9a18f87d8ec142",
+      "at": "2026-11-13T21:16:07.952Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "db2bf882882c7b5d1f36af7fa66247a5519c3997d0c8b0199a780311a5f2795a",
+      "revision": "f00a40b0f9e13f1b28945e8844f9c78118893aec",
+      "run_id": "43508609784",
+      "stage": "request_reserved",
+      "token": "a4a32ed55919cedbdf5268ffe4ee2fc8"
+    },
+    {
+      "admission_key": "digest:14c4155263f368b1a2290029af9a18f87d8ec142",
+      "at": "2026-11-13T21:18:52.443Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "db2bf882882c7b5d1f36af7fa66247a5519c3997d0c8b0199a780311a5f2795a",
+      "retry_after": 0,
+      "revision": "f00a40b0f9e13f1b28945e8844f9c78118893aec",
+      "run_id": "43508609784",
+      "stage": "request_finished",
+      "token": "a4a32ed55919cedbdf5268ffe4ee2fc8"
+    },
+    {
+      "admission_key": "digest:14c4155263f368b1a2290029af9a18f87d8ec142",
+      "at": "2026-11-13T21:19:24.670Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "0916f9caeaf43e5d283413a65b1e772865f15748992d62530261994bb5adf24d",
+      "outcome": "published",
+      "release_key": "e1e22cf6339d3d93125281068abb25cf035e2004db0346da37eb29cc48b61822",
+      "run_id": "43508609784",
+      "stage": "completed"
+    },
+    {
+      "admission_key": "digest:ce825b4792da01b557a2af2c364959526cb47d90",
+      "at": "2026-11-14T00:35:42.365Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "1ebfa7ed72f9b19928aba7ee2be102239d9fc911d9f14806bd773c4c369c7477",
+      "event": "repository_dispatch",
+      "feed_sha256": "89cb826e1c0b369dc8fb7aa49f5d089440da0114b5b7e2aeaf1b3f178c014131",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/4911475d89b9b494b145ee6ab2ac47111c5e7822/site/feed.xml",
+      "release_key": "25e659b67d00c5f3025124c66fc60463065313aa094dc1acb62167625ffa69e9",
+      "release_ref": "4911475d89b9b494b145ee6ab2ac47111c5e7822",
+      "run_attempt": "1",
+      "run_id": "43534824365",
+      "source_revision": "ce825b4792da01b557a2af2c364959526cb47d90",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:ce825b4792da01b557a2af2c364959526cb47d90",
+      "at": "2026-11-14T00:35:44.353Z",
+      "run_id": "43534824365",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:ce825b4792da01b557a2af2c364959526cb47d90",
+      "at": "2026-11-14T00:35:51.286Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "a7b7a341020bf49ca49dcce4cf9345baa076639ee4d77dc0e1ec8dcee74be49a",
+      "revision": "51d4bf5650e3e3a6f1ede940cb3128638f3e245c",
+      "run_id": "43534824365",
+      "stage": "request_reserved",
+      "token": "b53999ab956585e291a36c17825bd03b"
+    },
+    {
+      "admission_key": "digest:ce825b4792da01b557a2af2c364959526cb47d90",
+      "at": "2026-11-14T00:38:17.531Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "a7b7a341020bf49ca49dcce4cf9345baa076639ee4d77dc0e1ec8dcee74be49a",
+      "retry_after": 0,
+      "revision": "51d4bf5650e3e3a6f1ede940cb3128638f3e245c",
+      "run_id": "43534824365",
+      "stage": "request_finished",
+      "token": "b53999ab956585e291a36c17825bd03b"
+    },
+    {
+      "admission_key": "digest:ce825b4792da01b557a2af2c364959526cb47d90",
+      "at": "2026-11-14T00:38:23.066Z",
+      "outcome": "failed",
+      "run_id": "43534824365",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:ce825b4792da01b557a2af2c364959526cb47d90",
+      "at": "2026-11-14T06:39:51.882Z",
+      "run_id": "43567098662",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "run:43567098662",
+      "at": "2026-11-14T06:39:54.926Z",
+      "binding": "none",
+      "event": "schedule",
+      "run_attempt": "1",
+      "run_id": "43567098662",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "run:43567098662",
+      "at": "2026-11-14T06:39:56.933Z",
+      "run_id": "43567098662",
+      "stage": "invoked"
+    },
+    {
+      "admission_key": "run:43567098662",
+      "at": "2026-11-14T06:40:06.713Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "448441638552dc0852822756f18324f8473e75d75353d714d9061e0b8d730840",
+      "revision": "51d4bf5650e3e3a6f1ede940cb3128638f3e245c",
+      "run_id": "43567098662",
+      "stage": "request_reserved",
+      "token": "29dbd8f216fa7cec03c466c402ac8405"
+    },
+    {
+      "admission_key": "run:43567098662",
+      "at": "2026-11-14T06:43:46.832Z",
+      "attempt": 1,
+      "disposition": "permanent_rejection",
+      "limit": 3,
+      "request_sha256": "448441638552dc0852822756f18324f8473e75d75353d714d9061e0b8d730840",
+      "retry_after": 0,
+      "revision": "51d4bf5650e3e3a6f1ede940cb3128638f3e245c",
+      "run_id": "43567098662",
+      "stage": "request_finished",
+      "token": "29dbd8f216fa7cec03c466c402ac8405"
+    },
+    {
+      "admission_key": "run:43567098662",
+      "at": "2026-11-14T06:43:52.516Z",
+      "outcome": "failed",
+      "run_id": "43567098662",
+      "stage": "unresolved"
+    },
+    {
+      "admission_key": "run:43567098662",
+      "at": "2026-11-14T15:16:49.481Z",
+      "run_id": "43609016490",
+      "stage": "readmitted"
+    },
+    {
+      "admission_key": "digest:f4c53c9671b53a537c972931170150148145be11",
+      "at": "2026-11-14T15:16:52.856Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "4ff69fb146e723789554b4869fa3b529d4614aad58ef9e7fe3dce5f37582a6d2",
+      "event": "repository_dispatch",
+      "feed_sha256": "6939ce63013b2b0aab2c95e6c0c0e69cbd547e07537508f1d93ea765a204f1ad",
+      "feed_url": "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/db20b7d6436fe83854344932c538679484ac101e/site/feed.xml",
+      "release_key": "c7c0b69d4e2ae692acec71de50e91ed74966954439e364c2352d7472ce2d785d",
+      "release_ref": "db20b7d6436fe83854344932c538679484ac101e",
+      "run_attempt": "1",
+      "run_id": "43609016490",
+      "source_revision": "f4c53c9671b53a537c972931170150148145be11",
+      "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:f4c53c9671b53a537c972931170150148145be11",
+      "at": "2026-11-14T15:16:54.821Z",
+      "run_id": "43609016490",
+      "stage": "invoked"
+    }
+  ],
+  "schema_version": 1,
+  "segment": 2,
+  "site": "SentryInsight"
+}
