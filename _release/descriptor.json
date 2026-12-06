@@ -11,12 +11,12 @@
   "payload_digest": "1d1005ae92ae56dd92e4ff6e9a204bc6a9775647869e989e747354a6ef5a680c",
   "payload_file_count": 149,
   "publication_mode": {
-    "mode": "prepare",
+    "mode": "active",
     "proof": "on"
   },
-  "release_key": "1e9ff8af8afbc97eadf9adb7ba2142182e2be882567409e0086ca38399f71620",
+  "release_key": "2181340cfedce31086ed27c8938c3e7f25e716dc7cc7a81e357f2d6e7186f0dd",
   "schema_version": 1,
   "site": "SentryInsight",
-  "source_committed_at": "2026-12-06T02:55:32.000Z",
-  "source_revision": "c777e60caed3401571d9b1f7e57c8d37b9bce3c2"
+  "source_committed_at": "2026-12-06T03:03:07.000Z",
+  "source_revision": "2b9f0b2a37902f8e8dddec316d170e6e1847e2d6"
 }
