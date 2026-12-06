@@ -1,11 +1,21 @@
 # Report control plane (local, D1-first)
 
-A Cloudflare Worker that keeps SentryInsight's report history in D1 and R2. It works two ways:
+> **SentryInsight production authority boundary:** Production SentryInsight
+> generation admission, durable request/repair budgets, and static release proof
+> are owned by `publication/` (`.github/workflows/generate-report.yml` and
+> `.github/workflows/publish-production.yml`), not by Worker queue execution.
+> SentryInsight integrates with this Worker exclusively in **Projection + Research
+> Export** mode (`src/control_plane/projection.py`, `contracts/projection.md`,
+> `contracts/export.md`), leaving `EXECUTION_URL`/`EXECUTION_TOKEN` and
+> `PUBLISHER_URL`/`PUBLISHER_TOKEN` unset so execute and publish routes fail
+> closed (`503 execution_unconfigured` / `503 publisher_unconfigured`).
 
-- **Execution:** it admits report requests, hands them to a generic execution service through a Queue, verifies and stores accepted report artifacts in R2, and publishes them through a fenced publisher while keeping the last-good revision.
-- **Projection:** it records runs that the report workflow already completed, together with their observed deployments, as an immutable history (`contracts/projection.md`). The workflow stays the authority for generation and publication.
+A Cloudflare Worker that keeps SentryInsight's report history in D1 and R2. It supports two modes:
 
-Either way, a read-only research export serves the history (`contracts/export.md`). The execution service and the publisher are optional. Without them, execution and publication refuse before operation intent or external delivery, and projection and the export still serve. Execution refusals may update bounded authenticated diagnostics.
+- **Projection (used by SentryInsight):** it records runs that the report workflow already completed, together with their observed deployments, as an immutable history (`contracts/projection.md`). The workflow and `publication/` stay the sole authority for generation and publication.
+- **Execution (unused in SentryInsight production):** it admits report requests, hands them to a generic execution service through a Queue, verifies and stores accepted report artifacts in R2, and publishes them through a fenced publisher while keeping the last-good revision.
+
+Either way, a read-only research export serves the history (`contracts/export.md`). The execution service and the publisher are optional. Without them, execution and publication refuse before operation intent or external delivery (`503 execution_unconfigured` / `503 publisher_unconfigured`), and projection and the export still serve. Execution refusals may update bounded authenticated diagnostics.
 
 Tests and the local stack use no account, route, remote binding or credential. `wrangler.staging.toml` declares the staging deployment.
 

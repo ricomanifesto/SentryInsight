@@ -81,8 +81,8 @@ def _workflow(name: str) -> str:
 
 
 def test_publication_configuration_is_a_legal_activation_state():
-    # Any legal state passes the ordinary gates; the shipped initial state is
-    # verified separately as a candidate fact.
+    # Any legal state passes the ordinary gates; the shipped state is
+    # verified separately below.
     config = SITE_CONFIG
     assert config["site"] == "SentryInsight"
     assert config["publication"] in LEGAL_STATES
@@ -97,6 +97,10 @@ def test_publication_configuration_is_a_legal_activation_state():
         "-B",
         "scripts/build_static_artifact.py",
     ]
+
+
+def test_publication_configuration_is_active_with_proof_enabled():
+    assert SITE_CONFIG["publication"] == {"mode": "active", "proof": "on"}
 
 
 def test_public_site_derives_emitted_and_accepted_origins():
