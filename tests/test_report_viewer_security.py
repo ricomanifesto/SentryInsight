@@ -280,6 +280,12 @@ def test_report_keeps_secondary_markdown_access_out_of_the_primary_header():
 
     assert 'href="index.md"' not in header
     assert '<a class="footer-markdown" href="index.md">Report Markdown</a>' in footer
+    assert 'href="https://newsletter.ricomanifesto.com/"' not in header
+    assert (
+        '<a class="footer-newsletter" href="https://newsletter.ricomanifesto.com/">'
+        'Email briefing <span aria-hidden="true">→</span> Security &amp; GRC Notes</a>'
+        in footer
+    )
 
 
 def test_theme_and_brand_are_correct_before_deferred_javascript_runs():

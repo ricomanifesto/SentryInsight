@@ -47,7 +47,9 @@ from src.core.source_coverage import (
 )
 
 PUBLIC_ROOT = emitted_origin("SentryInsight")
-SENTRYSEARCH_GENERATE_URL = "https://sentrysearch.ricomanifesto.com/generate"
+NEWSLETTER_URL = "https://newsletter.ricomanifesto.com/"
+SENTRYSEARCH_URL = "https://sentrysearch.ricomanifesto.com/"
+SENTRYSEARCH_GENERATE_URL = f"{SENTRYSEARCH_URL}generate"
 LLMS_ARCHIVE_LIMIT = 10
 SITE_CACHE_SCHEMA_VERSION = "site-build-v2"
 SITE_CACHE_ENV_VAR = "SENTRYINSIGHT_SITE_CACHE_PATH"
@@ -754,6 +756,30 @@ def _method_html(digest_issue_url: str) -> str:
     )
 
 
+def _footer_portfolio_nav_html() -> str:
+    """Render subtle newsletter discovery and sibling-surface links for the live footer."""
+    digest_origin = emitted_origin("SentryDigest")
+    grc_origin = emitted_origin("GRCInsight")
+    separator = '<span aria-hidden="true"> · </span>'
+    links = separator.join(
+        (
+            f'<a class="footer-newsletter" href="{html.escape(NEWSLETTER_URL)}">'
+            'Email briefing <span aria-hidden="true">→</span> Security &amp; GRC Notes</a>',
+            f'<a href="{html.escape(digest_origin)}">SentryDigest</a>',
+            f'<a href="{html.escape(grc_origin)}">GRCInsight</a>',
+            f'<a href="{html.escape(SENTRYSEARCH_URL)}">SentrySearch</a>',
+            '<a href="https://ricomanifesto.com/">ricomanifesto.com</a>',
+        )
+    )
+    rendered = (
+        '\n    <nav class="site-footer-surfaces" aria-label="Related portfolio surfaces">'
+        f"<p>{links}</p>"
+        "</nav>"
+    )
+    _reject_active_content(rendered)
+    return rendered
+
+
 def _reject_active_content(rendered: str) -> None:
     lowered = rendered.casefold()
     forbidden = ("<script", "<iframe", "<object", "<embed", "onerror=", "onclick=")
@@ -1280,6 +1306,9 @@ def _render_report_page(
             "DESKTOP_TOC": toc,
             "MOBILE_TOC": toc,
             "REPORT_HTML": report_html,
+            "FOOTER_PORTFOLIO_NAV": (
+                _footer_portfolio_nav_html() if relative_age else ""
+            ),
             "REPORT_JSON": (
                 json.dumps(metadata, separators=(",", ":"))
                 .replace("&", "\\u0026")
@@ -1696,9 +1725,10 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
         history = None
 
     for archived, dated_html in archived_pages:
-        (reports_path / f"{archived.report_date.isoformat()}.html").write_text(
-            dated_html
-        )
+        dated_path = reports_path / f"{archived.report_date.isoformat()}.html"
+        if dated_path.exists() and dated_path.read_text() == dated_html:
+            continue
+        dated_path.write_text(dated_html)
 
     latest_html = _render_report_page(
         artifact,
@@ -1842,6 +1872,10 @@ def _render_llms_txt(artifact: ReportArtifact, entries: Sequence[ArchiveEntry]) 
             "",
             "## Related Portfolio Surfaces",
             "",
+            (
+                f"- [Security & GRC Notes]({NEWSLETTER_URL}): "
+                "Email briefings combining active exploitation, governance shifts, and security radar."
+            ),
             (
                 f"- [SentryDigest RSS Feed]({digest_origin}feed.xml): "
                 "Daily cybersecurity reporting feed supplying SentryInsight inputs."

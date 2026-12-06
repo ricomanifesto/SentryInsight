@@ -1594,12 +1594,18 @@ def test_site_builder_generates_deterministic_llms_txt_and_alternate_links(tmp_p
         "https://sentryinsight.ricomanifesto.com/index.md",
         "https://sentryinsight.ricomanifesto.com/current-findings.json",
         "https://sentryinsight.ricomanifesto.com/reports/index.json",
+        "https://newsletter.ricomanifesto.com/",
         "https://sentrydigest.ricomanifesto.com/feed.xml",
         "https://grcinsight.ricomanifesto.com/index.md",
         "https://sentrysearch.ricomanifesto.com/llms.txt",
         "https://ricomanifesto.com/llms.txt",
     ):
         assert required_url in llms_text, required_url
+    assert (
+        "- [Security & GRC Notes](https://newsletter.ricomanifesto.com/): "
+        "Email briefings combining active exploitation, governance shifts, and security radar."
+        in llms_text
+    )
 
     archived_md_urls = re.findall(
         r"https://sentryinsight\.ricomanifesto\.com/reports/(\d{4}-\d{2}-\d{2})\.md",
@@ -1729,3 +1735,68 @@ def test_reduced_motion_scroll_and_transition_guards_synced():
         "scroll-behavior: auto !important;",
     ):
         assert declaration in combined
+
+
+def test_site_builder_renders_newsletter_footer_cta_without_mutating_dated_archives(
+    tmp_path,
+):
+    assert site_builder.NEWSLETTER_URL == "https://newsletter.ricomanifesto.com/"
+
+    finding = ("Flaw (CVE-2026-1234)", ["CVE-2026-1234"], HIGH_POTENTIAL, [SRC_A])
+    site = build_history(
+        tmp_path,
+        history_report("2026-08-20", [finding]),
+        {"2026-08-19": history_report("2026-08-19", [finding])},
+    )
+
+    root_html = (site / "index.html").read_text(encoding="utf-8")
+    footer = root_html.split('<footer class="site-footer">', maxsplit=1)[1].split(
+        "</footer>", maxsplit=1
+    )[0]
+    assert (
+        '<nav class="site-footer-surfaces" aria-label="Related portfolio surfaces">'
+        in footer
+    )
+    assert (
+        '<a class="footer-newsletter" href="https://newsletter.ricomanifesto.com/">'
+        'Email briefing <span aria-hidden="true">→</span> Security &amp; GRC Notes</a>'
+        in footer
+    )
+    for href, label in (
+        ("https://sentrydigest.ricomanifesto.com/", "SentryDigest"),
+        ("https://grcinsight.ricomanifesto.com/", "GRCInsight"),
+        ("https://sentrysearch.ricomanifesto.com/", "SentrySearch"),
+        ("https://ricomanifesto.com/", "ricomanifesto.com"),
+    ):
+        assert f'<a href="{href}">{label}</a>' in footer
+    assert len(re.findall(r'href="[^"]+\.md"', footer)) == 1
+    assert root_html.index('id="executive-summary"') < root_html.index(
+        'id="about-this-report"'
+    )
+    assert root_html.index("</main>") < root_html.index('<footer class="site-footer">')
+
+    # Dated archived snapshots keep their frozen footer without the live CTA.
+    archived_path = site / "reports" / "2026-08-19.html"
+    archived_before = archived_path.read_bytes()
+    archived_html = archived_before.decode("utf-8")
+    assert "site-footer-surfaces" not in archived_html
+    assert "footer-newsletter" not in archived_html
+    assert "https://newsletter.ricomanifesto.com/" not in archived_html
+
+    # Rebuilding leaves unchanged dated archive HTML untouched on disk.
+    archived_mtime_before = archived_path.stat().st_mtime_ns
+    build_site(
+        report_path=tmp_path / "index.md",
+        output_path=site,
+        template_path=ROOT / "site",
+    )
+    assert archived_path.read_bytes() == archived_before
+    assert archived_path.stat().st_mtime_ns == archived_mtime_before
+
+    llms_text = (site / "llms.txt").read_text(encoding="utf-8")
+    assert (
+        "- [Security & GRC Notes](https://newsletter.ricomanifesto.com/): "
+        "Email briefings combining active exploitation, governance shifts, and security radar."
+        in llms_text
+    )
+    assert "\u2014" not in llms_text
