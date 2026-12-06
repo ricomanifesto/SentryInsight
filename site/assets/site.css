@@ -220,6 +220,79 @@ button { font: inherit; }
 .badge-severity[data-value="unknown"] { font-weight: 600; }
 .badge-exploitation-status[data-value="active"] { color: var(--urgent-text); }
 .badge[title] { cursor: help; }
+.triage-summary {
+  margin: 0 0 16px;
+  padding: 12px 14px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  max-width: 100%;
+  min-width: 0;
+}
+.triage-summary-kicker {
+  margin: 0 0 10px;
+  max-width: none;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.25;
+}
+.triage-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.triage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-small);
+  line-height: 1.4;
+}
+.triage-table th,
+.triage-table td {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.triage-table thead th {
+  padding-top: 4px;
+  padding-bottom: 8px;
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.triage-table tbody tr:hover { background: var(--bg); }
+.triage-cell-finding { min-width: 180px; }
+.triage-cell-cves { min-width: 132px; }
+.triage-finding-link {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: break-word;
+}
+.triage-finding-link:hover,
+.triage-finding-link:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+.triage-cve {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8125rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+.triage-cve-none { color: var(--muted); white-space: nowrap; }
+.triage-table .triage-badge { white-space: nowrap; }
 .badge-legend { margin: 0 0 18px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
 .badge-legend summary { cursor: pointer; font-weight: 700; }
 .badge-legend-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 24px; margin-top: 10px; }
@@ -313,6 +386,7 @@ button { font: inherit; }
   .finding-heading { grid-template-columns: 1fr; }
   .finding-supporting { justify-content: flex-start; padding: 0 0 8px; }
   .badge { white-space: normal; }
+  .triage-table .triage-badge { white-space: nowrap; }
 }
 
 @media (max-width: 520px) {
@@ -327,5 +401,6 @@ button { font: inherit; }
   .site-actions, .desktop-toc, .mobile-toc, .skip-link { display: none !important; }
   .page-shell { display: block; width: 100%; }
   .finding-body[hidden] { display: block; }
+  .triage-table-scroll { overflow: visible; }
   body { background: #fff; color: #000; }
 }

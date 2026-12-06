@@ -231,7 +231,9 @@
     receiveCveHandoff(metadata);
     receiveFindingHash();
   });
-  document.querySelectorAll('nav[aria-label="Report sections"] a').forEach((link) => {
+  document
+    .querySelectorAll('nav[aria-label="Report sections"] a, a.triage-finding-link')
+    .forEach((link) => {
     link.addEventListener("click", () => {
       // Same-fragment clicks do not dispatch hashchange. Keep native history.
       let id;
