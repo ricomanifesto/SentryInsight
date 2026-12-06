@@ -165,7 +165,20 @@ async def fetch_articles(state: ExploitationAnalysisState) -> ExploitationAnalys
         state["status"] = "failed"
         return state
 
-    feed_client = SentryDigestFeedClient(rss_feed_url)
+    rss_config = config.get("rss")
+    raw_bundle_url = (
+        rss_config.get("digest_bundle_url") if isinstance(rss_config, Mapping) else None
+    ) or config.get("digest_bundle_url")
+    digest_bundle_url = (
+        raw_bundle_url.strip()
+        if isinstance(raw_bundle_url, str) and raw_bundle_url.strip()
+        else None
+    )
+    feed_client = (
+        SentryDigestFeedClient(rss_feed_url, digest_bundle_url=digest_bundle_url)
+        if digest_bundle_url
+        else SentryDigestFeedClient(rss_feed_url)
+    )
     try:
         articles = await feed_client.fetch_articles()
     except Exception as e:

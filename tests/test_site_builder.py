@@ -1568,3 +1568,143 @@ def test_heading_anchor_hover_exit_grace_hit_area_and_tap_targets(tmp_path):
     legend_summary = re.search(r"\.badge-legend summary\s*\{([^}]+)\}", css)
     assert legend_summary is not None
     assert "padding: 4px 0;" in legend_summary.group(1)
+
+
+def test_site_builder_generates_deterministic_llms_txt_and_alternate_links(tmp_path):
+    finding = ("Flaw (CVE-2026-1234)", ["CVE-2026-1234"], HIGH_POTENTIAL, [SRC_A])
+    # Create 12 archived days to verify llms.txt bounds archived links to latest 10 newest-first.
+    archived_dates = [f"2026-08-{day:02d}" for day in range(1, 13)]
+    archived = {day: history_report(day, [finding]) for day in archived_dates}
+    site = build_history(tmp_path, history_report("2026-08-20", [finding]), archived)
+
+    llms_path = site / "llms.txt"
+    assert llms_path.is_file()
+    llms_text = llms_path.read_text(encoding="utf-8")
+
+    # Zero em-dashes and zero excluded promotional markers.
+    assert "\u2014" not in llms_text
+    assert "virtual-event promotion" not in llms_text.lower()
+    assert "[virtual event]" not in llms_text.lower()
+
+    # Required grounding/scope boundaries and canonical surfaces.
+    assert "verified quotes" in llms_text.lower()
+    assert "cohort-level version scoping" in llms_text.lower()
+    assert "unconfirmed" in llms_text.lower()
+    for required_url in (
+        "https://sentryinsight.ricomanifesto.com/index.md",
+        "https://sentryinsight.ricomanifesto.com/current-findings.json",
+        "https://sentryinsight.ricomanifesto.com/reports/index.json",
+        "https://sentrydigest.ricomanifesto.com/feed.xml",
+        "https://grcinsight.ricomanifesto.com/index.md",
+        "https://sentrysearch.ricomanifesto.com/llms.txt",
+        "https://ricomanifesto.com/llms.txt",
+    ):
+        assert required_url in llms_text, required_url
+
+    archived_md_urls = re.findall(
+        r"https://sentryinsight\.ricomanifesto\.com/reports/(\d{4}-\d{2}-\d{2})\.md",
+        llms_text,
+    )
+    assert archived_md_urls == [f"2026-08-{day:02d}" for day in range(12, 2, -1)]
+    assert "2026-08-02.md" not in llms_text
+    assert "2026-08-01.md" not in llms_text
+
+    # Discovery <link rel="alternate"> tags on root, dated archive report, and archive index.
+    root_html = (site / "index.html").read_text(encoding="utf-8")
+    dated_html = (site / "reports" / "2026-08-12.html").read_text(encoding="utf-8")
+    archive_html = (site / "reports" / "index.html").read_text(encoding="utf-8")
+
+    llms_alt = '<link rel="alternate" type="text/plain" href="/llms.txt" title="LLM Context Index">'
+    assert llms_alt in root_html
+    assert llms_alt in dated_html
+    assert llms_alt in archive_html
+    assert '<link rel="alternate" type="text/markdown" href="/index.md"' in root_html
+    assert (
+        '<link rel="alternate" type="text/markdown" href="/reports/2026-08-12.md"'
+        in dated_html
+    )
+
+    # check_site detects llms.txt drift.
+    assert (
+        check_site(
+            report_path=tmp_path / "index.md",
+            output_path=site,
+            template_path=ROOT / "site",
+        )
+        == []
+    )
+    llms_path.write_text("stale llms index\n", encoding="utf-8")
+    assert check_site(
+        report_path=tmp_path / "index.md",
+        output_path=site,
+        template_path=ROOT / "site",
+    ) == ["llms.txt"]
+
+
+def test_site_builder_renders_sentrysearch_cve_handoff_links_and_tap_target_css(
+    tmp_path,
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    finding = (
+        "Gateway flaw (CVE-2026-1234)",
+        ["CVE-2026-1234", "CVE-2026-5678"],
+        ("critical", "active", "patch"),
+        [SRC_A],
+    )
+    no_cve = ("Unnumbered campaign", [], HIGH_POTENTIAL, [SRC_B])
+    site = build_history(
+        tmp_path,
+        history_report("2026-08-20", [finding, no_cve]),
+        {"2026-08-19": history_report("2026-08-19", [finding])},
+    )
+
+    for page_path, expected_url, expected_title in (
+        (
+            site / "index.html",
+            "https://sentryinsight.ricomanifesto.com/",
+            "SentryInsight report for Thursday, August 20, 2026",
+        ),
+        (
+            site / "reports" / "2026-08-19.html",
+            "https://sentryinsight.ricomanifesto.com/reports/2026-08-19.html",
+            "SentryInsight report for Wednesday, August 19, 2026",
+        ),
+    ):
+        page = page_path.read_text(encoding="utf-8")
+        matches = re.findall(
+            r'<a class="cve-handoff-link" href="([^"]+)" target="_blank" '
+            r'rel="noopener noreferrer" aria-label="([^"]+)">([^<]+)</a>',
+            page,
+        )
+        assert len(matches) == 2
+        for (raw_href, aria_label, text), expected_cve in zip(
+            matches, ("CVE-2026-1234", "CVE-2026-5678"), strict=True
+        ):
+            href = _html.unescape(raw_href)
+            parsed = urlsplit(href)
+            assert parsed.scheme == "https"
+            assert parsed.netloc == "sentrysearch.ricomanifesto.com"
+            assert parsed.path == "/generate"
+            params = parse_qs(parsed.query, strict_parsing=True)
+            assert params == {
+                "target": [expected_cve],
+                "seed_source": ["sentryinsight"],
+                "seed_url": [expected_url],
+                "seed_title": [expected_title],
+            }
+            assert aria_label == f"Investigate {expected_cve} in SentrySearch"
+            assert text == f"Investigate {expected_cve} in SentrySearch"
+
+    css = (site / "assets" / "site.css").read_text(encoding="utf-8")
+    handoff_rule = re.search(r"\.cve-handoff-link\s*\{([^}]+)\}", css)
+    assert handoff_rule is not None
+    handoff_body = handoff_rule.group(1)
+    assert "display: inline-flex;" in handoff_body
+    assert "align-items: center;" in handoff_body
+    assert "min-height: 36px;" in handoff_body
+
+
+def test_site_cache_schema_version_was_bumped_past_v1():
+    assert site_builder.SITE_CACHE_SCHEMA_VERSION != "site-build-v1"
+    assert site_builder.SITE_CACHE_SCHEMA_VERSION == "site-build-v2"

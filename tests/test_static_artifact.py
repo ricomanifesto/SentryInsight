@@ -66,6 +66,42 @@ def _clone_packager_inputs(target: Path) -> None:
         str(target),
     )
     _git(target, "checkout", "--quiet", "HEAD", "--", *PACKAGER_INPUTS)
+    changed = _git(ROOT, "diff", "--name-only", "HEAD", "--", *PACKAGER_INPUTS)
+    untracked = _git(
+        ROOT,
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "--",
+        *PACKAGER_INPUTS,
+    )
+    candidate_paths = list(
+        dict.fromkeys(
+            path.strip()
+            for output in (changed, untracked)
+            for path in output.splitlines()
+            if path.strip()
+        )
+    )
+    if candidate_paths:
+        dirty_paths: list[str] = []
+        for relative_path in candidate_paths:
+            source_path = ROOT / relative_path
+            dest_path = target / relative_path
+            if source_path.is_file():
+                dest_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source_path, dest_path)
+                dirty_paths.append(relative_path)
+        if dirty_paths:
+            _git(target, "add", "--force", "--", *dirty_paths)
+            _git(
+                target,
+                "commit",
+                "--quiet",
+                "--no-gpg-sign",
+                "-m",
+                "Sync uncommitted packager inputs for fixture",
+            )
 
 
 class Fixture:
@@ -487,3 +523,28 @@ def test_tracked_docs_file_is_excluded_from_static_artifact(fixture):
     assert result.inventory_digest == baseline.inventory_digest
     assert not (result.artifact_dir / "docs").exists()
     assert not (result.deploy_dir / ".vercel" / "output" / "static" / "docs").exists()
+
+
+def test_llms_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path):
+    from scripts.build_static_artifact import _check_content_syntax
+
+    result = fixture.build()
+    llms_path = result.artifact_dir / "llms.txt"
+    assert llms_path.is_file()
+    llms_text = llms_path.read_text(encoding="utf-8")
+    assert "https://sentryinsight.ricomanifesto.com/index.md" in llms_text
+    assert "\u2014" not in llms_text
+
+    for bad_name, bad_bytes, match in (
+        ("empty", b"   \n", "empty"),
+        ("utf8", b"\xff\xfe", "UTF-8"),
+        ("emdash", "Title \u2014 detail\n".encode("utf-8"), "em-dash"),
+        ("promo", b"Check out [Virtual Event] summit\n", "virtual-event"),
+    ):
+        case_root = tmp_path / bad_name
+        case_root.mkdir()
+        (case_root / "llms.txt").write_bytes(bad_bytes)
+        with pytest.raises(StaticArtifactError, match=match):
+            _check_content_syntax(
+                case_root, [{"path": "llms.txt", "bytes": len(bad_bytes), "sha256": ""}]
+            )

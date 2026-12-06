@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, TypedDict
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
@@ -47,9 +47,11 @@ from src.core.source_coverage import (
 )
 
 PUBLIC_ROOT = emitted_origin("SentryInsight")
-SITE_CACHE_SCHEMA_VERSION = "site-build-v1"
+SENTRYSEARCH_GENERATE_URL = "https://sentrysearch.ricomanifesto.com/generate"
+LLMS_ARCHIVE_LIMIT = 10
+SITE_CACHE_SCHEMA_VERSION = "site-build-v2"
 SITE_CACHE_ENV_VAR = "SENTRYINSIGHT_SITE_CACHE_PATH"
-DEFAULT_SITE_CACHE_PATH = REPO_ROOT / ".cache" / "site-build-v1.json"
+DEFAULT_SITE_CACHE_PATH = REPO_ROOT / ".cache" / "site-build-v2.json"
 CACHE_CODE_DEPENDENCIES = (
     Path(__file__),
     REPO_ROOT / "src" / "core" / "report_artifact.py",
@@ -431,8 +433,51 @@ def _finding_heading_html(
     )
 
 
+def _sentrysearch_handoff_url(
+    *, cve: str, canonical_url: str, report_title: str
+) -> str:
+    query = urlencode(
+        [
+            ("target", cve.upper()),
+            ("seed_source", "sentryinsight"),
+            ("seed_url", canonical_url),
+            ("seed_title", report_title),
+        ],
+        quote_via=quote,
+    )
+    return f"{SENTRYSEARCH_GENERATE_URL}?{query}"
+
+
+def _cve_handoff_html(
+    finding: Finding, *, canonical_url: str, report_title: str
+) -> str:
+    cves = list(dict.fromkeys(finding.cve_ids))
+    if not cves:
+        return ""
+    links = "".join(
+        f'<a class="cve-handoff-link" href="'
+        f'{html.escape(_sentrysearch_handoff_url(cve=cve, canonical_url=canonical_url, report_title=report_title))}" '
+        'target="_blank" rel="noopener noreferrer" '
+        f'aria-label="Investigate {html.escape(cve)} in SentrySearch">'
+        f"Investigate {html.escape(cve)} in SentrySearch</a>"
+        for cve in cves
+    )
+    return (
+        '<div class="cve-handoff-actions" role="group" '
+        f'aria-label="Investigate CVEs for {html.escape(finding.title)} in SentrySearch">'
+        '<strong class="cve-handoff-heading">Detection handoff</strong>'
+        f'<div class="cve-handoff-links">{links}</div>'
+        "</div>"
+    )
+
+
 def _finding_reporting_html(
-    finding: Finding, digest_issue_url: str | None, history: str = ""
+    finding: Finding,
+    digest_issue_url: str | None,
+    history: str = "",
+    *,
+    canonical_url: str = PUBLIC_ROOT,
+    report_title: str = "SentryInsight Exploitation Report",
 ) -> str:
     version_notice = (
         '<p class="vendor-guidance"><strong>Affected versions unresolved.</strong> '
@@ -454,8 +499,11 @@ def _finding_reporting_html(
         )
     elif finding.affected_versions is not None:
         vendor = '<p class="vendor-guidance"><strong>Vendor guidance:</strong> Not stated in supplied sources.</p>'
+    handoff = _cve_handoff_html(
+        finding, canonical_url=canonical_url, report_title=report_title
+    )
     if not finding.reporting or not digest_issue_url:
-        return version_notice + vendor + history
+        return version_notice + vendor + handoff + history
     items = []
     for reference in finding.reporting:
         label = f"{reference.publisher} — {reference.title}"
@@ -476,6 +524,7 @@ def _finding_reporting_html(
         + "</ul>"
         + version_notice
         + vendor
+        + handoff
         + history
         + "</aside>\n"
     )
@@ -486,6 +535,9 @@ def _enhance_finding_tokens(
     findings: dict[str, Finding],
     digest_issue_url: str | None,
     finding_notes: dict[str, str] | None = None,
+    *,
+    canonical_url: str = PUBLIC_ROOT,
+    report_title: str = "SentryInsight Exploitation Report",
 ) -> list[Token]:
     """Build disclosure controls and classification into the initial HTML."""
     enhanced: list[Token] = []
@@ -538,6 +590,8 @@ def _enhance_finding_tokens(
                                 finding,
                                 digest_issue_url,
                                 (finding_notes or {}).get(finding.slug, ""),
+                                canonical_url=canonical_url,
+                                report_title=report_title,
                             ),
                             block=True,
                         ),
@@ -583,7 +637,15 @@ def _render_markdown(
     artifact: ReportArtifact,
     finding_notes: dict[str, str] | None = None,
     about_items: list[str] | None = None,
+    *,
+    canonical_url: str = PUBLIC_ROOT,
+    report_title: str | None = None,
 ) -> tuple[str, list[tuple[int, str, str]], str]:
+    resolved_title = (
+        report_title
+        if report_title is not None
+        else f"SentryInsight report for {_date_label(artifact.report_date)}"
+    )
     markdown = MarkdownIt("commonmark", {"html": True})
     body = (
         split_source_coverage(artifact.body, artifact.source_coverage)
@@ -621,7 +683,12 @@ def _render_markdown(
                 token.attrSet("data-cves", ",".join(finding.cve_ids))
 
     tokens = _enhance_finding_tokens(
-        tokens, findings, artifact.digest_issue_url, finding_notes
+        tokens,
+        findings,
+        artifact.digest_issue_url,
+        finding_notes,
+        canonical_url=canonical_url,
+        report_title=resolved_title,
     )
 
     rendered = markdown.renderer.render(tokens, markdown.options, {})
@@ -1144,8 +1211,18 @@ def _render_report_page(
         )
     if artifact.source_coverage is not None:
         about_items.append(coverage_notice_html(artifact.source_coverage))
+    page_title = f"SentryInsight report for {_date_label(artifact.report_date)}"
+    alternate_markdown_href = (
+        "/index.md"
+        if markdown_path == "index.md"
+        else f"/reports/{markdown_path.removeprefix('reports/')}"
+    )
     report_html, headings, about_id = _render_markdown(
-        artifact, history.finding_notes if history else None, about_items
+        artifact,
+        history.finding_notes if history else None,
+        about_items,
+        canonical_url=canonical_url,
+        report_title=page_title,
     )
     finding_count, complete_cve_count, report_shape = _report_shape(artifact)
     metadata: dict[str, object] = {
@@ -1162,7 +1239,6 @@ def _render_report_page(
     if artifact.source_coverage is not None:
         metadata["source_coverage"] = artifact.source_coverage
     toc = _toc(headings)
-    page_title = f"SentryInsight report for {_date_label(artifact.report_date)}"
     identity = {
         "@context": "https://schema.org",
         "@type": "WebSite",
@@ -1183,6 +1259,7 @@ def _render_report_page(
         {
             "PAGE_TITLE": page_title,
             "CANONICAL_URL": canonical_url,
+            "ALTERNATE_MARKDOWN_HREF": alternate_markdown_href,
             "ROOT_PREFIX": root_prefix,
             "MARKDOWN_PATH": markdown_path,
             "ASSET_VERSION": asset_version,
@@ -1698,12 +1775,103 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
         + "</urlset>\n"
     )
     (output_path / "sitemap.xml").write_text(sitemap)
+    (output_path / "llms.txt").write_text(_render_llms_txt(artifact, entries))
+
+
+def _render_llms_txt(artifact: ReportArtifact, entries: Sequence[ArchiveEntry]) -> str:
+    """Render deterministic /llms.txt machine-context index for SentryInsight."""
+    finding_count, complete_cve_count, _shape = _report_shape(artifact)
+    finding_label = _plural(finding_count, "finding")
+    cve_label = _plural(complete_cve_count, "CVE")
+    recent_entries = sorted(
+        entries, key=lambda entry: str(entry["report_date"]), reverse=True
+    )[:LLMS_ARCHIVE_LIMIT]
+
+    lines = [
+        "# SentryInsight",
+        "",
+        "> Daily CVE exploitation intelligence and defensive triage reports built from curated cybersecurity reporting.",
+        "",
+        (
+            "SentryInsight publishes structured vulnerability exploitation intelligence "
+            f"at {PUBLIC_ROOT} for rapid defensive triage. Every finding is grounded in "
+            "supplied reporting with verified quotes, cohort-level version scoping "
+            "(marking unresolved ranges explicitly rather than extrapolating), and "
+            "explicit unconfirmed per-CVE exploitation labels whenever cited sources "
+            "do not directly confirm in-the-wild attacks. Verify NVD and vendor "
+            "guidance before taking operational action."
+        ),
+        "",
+        "## Current Report and Machine Feeds",
+        "",
+        (
+            f"- [Latest Report (Markdown)]({PUBLIC_ROOT}index.md): "
+            f"Canonical Markdown twin for {artifact.report_date.isoformat()} "
+            f"({finding_count} {finding_label}, {complete_cve_count} {cve_label})."
+        ),
+        (
+            f"- [Active CVE Findings Feed (JSON)]({PUBLIC_ROOT}current-findings.json): "
+            "Machine-readable manifest of current report date, finding count, and CVE IDs."
+        ),
+        (
+            f"- [Archive Report Manifest (JSON)]({PUBLIC_ROOT}reports/index.json): "
+            "Complete index of retained dated reports with Markdown and HTML paths."
+        ),
+        "",
+        "## Recent Archived Reports (Markdown)",
+        "",
+    ]
+    if recent_entries:
+        for entry in recent_entries:
+            report_date = str(entry["report_date"])
+            md_path = str(entry["markdown_path"])
+            entry_findings = int(entry["finding_count"])
+            entry_cves = int(entry["cve_count"])
+            lines.append(
+                f"- [{report_date} Report (Markdown)]({PUBLIC_ROOT}reports/{md_path}): "
+                f"{entry_findings} {_plural(entry_findings, 'finding')}, "
+                f"{entry_cves} {_plural(entry_cves, 'CVE')}."
+            )
+    else:
+        lines.append("- No archived reports yet.")
+
+    digest_origin = emitted_origin("SentryDigest")
+    grc_origin = emitted_origin("GRCInsight")
+    lines.extend(
+        [
+            "",
+            "## Related Portfolio Surfaces",
+            "",
+            (
+                f"- [SentryDigest RSS Feed]({digest_origin}feed.xml): "
+                "Daily cybersecurity reporting feed supplying SentryInsight inputs."
+            ),
+            (
+                f"- [GRCInsight Latest Report (Markdown)]({grc_origin}index.md): "
+                "Governance, risk, and compliance intelligence report in Markdown."
+            ),
+            (
+                "- [SentrySearch LLM Context Index](https://sentrysearch.ricomanifesto.com/llms.txt): "
+                "Defensive detection and threat-hunting query workspace for CVE investigation."
+            ),
+            (
+                "- [RicoManifesto Portfolio Context Index](https://ricomanifesto.com/llms.txt): "
+                "Maintainer portfolio index across public security engineering projects."
+            ),
+            "",
+        ]
+    )
+    rendered = rewrite_public_urls("\n".join(lines))
+    if "\u2014" in rendered:
+        raise SiteBuildError("Generated llms.txt must not contain em-dashes")
+    return rendered
 
 
 def _generated_paths(root: Path) -> set[Path]:
     paths = {
         Path("index.html"),
         Path("current-findings.json"),
+        Path("llms.txt"),
         Path("sitemap.xml"),
         Path("assets/site.css"),
         Path("assets/report.js"),

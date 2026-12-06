@@ -37,6 +37,7 @@ EXPECTED_TOP_LEVEL = {
     "current-findings.json",
     "index.html",
     "index.md",
+    "llms.txt",
     "reports",
     "sitemap.xml",
 }

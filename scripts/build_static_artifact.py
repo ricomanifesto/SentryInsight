@@ -277,10 +277,28 @@ def check_public_tree(root: Path, limits: Mapping[str, int] = DEFAULT_LIMITS) ->
 
 
 def _check_content_syntax(root: Path, inventory: list[dict[str, object]]) -> None:
-    """Refuse public JSON and XML that does not parse."""
+    """Refuse public JSON, XML, and llms.txt that fail structural checks."""
     for entry in inventory:
         relative_path = str(entry["path"])
         suffix = Path(relative_path).suffix
+        if relative_path == "llms.txt":
+            data = root.joinpath(*relative_path.split("/")).read_bytes()
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                raise StaticArtifactError("llms.txt is not valid UTF-8") from None
+            if not text.strip():
+                raise StaticArtifactError("llms.txt must not be empty")
+            if "\u2014" in text:
+                raise StaticArtifactError("llms.txt must not contain em-dashes")
+            lowered = text.casefold()
+            if "virtual-event promotion" in lowered or re.search(
+                r"\[\s*virtual\s+event\s*\]", text, re.IGNORECASE
+            ):
+                raise StaticArtifactError(
+                    "llms.txt contains an excluded virtual-event promotion marker"
+                )
+            continue
         if suffix not in {".json", ".webmanifest", ".xml"}:
             continue
         data = root.joinpath(*relative_path.split("/")).read_bytes()

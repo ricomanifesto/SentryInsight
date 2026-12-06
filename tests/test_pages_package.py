@@ -17,6 +17,7 @@ def test_pages_package_contains_only_finished_public_artifacts(tmp_path):
         "current-findings.json",
         "index.html",
         "index.md",
+        "llms.txt",
         "reports",
         "sitemap.xml",
     }

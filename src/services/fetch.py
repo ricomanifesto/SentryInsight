@@ -14,14 +14,22 @@ from ..core.article_policy import (
     exclude_virtual_event_promotions,
     is_virtual_event_promotion,
 )
+from ..core.digest_bundle import (
+    DigestBundle,
+    DigestBundleError,
+    enrich_feed_items_from_digest_bundle,
+    parse_digest_bundle,
+)
 
 logger = logging.getLogger(__name__)
 
 # Article pages come from a few publisher hosts; stay browser-polite.
 ARTICLE_FETCH_CONCURRENCY = 6
 MAX_FEED_BYTES = 5 * 1024 * 1024
+MAX_DIGEST_BUNDLE_BYTES = 5 * 1024 * 1024
 MAX_ARTICLE_BYTES = 2 * 1024 * 1024
 FEED_TIMEOUT_SECONDS = 30.0
+DIGEST_BUNDLE_TIMEOUT_SECONDS = 30.0
 ARTICLE_TIMEOUT_SECONDS = 10.0
 MAX_REDIRECTS = 3
 
@@ -37,6 +45,7 @@ class SentryDigestFeedClient:
         self,
         feed_url: str,
         *,
+        digest_bundle_url: str | None = None,
         resolver: Resolver | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
@@ -45,10 +54,16 @@ class SentryDigestFeedClient:
 
         Args:
             feed_url: URL of the SentryDigest RSS feed
+            digest_bundle_url: Optional URL of the SentryDigest digest-bundle-v1 JSON sidecar
             resolver: Optional async DNS resolver override for testing
             transport: Optional httpx transport override for testing
         """
         self.feed_url = feed_url
+        self.digest_bundle_url = (
+            digest_bundle_url.strip()
+            if isinstance(digest_bundle_url, str) and digest_bundle_url.strip()
+            else None
+        )
         self.client: Any = None
         self._resolver = resolver
         self._transport = transport
@@ -87,6 +102,63 @@ class SentryDigestFeedClient:
         response.raise_for_status()
         return await self._parse_feed_text(response.text)
 
+    async def fetch_digest_bundle(self) -> DigestBundle | None:
+        """Fetch and validate an optional digest-bundle-v1 sidecar.
+
+        Fails open (returns None) when unconfigured or when the sidecar returns
+        HTTP 404; fails closed on unsafe URLs, truncation, or invalid payloads.
+        """
+        if not self.digest_bundle_url:
+            return None
+
+        if self.client is not None:
+            response = await self.client.get(self.digest_bundle_url)
+            if getattr(response, "status_code", 200) == 404:
+                logger.info(
+                    "Digest bundle sidecar not found (404); falling back to RSS-only"
+                )
+                return None
+            response.raise_for_status()
+            bundle_text = response.text
+        elif httpx.AsyncClient is not _REAL_ASYNC_CLIENT:
+            validate_public_url(self.digest_bundle_url)
+            async with httpx.AsyncClient(
+                follow_redirects=False,
+                trust_env=False,
+                timeout=DIGEST_BUNDLE_TIMEOUT_SECONDS,
+            ) as client:
+                response = await client.get(self.digest_bundle_url)
+                if getattr(response, "status_code", 200) == 404:
+                    logger.info(
+                        "Digest bundle sidecar not found (404); falling back to RSS-only"
+                    )
+                    return None
+                response.raise_for_status()
+                bundle_text = response.text
+        else:
+            try:
+                bundle_text, truncated = await fetch_public_text(
+                    self.digest_bundle_url,
+                    max_bytes=MAX_DIGEST_BUNDLE_BYTES,
+                    timeout=DIGEST_BUNDLE_TIMEOUT_SECONDS,
+                    max_redirects=MAX_REDIRECTS,
+                    resolver=self._resolver,
+                    transport=self._transport,
+                )
+            except ValueError as exc:
+                if str(exc) == "Unexpected HTTP status 404":
+                    logger.info(
+                        "Digest bundle sidecar not found (404); falling back to RSS-only"
+                    )
+                    return None
+                raise
+            if truncated:
+                raise DigestBundleError(
+                    f"Digest bundle response exceeded {MAX_DIGEST_BUNDLE_BYTES} bytes and was truncated"
+                )
+
+        return parse_digest_bundle(bundle_text)
+
     async def fetch_articles(self) -> List[Dict[str, Any]]:
         """
         Fetch articles from SentryDigest RSS feed
@@ -121,6 +193,11 @@ class SentryDigestFeedClient:
                         f"RSS feed response exceeded {MAX_FEED_BYTES} bytes and was truncated"
                     )
                 articles = await self._parse_feed_text(feed_text)
+
+            if self.digest_bundle_url:
+                bundle = await self.fetch_digest_bundle()
+                if bundle is not None:
+                    articles = enrich_feed_items_from_digest_bundle(articles, bundle)
 
             logger.info(f"Extracted {len(articles)} articles from feed")
             return articles

@@ -16,6 +16,7 @@ REPORT_FILES = (
     "index.md",
     "index.html",
     "current-findings.json",
+    "llms.txt",
     "reports/index.html",
     ".sentryinsight-articles-fingerprint",
 )

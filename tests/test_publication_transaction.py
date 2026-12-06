@@ -11,6 +11,7 @@ CORE = [
     "index.md",
     "index.html",
     "current-findings.json",
+    "llms.txt",
     "sitemap.xml",
     ".sentryinsight-articles-fingerprint",
 ]

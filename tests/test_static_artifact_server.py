@@ -20,6 +20,7 @@ FILES = {
     "assets/site.css": "body{}\n",
     "assets/report.js": "void 0;\n",
     "assets/vendor/DOMPURIFY-LICENSE.txt": "license\n",
+    "llms.txt": "# SentryInsight\n",
     "sitemap.xml": "<urlset></urlset>\n",
     "site.webmanifest": "{}\n",
     ".nojekyll": "",
@@ -89,6 +90,7 @@ def test_serves_files_with_explicit_types_and_identity(server_address):
             "text/plain; charset=utf-8",
             FILES["assets/vendor/DOMPURIFY-LICENSE.txt"],
         ),
+        "/llms.txt": ("text/plain; charset=utf-8", FILES["llms.txt"]),
         "/sitemap.xml": ("application/xml; charset=utf-8", FILES["sitemap.xml"]),
         "/site.webmanifest": (
             "application/manifest+json; charset=utf-8",
