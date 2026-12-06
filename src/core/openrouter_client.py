@@ -9,6 +9,7 @@ import logging
 import math
 import re
 import time
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, Callable
@@ -16,6 +17,7 @@ from typing import Any, Callable
 import httpx
 
 from .attempt_budget import AttemptBudget, MemoryAttemptBudget
+from .model_route_provenance import ModelRouteObservation, ModelRoutePurpose
 from .opencode_client import ModelSelection
 from .retry_policy import MAX_ATTEMPTS, MAX_RETRY_DELAY, retry_decision
 from .paid_verification import active_verification
@@ -52,6 +54,28 @@ def validate_reasoning_max_tokens(
             "reasoning_max_tokens must be an integer between 1 and max_tokens - 1"
         )
     return reasoning_max_tokens
+
+
+def route_observation_from_generation(
+    generation: Mapping[str, str] | None,
+    *,
+    provider: str = "OpenRouter",
+    purpose: ModelRoutePurpose = ModelRoutePurpose.GENERATION,
+) -> ModelRouteObservation | None:
+    """Convert an OpenRouter generation metadata dict to a route observation."""
+    if not generation:
+        return None
+    requested = str(generation.get("requested_model") or "").strip()
+    resolved = str(generation.get("resolved_model") or "").strip()
+    if not requested:
+        return None
+    return ModelRouteObservation(
+        requested_model=requested,
+        selected_model=resolved or requested,
+        actual_model=resolved or None,
+        provider=provider,
+        purpose=purpose,
+    )
 
 
 class OpenRouterError(RuntimeError):
@@ -154,6 +178,17 @@ class OpenRouterClient:
         self.last_request: dict = {}
         self._last_attempt_max_tokens: int = max_tokens
         self._last_attempt_timeout: float | None = None
+
+    def last_route_observation(
+        self,
+        *,
+        purpose: ModelRoutePurpose = ModelRoutePurpose.GENERATION,
+    ) -> ModelRouteObservation | None:
+        """Return structured route provenance for the most recent completion."""
+        return route_observation_from_generation(
+            self.last_generation,
+            purpose=purpose,
+        )
 
     def _payload(
         self,

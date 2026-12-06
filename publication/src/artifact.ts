@@ -8,6 +8,7 @@ import {
   inventoryOfDir,
   sha256,
 } from "./canonical";
+import { InventoryError } from "./errors";
 import type { GitClient } from "./git";
 import { LAYOUT } from "./release";
 
@@ -16,6 +17,69 @@ export const PROVIDER_CONFIG = Object.freeze({
   buildCommand: `node ${LAYOUT.adapter}`,
   framework: null,
 });
+
+export const DEFAULT_ALLOWED_DOT_FILES: ReadonlySet<string> = new Set([
+  ".nojekyll",
+]);
+
+const PRIVATE_SEGMENT_NAMES: ReadonlySet<string> = new Set([
+  "__pycache__",
+  "agent-instructions.md",
+  "agent.md",
+  "agent_instructions.md",
+  "agents.md",
+  "assistant-instructions.md",
+  "assistant_instructions.md",
+  "claude.md",
+  "copilot-instructions.md",
+  "gemini.md",
+  "node_modules",
+  "playwright-report",
+  "test-results",
+  "thumbs.db",
+  "venv",
+]);
+
+const IMPLEMENTATION_FILE_PATTERN =
+  /(\.(py|go|sh|ya?ml|toml|lock|map)|^package(-lock)?\.json)$/i;
+const PRIVATE_EVIDENCE_PATTERN = /(receipt|screenshot|\.log$)/i;
+
+export function assertPublicArtifactPath(
+  relativePath: string,
+  options?: { readonly allowedDotFiles?: ReadonlySet<string> },
+): void {
+  assertRelativePath(relativePath);
+  const allowedDotFiles = options?.allowedDotFiles ?? DEFAULT_ALLOWED_DOT_FILES;
+  const segments = relativePath.split("/");
+  for (const segment of segments) {
+    if (segment.startsWith(".") && !allowedDotFiles.has(relativePath)) {
+      throw new InventoryError({
+        message: `${relativePath} is a dot path and must not be published`,
+      });
+    }
+    if (PRIVATE_SEGMENT_NAMES.has(segment.toLowerCase())) {
+      throw new InventoryError({
+        message: `${relativePath} is a private or implementation path and must not be published`,
+      });
+    }
+  }
+  if (relativePath.toLowerCase().startsWith("docs/notes/")) {
+    throw new InventoryError({
+      message: `${relativePath} is a private or implementation path and must not be published`,
+    });
+  }
+  const name = segments[segments.length - 1];
+  if (IMPLEMENTATION_FILE_PATTERN.test(name)) {
+    throw new InventoryError({
+      message: `${relativePath} is an implementation file and must not be published`,
+    });
+  }
+  if (PRIVATE_EVIDENCE_PATTERN.test(name)) {
+    throw new InventoryError({
+      message: `${relativePath} looks like private evidence (receipt, log or screenshot)`,
+    });
+  }
+}
 
 export function treeDigestOf(files: Map<string, Buffer>): string {
   return inventoryDigest(
@@ -33,6 +97,7 @@ export function buildArtifactTree(params: {
   const { payloadDir, descriptorBytes } = params;
   const files = new Map<string, Buffer>();
   for (const entry of inventoryOfDir(payloadDir)) {
+    assertPublicArtifactPath(entry.path);
     files.set(
       `${LAYOUT.payloadPrefix}${entry.path}`,
       fs.readFileSync(path.join(payloadDir, ...entry.path.split("/"))),
@@ -91,7 +156,7 @@ export function extractPayload(
       throw new Error(`${entry.path} is not a regular file in ${commit}`);
     }
     const relativePath = entry.path.slice(LAYOUT.payloadPrefix.length);
-    assertRelativePath(relativePath);
+    assertPublicArtifactPath(relativePath);
     if (seenFiles.has(relativePath) || seenDirs.has(relativePath)) {
       throw new Error(`${relativePath} collides with another payload path`);
     }

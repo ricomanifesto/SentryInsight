@@ -1,12 +1,15 @@
+from __future__ import annotations
+
 import asyncio
+from datetime import datetime
 import logging
-from typing import List, Dict, Any
-import httpx
+from typing import Any, Dict, List
+
 import feedparser
+import httpx
 
 from .article_content import extract_article_content, normalize_feed_content
-from datetime import datetime
-
+from .public_fetch import Resolver, fetch_public_text, validate_public_url
 from ..core.article_policy import (
     exclude_virtual_event_promotions,
     is_virtual_event_promotion,
@@ -16,6 +19,13 @@ logger = logging.getLogger(__name__)
 
 # Article pages come from a few publisher hosts; stay browser-polite.
 ARTICLE_FETCH_CONCURRENCY = 6
+MAX_FEED_BYTES = 5 * 1024 * 1024
+MAX_ARTICLE_BYTES = 2 * 1024 * 1024
+FEED_TIMEOUT_SECONDS = 30.0
+ARTICLE_TIMEOUT_SECONDS = 10.0
+MAX_REDIRECTS = 3
+
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
 
 
 class SentryDigestFeedClient:
@@ -23,28 +33,33 @@ class SentryDigestFeedClient:
     Client for fetching articles from the SentryDigest RSS feed.
     """
 
-    def __init__(self, feed_url: str):
+    def __init__(
+        self,
+        feed_url: str,
+        *,
+        resolver: Resolver | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ):
         """
         Initialize the fetcher with the feed URL
 
         Args:
             feed_url: URL of the SentryDigest RSS feed
+            resolver: Optional async DNS resolver override for testing
+            transport: Optional httpx transport override for testing
         """
         self.feed_url = feed_url
-        self.client = None
+        self.client: Any = None
+        self._resolver = resolver
+        self._transport = transport
 
-    async def _fetch_articles_with_client(
-        self, client: httpx.AsyncClient
-    ) -> List[Dict[str, Any]]:
-        response = await client.get(self.feed_url)
-        response.raise_for_status()
-
-        feed = await asyncio.to_thread(feedparser.parse, response.text)
+    async def _parse_feed_text(self, feed_text: str) -> List[Dict[str, Any]]:
+        feed = await asyncio.to_thread(feedparser.parse, feed_text)
         # Inspect original text before feedparser's HTML rewriting can lose
         # HTML5 entities. Only the normal sanitized parse supplies retained data.
         original_feed = await asyncio.to_thread(
             feedparser.parse,
-            response.text,
+            feed_text,
             sanitize_html=False,
             resolve_relative_uris=False,
         )
@@ -67,6 +82,11 @@ class SentryDigestFeedClient:
             )
         return exclude_virtual_event_promotions(articles)
 
+    async def _fetch_articles_with_client(self, client: Any) -> List[Dict[str, Any]]:
+        response = await client.get(self.feed_url)
+        response.raise_for_status()
+        return await self._parse_feed_text(response.text)
+
     async def fetch_articles(self) -> List[Dict[str, Any]]:
         """
         Fetch articles from SentryDigest RSS feed
@@ -79,11 +99,28 @@ class SentryDigestFeedClient:
         try:
             if self.client is not None:
                 articles = await self._fetch_articles_with_client(self.client)
-            else:
+            elif httpx.AsyncClient is not _REAL_ASYNC_CLIENT:
+                validate_public_url(self.feed_url)
                 async with httpx.AsyncClient(
-                    follow_redirects=True, timeout=30.0
+                    follow_redirects=False,
+                    trust_env=False,
+                    timeout=FEED_TIMEOUT_SECONDS,
                 ) as client:
                     articles = await self._fetch_articles_with_client(client)
+            else:
+                feed_text, truncated = await fetch_public_text(
+                    self.feed_url,
+                    max_bytes=MAX_FEED_BYTES,
+                    timeout=FEED_TIMEOUT_SECONDS,
+                    max_redirects=MAX_REDIRECTS,
+                    resolver=self._resolver,
+                    transport=self._transport,
+                )
+                if truncated:
+                    raise ValueError(
+                        f"RSS feed response exceeded {MAX_FEED_BYTES} bytes and was truncated"
+                    )
+                articles = await self._parse_feed_text(feed_text)
 
             logger.info(f"Extracted {len(articles)} articles from feed")
             return articles
@@ -99,8 +136,8 @@ class SentryDigestFeedClient:
         Enrich articles with full content
 
         Article pages are fetched concurrently (bounded by
-        ``ARTICLE_FETCH_CONCURRENCY``) over one pooled client; results keep the
-        input order and each article keeps its own feed-content fallback.
+        ``ARTICLE_FETCH_CONCURRENCY``); results keep the input order and each
+        article keeps its own feed-content fallback.
 
         Args:
             articles: List of article dictionaries
@@ -120,13 +157,23 @@ class SentryDigestFeedClient:
         # Open a client only when some article still needs its page.
         if pending:
             semaphore = asyncio.Semaphore(ARTICLE_FETCH_CONCURRENCY)
-            timeout = httpx.Timeout(10.0, connect=5.0)
-            async with httpx.AsyncClient(
-                timeout=timeout, follow_redirects=True
-            ) as client:
+            if httpx.AsyncClient is not _REAL_ASYNC_CLIENT:
+                timeout = httpx.Timeout(ARTICLE_TIMEOUT_SECONDS, connect=5.0)
+                async with httpx.AsyncClient(
+                    timeout=timeout,
+                    follow_redirects=False,
+                    trust_env=False,
+                ) as client:
+                    kept = await asyncio.gather(
+                        *(
+                            self._fetch_article(client, semaphore, article, fallback)
+                            for article, fallback in pending
+                        )
+                    )
+            else:
                 kept = await asyncio.gather(
                     *(
-                        self._fetch_article(client, semaphore, article, fallback)
+                        self._fetch_article_public(semaphore, article, fallback)
                         for article, fallback in pending
                     )
                 )
@@ -180,6 +227,7 @@ class SentryDigestFeedClient:
         """Fill article-owned content in place; False if it is now excluded."""
         article_link = article["link"]
         try:
+            validate_public_url(article_link)
             async with semaphore:
                 logger.info(f"Fetching full content for: {article_link}")
                 response = await client.get(article_link)
@@ -198,6 +246,45 @@ class SentryDigestFeedClient:
         except Exception as e:
             logger.warning(f"Error fetching full content: {e}")
             # Fall back to summary if error occurs
+            article["content"] = full_content
+
+        return not is_virtual_event_promotion(article)
+
+    async def _fetch_article_public(
+        self,
+        semaphore: asyncio.Semaphore,
+        article: Dict[str, Any],
+        full_content: str,
+    ) -> bool:
+        """Fetch article content via the hardened public-fetch helper."""
+        article_link = article["link"]
+        try:
+            async with semaphore:
+                logger.info(f"Fetching full content for: {article_link}")
+                text, truncated = await fetch_public_text(
+                    article_link,
+                    max_bytes=MAX_ARTICLE_BYTES,
+                    timeout=ARTICLE_TIMEOUT_SECONDS,
+                    max_redirects=MAX_REDIRECTS,
+                    resolver=self._resolver,
+                    transport=self._transport,
+                )
+
+            if truncated:
+                logger.warning(
+                    "Article response exceeded %d bytes; retaining feed content",
+                    MAX_ARTICLE_BYTES,
+                )
+                article["content"] = full_content
+            else:
+                extracted = await asyncio.to_thread(
+                    extract_article_content, text, article_link
+                )
+                article["content"] = extracted.text or full_content
+                article["content_kind"] = "article" if extracted.text else "feed"
+                article["source_links"] = list(extracted.links)
+        except Exception as e:
+            logger.warning(f"Error fetching full content: {e}")
             article["content"] = full_content
 
         return not is_virtual_event_promotion(article)

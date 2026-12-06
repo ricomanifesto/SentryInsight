@@ -41,6 +41,11 @@ def accepted_origins(site: str) -> tuple[str, ...]:
     return (entry["legacy"], entry["production"])
 
 
+def presentation_origins() -> dict[str, str]:
+    """Return the configured emitted origin for every known portfolio site."""
+    return {site: emitted_origin(site) for site in SITES}
+
+
 def rewrite_public_urls(text: str) -> str:
     """Project retained legacy links onto the configured serving origins.
 

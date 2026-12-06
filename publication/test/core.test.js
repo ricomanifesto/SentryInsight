@@ -7,7 +7,7 @@ const test = require('node:test');
 const { canonicalJson, inventoryDigest, inventoryOfDir, inventoryText, parseInventory } = require('../kit/canonical');
 const { loadSiteConfig } = require('../kit/config');
 const { LAYOUT, buildDescriptor, releaseKeyOf } = require('../kit/release');
-const { buildArtifactTree, extractPayload } = require('../kit/artifact');
+const { assertPublicArtifactPath, buildArtifactTree, extractPayload } = require('../kit/artifact');
 const { createGit } = require('../kit/git');
 const { proveServing } = require('../kit/proof');
 const { PAYLOAD, fakeOrigin, sha256, siteConfig, tempDir, writeFiles } = require('./helpers');
@@ -408,5 +408,108 @@ test('Git commit inventories reject noncanonical paths before invoking Git', (t)
       /safe relative path/,
       JSON.stringify(badPath),
     );
+  }
+});
+
+test('public artifact path boundary permits public payload paths and .nojekyll while rejecting private and implementation paths', (t) => {
+  const allowedPaths = [
+    '.nojekyll',
+    'index.html',
+    'contracts/portfolio-primitives-v1.json',
+    'archive/2026-11-07/index.html',
+  ];
+  for (const allowedPath of allowedPaths) {
+    assert.doesNotThrow(() => assertPublicArtifactPath(allowedPath), allowedPath);
+  }
+  assert.throws(
+    () => assertPublicArtifactPath('.nojekyll', { allowedDotFiles: new Set() }),
+    /dot path/,
+  );
+
+  const rejectedCases = [
+    ['.env', /dot path/],
+    ['.git/HEAD', /dot path/],
+    ['.github/workflows/ci.yml', /dot path/],
+    ['agents.md', /private or implementation path/],
+    ['sub/CLAUDE.md', /private or implementation path/],
+    ['docs/notes/draft.md', /private or implementation path/],
+    ['scripts/helper.py', /implementation file/],
+    ['config/settings.yml', /implementation file/],
+    ['package.json', /implementation file/],
+    ['run-receipt.json', /private evidence/],
+    ['assets/shot-screenshot.png', /private evidence/],
+    ['logs/debug.log', /private evidence/],
+    ['../outside.html', /safe relative path/],
+  ];
+
+  for (const [rejectedPath, expected] of rejectedCases) {
+    assert.throws(() => assertPublicArtifactPath(rejectedPath), expected, rejectedPath);
+  }
+
+  const withNoJekyll = payloadEntries(t, { ...PAYLOAD, '.nojekyll': '' });
+  const config = loadSiteConfig(siteConfig());
+  const builtNoJekyll = buildDescriptor({
+    config,
+    kind: 'release',
+    sourceRevision: 'b'.repeat(40),
+    sourceCommittedAt: '2026-11-02T00:00:00Z',
+    publicationMode: { mode: 'prepare', proof: 'on' },
+    payloadEntries: withNoJekyll.entries,
+    contentIdentity: { newest_issue_date: '2026-01-02' },
+  });
+  const noJekyllTree = buildArtifactTree({
+    payloadDir: withNoJekyll.dir,
+    descriptorBytes: builtNoJekyll.bytes,
+  });
+  assert.ok(noJekyllTree.files.has('site/.nojekyll'));
+
+  const extractAllowedDir = tempDir(t, 'extract-allowed-');
+  const allowedGit = {
+    listTree: () => [
+      { mode: '100644', type: 'blob', oid: '1'.repeat(40), path: 'site/.nojekyll' },
+      { mode: '100644', type: 'blob', oid: '2'.repeat(40), path: 'site/index.html' },
+      { mode: '100644', type: 'blob', oid: '3'.repeat(40), path: 'site/contracts/portfolio-primitives-v1.json' },
+      { mode: '100644', type: 'blob', oid: '4'.repeat(40), path: 'site/archive/2026-11-07/index.html' },
+    ],
+    readBlobs: () => [
+      Buffer.from(''),
+      Buffer.from('<!doctype html>\n'),
+      Buffer.from('{}\n'),
+      Buffer.from('<!doctype html>\n'),
+    ],
+  };
+  extractPayload(allowedGit, 'c'.repeat(40), extractAllowedDir);
+  assert.equal(fs.existsSync(path.join(extractAllowedDir, '.nojekyll')), true);
+  assert.equal(fs.existsSync(path.join(extractAllowedDir, 'contracts', 'portfolio-primitives-v1.json')), true);
+
+  const treeRejectedCases = rejectedCases.filter(([rejectedPath]) => !rejectedPath.startsWith('../'));
+  for (const [rejectedPath, expected] of treeRejectedCases) {
+    const dir = tempDir(t, 'payload-reject-');
+    writeFiles(dir, { ...PAYLOAD, [rejectedPath]: 'blocked\n' });
+    assert.throws(
+      () => buildArtifactTree({ payloadDir: dir, descriptorBytes: builtNoJekyll.bytes }),
+      expected,
+      `buildArtifactTree ${rejectedPath}`,
+    );
+
+    const extractDir = tempDir(t, 'extract-reject-');
+    let readBlobsCalled = 0;
+    const fakeGit = {
+      listTree: () => [
+        { mode: '100644', type: 'blob', oid: '1'.repeat(40), path: 'site/index.html' },
+        { mode: '100644', type: 'blob', oid: '2'.repeat(40), path: `site/${rejectedPath}` },
+      ],
+      readBlobs: () => {
+        readBlobsCalled += 1;
+        return [Buffer.from('ok'), Buffer.from('blocked')];
+      },
+    };
+    assert.throws(
+      () => extractPayload(fakeGit, 'd'.repeat(40), extractDir),
+      expected,
+      `extractPayload ${rejectedPath}`,
+    );
+    assert.equal(readBlobsCalled, 0, `extractPayload did not read blobs for ${rejectedPath}`);
+    assert.deepEqual(fs.readdirSync(extractDir), []);
   }
 });

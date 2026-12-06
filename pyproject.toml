@@ -34,6 +34,7 @@ package = false
 [tool.black]
 line-length = 88
 target-version = ["py311"]
+extend-exclude = '''^/contracts/'''
 
 [tool.ruff]
 line-length = 88
