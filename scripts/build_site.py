@@ -9,14 +9,15 @@ import argparse
 import hashlib
 import html
 import json
+import os
 import re
 import shutil
 import sys
 import tempfile
 from dataclasses import asdict, dataclass
-from datetime import date, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import TypedDict
+from typing import Any, TypedDict
 from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -27,9 +28,12 @@ from markdown_it.token import Token
 
 from src.core.public_site import emitted_origin, rewrite_public_urls
 from src.core.report_artifact import (
+    Action,
+    ExploitationStatus,
     Finding,
     ReportArtifact,
     ReportingReference,
+    Severity,
     parse_report_artifact,
     slugify,
 )
@@ -42,6 +46,20 @@ from src.core.source_coverage import (
 )
 
 PUBLIC_ROOT = emitted_origin("SentryInsight")
+SITE_CACHE_SCHEMA_VERSION = "site-build-v1"
+SITE_CACHE_ENV_VAR = "SENTRYINSIGHT_SITE_CACHE_PATH"
+DEFAULT_SITE_CACHE_PATH = REPO_ROOT / ".cache" / "site-build-v1.json"
+CACHE_CODE_DEPENDENCIES = (
+    Path(__file__),
+    REPO_ROOT / "src" / "core" / "report_artifact.py",
+    REPO_ROOT / "src" / "core" / "source_coverage.py",
+    REPO_ROOT / "src" / "core" / "public_site.py",
+    REPO_ROOT / "src" / "core" / "reporting.py",
+    REPO_ROOT / "src" / "core" / "heading_identity.py",
+    REPO_ROOT / "src" / "core" / "source_review.py",
+    REPO_ROOT / "src" / "core" / "version_state.py",
+)
+OPTIONAL_CACHE_DEPENDENCIES = (REPO_ROOT / "publication" / "site.json",)
 CVE_TEXT_PATTERN = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
 # A trailing "— CVE-…" or "(CVE-…)" in a finding title repeats the linked CVE
 # chips beside it, and the title sits inside a button where it cannot link.
@@ -1203,6 +1221,231 @@ def _archive_items(entries: list[ArchiveEntry]) -> str:
     return "".join(items)
 
 
+def _site_cache_path() -> Path | None:
+    raw = os.environ.get(SITE_CACHE_ENV_VAR)
+    if raw is None:
+        return DEFAULT_SITE_CACHE_PATH
+    stripped = raw.strip()
+    return Path(stripped) if stripped else None
+
+
+def _update_hash_field(digest: Any, name: str, data: bytes) -> None:
+    digest.update(name.encode("utf-8"))
+    digest.update(b"\0")
+    digest.update(str(len(data)).encode("ascii"))
+    digest.update(b"\0")
+    digest.update(data)
+    digest.update(b"\0")
+
+
+def _archive_cache_base_digest(*, template_path: Path, asset_version: str) -> str:
+    digest = hashlib.sha256()
+    _update_hash_field(digest, "schema", SITE_CACHE_SCHEMA_VERSION.encode("ascii"))
+    for path in CACHE_CODE_DEPENDENCIES:
+        _update_hash_field(digest, f"code:{path.name}", path.read_bytes())
+    for path in OPTIONAL_CACHE_DEPENDENCIES:
+        data = path.read_bytes() if path.is_file() else b""
+        _update_hash_field(digest, f"opt:{path.name}", data)
+    _update_hash_field(
+        digest, "template:report.html", (template_path / "report.html").read_bytes()
+    )
+    _update_hash_field(
+        digest,
+        "template:theme-bootstrap.js",
+        (template_path / "theme-bootstrap.js").read_bytes(),
+    )
+    _update_hash_field(digest, "asset_version", asset_version.encode("utf-8"))
+    _update_hash_field(digest, "public_root", PUBLIC_ROOT.encode("utf-8"))
+    _update_hash_field(
+        digest, "digest_origin", emitted_origin("SentryDigest").encode("utf-8")
+    )
+    return digest.hexdigest()
+
+
+def _archive_cache_key(
+    *,
+    base_digest: str,
+    root_prefix: str,
+    markdown_path: str,
+    canonical_url: str,
+    relative_age: bool,
+    source_bytes: bytes,
+) -> str:
+    digest = hashlib.sha256()
+    _update_hash_field(digest, "base", base_digest.encode("ascii"))
+    _update_hash_field(digest, "root_prefix", root_prefix.encode("utf-8"))
+    _update_hash_field(digest, "markdown_path", markdown_path.encode("utf-8"))
+    _update_hash_field(digest, "canonical_url", canonical_url.encode("utf-8"))
+    _update_hash_field(digest, "relative_age", b"1" if relative_age else b"0")
+    _update_hash_field(digest, "source_bytes", source_bytes)
+    return digest.hexdigest()
+
+
+def _serialize_archive_entry(
+    artifact: ReportArtifact, dated_html: str
+) -> dict[str, Any]:
+    return {
+        "html": dated_html,
+        "artifact": {
+            "schema_version": artifact.schema_version,
+            "report_date": artifact.report_date.isoformat(),
+            "generated_at": _timestamp(artifact.generated_at),
+            "digest_issue_url": artifact.digest_issue_url,
+            "findings": [
+                {
+                    "title": finding.title,
+                    "slug": finding.slug,
+                    "severity": finding.severity.value,
+                    "exploitation_status": finding.exploitation_status.value,
+                    "action": finding.action.value,
+                    "cve_ids": list(finding.cve_ids),
+                    "reporting": [
+                        {
+                            "publisher": ref.publisher,
+                            "title": ref.title,
+                            "url": ref.url,
+                            "digest_fragment": ref.digest_fragment,
+                        }
+                        for ref in finding.reporting
+                    ],
+                }
+                for finding in artifact.findings
+            ],
+        },
+    }
+
+
+def _deserialize_archive_entry(raw: Any) -> tuple[ReportArtifact, str] | None:
+    if not isinstance(raw, dict):
+        return None
+    dated_html = raw.get("html")
+    artifact_data = raw.get("artifact")
+    if not isinstance(dated_html, str) or not isinstance(artifact_data, dict):
+        return None
+    try:
+        schema_version = artifact_data["schema_version"]
+        if type(schema_version) is not int:
+            return None
+        report_date_str = artifact_data["report_date"]
+        generated_at_str = artifact_data["generated_at"]
+        digest_issue_url = artifact_data.get("digest_issue_url")
+        raw_findings = artifact_data["findings"]
+        if (
+            not isinstance(report_date_str, str)
+            or not isinstance(generated_at_str, str)
+            or (digest_issue_url is not None and not isinstance(digest_issue_url, str))
+            or not isinstance(raw_findings, list)
+        ):
+            return None
+        report_date = date.fromisoformat(report_date_str)
+        generated_at = datetime.fromisoformat(generated_at_str.replace("Z", "+00:00"))
+        if generated_at.tzinfo is None or generated_at.utcoffset() is None:
+            return None
+        findings: list[Finding] = []
+        for item in raw_findings:
+            if not isinstance(item, dict):
+                return None
+            raw_cves = item["cve_ids"]
+            raw_reporting = item["reporting"]
+            if (
+                not isinstance(item["title"], str)
+                or not isinstance(item["slug"], str)
+                or not isinstance(raw_cves, list)
+                or not all(isinstance(cve, str) for cve in raw_cves)
+                or not isinstance(raw_reporting, list)
+            ):
+                return None
+            reporting: list[ReportingReference] = []
+            for ref in raw_reporting:
+                if not isinstance(ref, dict) or not all(
+                    isinstance(ref[field], str)
+                    for field in ("publisher", "title", "url", "digest_fragment")
+                ):
+                    return None
+                reporting.append(
+                    ReportingReference(
+                        publisher=ref["publisher"],
+                        title=ref["title"],
+                        url=ref["url"],
+                        digest_fragment=ref["digest_fragment"],
+                    )
+                )
+            findings.append(
+                Finding(
+                    title=item["title"],
+                    slug=item["slug"],
+                    severity=Severity(item["severity"]),
+                    exploitation_status=ExploitationStatus(item["exploitation_status"]),
+                    action=Action(item["action"]),
+                    cve_ids=tuple(raw_cves),
+                    reporting=tuple(reporting),
+                )
+            )
+        artifact = ReportArtifact(
+            schema_version=schema_version,
+            report_date=report_date,
+            generated_at=generated_at,
+            body="",
+            source="",
+            findings=tuple(findings),
+            digest_issue_url=digest_issue_url,
+            source_coverage=None,
+        )
+        return artifact, dated_html
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _load_site_cache(cache_path: Path | None) -> tuple[dict[str, Any], bool]:
+    """Return cached entries and whether the cache file should be rewritten."""
+    if cache_path is None:
+        return {}, False
+    if not cache_path.exists():
+        return {}, True
+    try:
+        payload = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}, True
+    if (
+        not isinstance(payload, dict)
+        or payload.get("schema_version") != SITE_CACHE_SCHEMA_VERSION
+        or not isinstance(payload.get("entries"), dict)
+    ):
+        return {}, True
+    return payload["entries"], False
+
+
+def _write_site_cache(cache_path: Path | None, entries: dict[str, Any]) -> None:
+    """Atomically write active cache entries; degrade silently on I/O errors."""
+    if cache_path is None:
+        return
+    temp_path: Path | None = None
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "schema_version": SITE_CACHE_SCHEMA_VERSION,
+            "entries": entries,
+        }
+        encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            prefix=f".{cache_path.name}.",
+            suffix=".tmp",
+            dir=cache_path.parent,
+            delete=False,
+        ) as handle:
+            temp_path = Path(handle.name)
+            handle.write(encoded)
+        os.replace(temp_path, cache_path)
+        temp_path = None
+    except OSError:
+        if temp_path is not None:
+            try:
+                temp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> None:
     """Build the latest report plus generated, dated archive projections."""
     artifact = parse_report_artifact(report_path.read_text())
@@ -1227,9 +1470,84 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
     (vendor_path / "dompurify.min.js").write_text(dompurify)
     (vendor_path / "DOMPURIFY-LICENSE.txt").write_text(dompurify_license)
 
+    cache_path = _site_cache_path()
+    loaded_entries, cache_needs_rewrite = _load_site_cache(cache_path)
+    base_digest: str | None = None
+    if cache_path is not None:
+        try:
+            base_digest = _archive_cache_base_digest(
+                template_path=template_path, asset_version=asset_version
+            )
+        except OSError:
+            base_digest = None
+
     archived_artifacts: list[ReportArtifact] = []
+    archived_pages: list[tuple[ReportArtifact, str]] = []
+    active_cache_entries: dict[str, Any] = {}
+    cache_mutated = False
     for archived_path in sorted(reports_path.glob("????-??-??.md"), reverse=True):
-        archived_artifacts.append(parse_report_artifact(archived_path.read_text()))
+        source_bytes = archived_path.read_bytes()
+        expected_stem = archived_path.stem
+        lookup_key: str | None = None
+        cached_result: tuple[ReportArtifact, str] | None = None
+        if base_digest is not None:
+            lookup_key = _archive_cache_key(
+                base_digest=base_digest,
+                root_prefix="../",
+                markdown_path=f"{expected_stem}.md",
+                canonical_url=f"{PUBLIC_ROOT}reports/{expected_stem}.html",
+                relative_age=False,
+                source_bytes=source_bytes,
+            )
+            cached_result = _deserialize_archive_entry(loaded_entries.get(lookup_key))
+            if (
+                cached_result is not None
+                and cached_result[0].report_date.isoformat() != expected_stem
+            ):
+                cached_result = None
+
+        if cached_result is not None and lookup_key is not None:
+            archived, dated_html = cached_result
+            active_cache_entries[lookup_key] = loaded_entries[lookup_key]
+        else:
+            archived = parse_report_artifact(archived_path.read_text())
+            markdown_path = f"{archived.report_date.isoformat()}.md"
+            canonical_url = (
+                f"{PUBLIC_ROOT}reports/{archived.report_date.isoformat()}.html"
+            )
+            dated_html = _render_report_page(
+                archived,
+                template_path=template_path,
+                asset_version=asset_version,
+                root_prefix="../",
+                markdown_path=markdown_path,
+                canonical_url=canonical_url,
+                relative_age=False,
+            )
+            if base_digest is not None:
+                store_key = _archive_cache_key(
+                    base_digest=base_digest,
+                    root_prefix="../",
+                    markdown_path=markdown_path,
+                    canonical_url=canonical_url,
+                    relative_age=False,
+                    source_bytes=source_bytes,
+                )
+                active_cache_entries[store_key] = _serialize_archive_entry(
+                    archived, dated_html
+                )
+                cache_mutated = True
+
+        archived_artifacts.append(archived)
+        archived_pages.append((archived, dated_html))
+
+    if cache_path is not None and base_digest is not None:
+        if (
+            cache_needs_rewrite
+            or cache_mutated
+            or set(loaded_entries) != set(active_cache_entries)
+        ):
+            _write_site_cache(cache_path, active_cache_entries)
 
     # History is optional: a failure here never holds back the report.
     try:
@@ -1241,16 +1559,7 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
         )
         history = None
 
-    for archived in archived_artifacts:
-        dated_html = _render_report_page(
-            archived,
-            template_path=template_path,
-            asset_version=asset_version,
-            root_prefix="../",
-            markdown_path=f"{archived.report_date.isoformat()}.md",
-            canonical_url=f"{PUBLIC_ROOT}reports/{archived.report_date.isoformat()}.html",
-            relative_age=False,
-        )
+    for archived, dated_html in archived_pages:
         (reports_path / f"{archived.report_date.isoformat()}.html").write_text(
             dated_html
         )

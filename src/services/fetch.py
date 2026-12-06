@@ -39,11 +39,14 @@ class SentryDigestFeedClient:
         response = await client.get(self.feed_url)
         response.raise_for_status()
 
-        feed = feedparser.parse(response.text)
+        feed = await asyncio.to_thread(feedparser.parse, response.text)
         # Inspect original text before feedparser's HTML rewriting can lose
         # HTML5 entities. Only the normal sanitized parse supplies retained data.
-        original_feed = feedparser.parse(
-            response.text, sanitize_html=False, resolve_relative_uris=False
+        original_feed = await asyncio.to_thread(
+            feedparser.parse,
+            response.text,
+            sanitize_html=False,
+            resolve_relative_uris=False,
         )
         articles = []
         for entry, original_entry in zip(
@@ -182,7 +185,9 @@ class SentryDigestFeedClient:
                 response = await client.get(article_link)
 
             if response.status_code == 200:
-                extracted = extract_article_content(response.text, article_link)
+                extracted = await asyncio.to_thread(
+                    extract_article_content, response.text, article_link
+                )
                 article["content"] = extracted.text or full_content
                 article["content_kind"] = "article" if extracted.text else "feed"
                 article["source_links"] = list(extracted.links)

@@ -208,6 +208,7 @@ def test_untracked_and_private_files_never_enter_the_artifact(fixture):
     report = fixture.newest_report()
     planted = {
         ".env": "TOKEN=private\n",
+        ".cache/site-build-v1.json": '{"entries": {}}\n',
         "AGENTS.md": "private\n",
         "test-results/x.html": "<p>private</p>\n",
         "build-receipt.json": '{"inventory_digest": "0"}\n',
@@ -223,7 +224,14 @@ def test_untracked_and_private_files_never_enter_the_artifact(fixture):
 
     assert _snapshot(result.artifact_dir) == _snapshot(baseline)
     names = {path.name for path in result.artifact_dir.rglob("*")}
-    assert not names & {".env", "AGENTS.md", "x.html", "build-receipt.json"}
+    assert not names & {
+        ".env",
+        ".cache",
+        "site-build-v1.json",
+        "AGENTS.md",
+        "x.html",
+        "build-receipt.json",
+    }
     assert "2099-01-01.html" not in names
     assert "linked.png" not in names
 

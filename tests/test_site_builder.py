@@ -1236,3 +1236,166 @@ def test_real_archive_pages_open_on_their_first_section_and_keep_notices(tmp_pat
             path.name == "index.html" and any(f.cve_ids for f in artifact.findings)
         ), path.name
     assert schema_five >= 6
+
+
+def _snapshot_tree(root: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
+
+
+def test_archive_cache_cold_and_warm_builds_and_checks_are_byte_identical(
+    tmp_path, monkeypatch
+):
+    cache_path = tmp_path / "cache" / "site-build-v1.json"
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
+
+    finding = ("Flaw (CVE-2026-1212)", ["CVE-2026-1212"], HIGH_POTENTIAL, [SRC_A])
+    archived = {d: history_report(d, [finding]) for d in ("2026-08-14", "2026-08-15")}
+    current = history_report("2026-08-20", [finding])
+
+    cold_site = build_history(tmp_path / "cold", current, archived)
+    assert cache_path.is_file()
+    cold_snapshot = _snapshot_tree(cold_site)
+
+    render_calls: list[str] = []
+    parse_calls: list[str] = []
+    real_render = site_builder._render_report_page
+    real_parse = site_builder.parse_report_artifact
+
+    def spy_render(artifact, *args, **kwargs):
+        render_calls.append(artifact.report_date.isoformat())
+        return real_render(artifact, *args, **kwargs)
+
+    def spy_parse(source):
+        parsed = real_parse(source)
+        parse_calls.append(parsed.report_date.isoformat())
+        return parsed
+
+    monkeypatch.setattr(site_builder, "_render_report_page", spy_render)
+    monkeypatch.setattr(site_builder, "parse_report_artifact", spy_parse)
+
+    warm_site = build_history(tmp_path / "warm", current, archived)
+    assert _snapshot_tree(warm_site) == cold_snapshot
+    assert render_calls == ["2026-08-20"]
+    assert parse_calls == ["2026-08-20"]
+
+    render_calls.clear()
+    parse_calls.clear()
+    assert (
+        check_site(
+            report_path=tmp_path / "warm" / "index.md",
+            output_path=warm_site,
+            template_path=ROOT / "site",
+        )
+        == []
+    )
+    assert render_calls == ["2026-08-20"]
+    assert parse_calls == ["2026-08-20"]
+
+
+def test_archive_cache_invalidates_on_template_asset_version_and_markdown_changes(
+    tmp_path, monkeypatch
+):
+    cache_path = tmp_path / "cache" / "site-build-v1.json"
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
+
+    templates = tmp_path / "templates"
+    shutil.copytree(ROOT / "site", templates)
+
+    finding = ("Flaw (CVE-2026-3434)", ["CVE-2026-3434"], HIGH_POTENTIAL, [SRC_A])
+    output = tmp_path / "site"
+    reports = output / "reports"
+    reports.mkdir(parents=True)
+    for day in ("2026-08-14", "2026-08-15"):
+        (reports / f"{day}.md").write_text(history_report(day, [finding]))
+    report_path = tmp_path / "index.md"
+    report_path.write_text(history_report("2026-08-20", [finding]))
+
+    build_site(report_path=report_path, output_path=output, template_path=templates)
+    initial_cache = json.loads(cache_path.read_text())
+    assert len(initial_cache["entries"]) == 2
+    initial_keys = set(initial_cache["entries"])
+
+    # 1. Template change invalidates cached archive pages and prunes stale keys.
+    report_template = templates / "report.html"
+    report_template.write_text(
+        report_template.read_text() + "\n<!-- template-bump -->\n"
+    )
+    build_site(report_path=report_path, output_path=output, template_path=templates)
+    for day in ("2026-08-14", "2026-08-15"):
+        assert "<!-- template-bump -->" in (reports / f"{day}.html").read_text()
+    after_template_keys = set(json.loads(cache_path.read_text())["entries"])
+    assert len(after_template_keys) == 2
+    assert after_template_keys.isdisjoint(initial_keys)
+
+    # 2. asset_version change (via site.css) invalidates cached archive pages.
+    old_html_14 = (reports / "2026-08-14.html").read_text()
+    site_css = templates / "site.css"
+    site_css.write_text(site_css.read_text() + "\n/* asset-version-bump */\n")
+    build_site(report_path=report_path, output_path=output, template_path=templates)
+    new_html_14 = (reports / "2026-08-14.html").read_text()
+    assert new_html_14 != old_html_14
+    after_asset_keys = set(json.loads(cache_path.read_text())["entries"])
+    assert len(after_asset_keys) == 2
+    assert after_asset_keys.isdisjoint(after_template_keys)
+
+    # 3. Changing one archived Markdown re-renders only that archive and keeps the other cached.
+    updated_finding = (
+        "Updated Flaw (CVE-2026-3434)",
+        ["CVE-2026-3434"],
+        HIGH_UNKNOWN,
+        [SRC_A],
+    )
+    (reports / "2026-08-14.md").write_text(
+        history_report("2026-08-14", [updated_finding])
+    )
+    render_calls: list[str] = []
+    real_render = site_builder._render_report_page
+
+    def spy_render(artifact, *args, **kwargs):
+        render_calls.append(artifact.report_date.isoformat())
+        return real_render(artifact, *args, **kwargs)
+
+    monkeypatch.setattr(site_builder, "_render_report_page", spy_render)
+    build_site(report_path=report_path, output_path=output, template_path=templates)
+    assert "Updated Flaw" in (reports / "2026-08-14.html").read_text()
+    assert sorted(render_calls) == ["2026-08-14", "2026-08-20"]
+    after_md_keys = set(json.loads(cache_path.read_text())["entries"])
+    assert len(after_md_keys) == 2
+    assert len(after_md_keys & after_asset_keys) == 1
+
+
+def test_archive_cache_recovers_from_corrupt_json_and_unwritable_path(
+    tmp_path, monkeypatch
+):
+    finding = ("Flaw (CVE-2026-5656)", ["CVE-2026-5656"], HIGH_POTENTIAL, [SRC_A])
+    archived = {"2026-08-14": history_report("2026-08-14", [finding])}
+    current = history_report("2026-08-20", [finding])
+
+    # Baseline with cache disabled.
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", "")
+    baseline = build_history(tmp_path / "baseline", current, archived)
+    baseline_snapshot = _snapshot_tree(baseline)
+
+    # Corrupt JSON on disk recovers cleanly and rewrites valid cache JSON.
+    corrupt_cache = tmp_path / "corrupt" / "site-build-v1.json"
+    corrupt_cache.parent.mkdir(parents=True)
+    corrupt_cache.write_text("{corrupt json")
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(corrupt_cache))
+
+    recovered = build_history(tmp_path / "recovered", current, archived)
+    assert _snapshot_tree(recovered) == baseline_snapshot
+    repaired = json.loads(corrupt_cache.read_text())
+    assert len(repaired["entries"]) == 1
+
+    # Unwritable cache path (parent is a regular file) degrades silently.
+    blocker = tmp_path / "not-a-directory"
+    blocker.write_text("file")
+    monkeypatch.setenv(
+        "SENTRYINSIGHT_SITE_CACHE_PATH", str(blocker / "site-build-v1.json")
+    )
+    degraded = build_history(tmp_path / "degraded", current, archived)
+    assert _snapshot_tree(degraded) == baseline_snapshot
