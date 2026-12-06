@@ -436,6 +436,16 @@ button { font: inherit; }
   .site-actions button { padding: 6px; font-size: var(--text-small); }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @media print {
   .site-actions, .desktop-toc, .mobile-toc, .skip-link { display: none !important; }
   .page-shell { display: block; width: 100%; }

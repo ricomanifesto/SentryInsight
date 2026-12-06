@@ -1708,3 +1708,24 @@ def test_site_builder_renders_sentrysearch_cve_handoff_links_and_tap_target_css(
 def test_site_cache_schema_version_was_bumped_past_v1():
     assert site_builder.SITE_CACHE_SCHEMA_VERSION != "site-build-v1"
     assert site_builder.SITE_CACHE_SCHEMA_VERSION == "site-build-v2"
+
+
+def test_reduced_motion_scroll_and_transition_guards_synced():
+    site_css = (ROOT / "site" / "site.css").read_text()
+    assets_css = (ROOT / "assets" / "site.css").read_text()
+    assert site_css == assets_css
+
+    reduced_blocks = re.findall(
+        r"@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}",
+        assets_css,
+    )
+    assert reduced_blocks, "missing prefers-reduced-motion media query"
+    combined = "\n".join(reduced_blocks)
+    assert re.search(r"html\s*\{[^}]*scroll-behavior:\s*auto;", combined)
+    for declaration in (
+        "animation-duration: 0.01ms !important;",
+        "animation-iteration-count: 1 !important;",
+        "transition-duration: 0.01ms !important;",
+        "scroll-behavior: auto !important;",
+    ):
+        assert declaration in combined

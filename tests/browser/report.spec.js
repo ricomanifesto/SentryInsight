@@ -478,3 +478,23 @@ test('vendor guidance links retain their supplied URL in the finding', async ({p
     }
   }
 });
+
+test("honors prefers-reduced-motion for smooth scrolling", async ({ browser }) => {
+  const reducedContext = await browser.newContext({ reducedMotion: "reduce" });
+  const reducedPage = await reducedContext.newPage();
+  await reducedPage.goto("/index.html");
+  const reducedBehavior = await reducedPage.evaluate(
+    () => getComputedStyle(document.documentElement).scrollBehavior,
+  );
+  expect(reducedBehavior).toBe("auto");
+  await reducedContext.close();
+
+  const defaultContext = await browser.newContext({ reducedMotion: "no-preference" });
+  const defaultPage = await defaultContext.newPage();
+  await defaultPage.goto("/index.html");
+  const defaultBehavior = await defaultPage.evaluate(
+    () => getComputedStyle(document.documentElement).scrollBehavior,
+  );
+  expect(defaultBehavior).toBe("smooth");
+  await defaultContext.close();
+});
