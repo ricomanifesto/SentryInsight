@@ -1490,3 +1490,81 @@ def test_defender_triage_table_omitted_when_findings_are_empty():
     rendered, _headings, _about_id = site_builder._render_markdown(empty_artifact)
     assert "triage-summary" not in rendered
     assert "triage-table" not in rendered
+
+
+def test_heading_anchor_hover_exit_grace_hit_area_and_tap_targets(tmp_path):
+    output_path = build_fixture(tmp_path)
+    css = (output_path / "assets" / "site.css").read_text()
+
+    assert (
+        check_site(
+            report_path=tmp_path / "index.md",
+            output_path=output_path,
+            template_path=ROOT / "site",
+        )
+        == []
+    )
+    assert (
+        check_site(
+            report_path=ROOT / "index.md",
+            output_path=ROOT,
+            template_path=ROOT / "site",
+        )
+        == []
+    )
+    assert css == (ROOT / "assets" / "site.css").read_text()
+
+    anchor_rule = re.search(r"\.heading-anchor\s*\{([^}]+)\}", css)
+    assert anchor_rule is not None
+    anchor_body = anchor_rule.group(1)
+    assert "position: relative;" in anchor_body
+    assert "width: 32px;" in anchor_body
+    assert "height: 32px;" in anchor_body
+    assert "margin-left: 4px;" in anchor_body
+
+    hit_area_rule = re.search(r"\.heading-anchor::after\s*\{([^}]+)\}", css)
+    assert hit_area_rule is not None
+    hit_area_body = hit_area_rule.group(1)
+    assert 'content: "";' in hit_area_body
+    assert "position: absolute;" in hit_area_body
+    assert "inset: -4px;" in hit_area_body
+
+    assert (
+        ".finding-heading .heading-anchor { opacity: 0; transition: opacity 160ms ease 220ms; }"
+        in css
+    )
+    reveal_rule = re.search(
+        r"\.finding-heading:hover \.heading-anchor,\s*"
+        r"\.finding-heading:focus-within \.heading-anchor,\s*"
+        r"\.heading-anchor:hover,\s*"
+        r"\.heading-anchor:focus-visible\s*\{([^}]+)\}",
+        css,
+    )
+    assert reveal_rule is not None
+    assert "opacity: 1;" in reveal_rule.group(1)
+    assert "transition-delay: 0ms;" in reveal_rule.group(1)
+
+    reduced_motion = re.search(
+        r"@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([^}]*\{[^}]*\}[^}]*)\}",
+        css,
+    )
+    assert reduced_motion is not None
+    assert ".finding-heading .heading-anchor" in reduced_motion.group(1)
+    assert "transition: none;" in reduced_motion.group(1)
+
+    actions_rule = re.search(
+        r"\.site-actions a,\s*\.site-actions button\s*\{([^}]+)\}", css
+    )
+    assert actions_rule is not None
+    actions_body = actions_rule.group(1)
+    assert "display: inline-flex;" in actions_body
+    assert "align-items: center;" in actions_body
+    assert "min-height: 36px;" in actions_body
+
+    mobile_summary = re.search(r"\.mobile-toc summary\s*\{([^}]+)\}", css)
+    assert mobile_summary is not None
+    assert "padding: 4px 0;" in mobile_summary.group(1)
+
+    legend_summary = re.search(r"\.badge-legend summary\s*\{([^}]+)\}", css)
+    assert legend_summary is not None
+    assert "padding: 4px 0;" in legend_summary.group(1)

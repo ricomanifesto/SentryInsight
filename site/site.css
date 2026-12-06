@@ -79,6 +79,9 @@ button { font: inherit; }
 .site-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .site-actions a,
 .site-actions button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
   padding: 7px 10px;
   border: 0;
   border-radius: 6px;
@@ -138,7 +141,7 @@ button { font: inherit; }
 .desktop-toc a[aria-current="location"],
 .mobile-toc a[aria-current="location"] { background: var(--surface); color: var(--text); font-weight: 700; }
 .mobile-toc { display: none; margin: 18px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
-.mobile-toc summary { cursor: pointer; font-weight: 700; }
+.mobile-toc summary { padding: 4px 0; cursor: pointer; font-weight: 700; }
 .mobile-toc nav { margin-top: 10px; }
 .report-content { min-width: 0; overflow-wrap: anywhere; }
 .report-content h1 { margin: 0 0 28px; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.08; letter-spacing: -0.04em; }
@@ -294,7 +297,7 @@ button { font: inherit; }
 .triage-cve-none { color: var(--muted); white-space: nowrap; }
 .triage-table .triage-badge { white-space: nowrap; }
 .badge-legend { margin: 0 0 18px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
-.badge-legend summary { cursor: pointer; font-weight: 700; }
+.badge-legend summary { padding: 4px 0; cursor: pointer; font-weight: 700; }
 .badge-legend-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 24px; margin-top: 10px; }
 .badge-legend-heading { margin: 8px 0 6px; font-size: var(--text-small); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .badge-legend dl { margin: 0; }
@@ -315,22 +318,34 @@ button { font: inherit; }
   white-space: nowrap;
 }
 .heading-anchor {
+  position: relative;
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+  margin-left: 4px;
   border-radius: 7px;
   color: var(--muted);
   font-size: var(--text-small);
   text-decoration: none;
 }
+.heading-anchor::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
 .heading-anchor:hover { background: var(--badge-bg); color: var(--text); }
-/* The copy-link control appears on hover or keyboard focus, not as a
-   permanent trailing "#" on every finding. Touch devices use the heading. */
-.finding-heading .heading-anchor { opacity: 0; transition: opacity 120ms ease; }
+/* The copy-link control appears immediately on hover or keyboard focus and
+   keeps a brief hover-exit grace delay so slight pointer overshoot does not
+   hide it before a click lands. Touch devices use the heading. */
+.finding-heading .heading-anchor { opacity: 0; transition: opacity 160ms ease 220ms; }
 .finding-heading:hover .heading-anchor,
 .finding-heading:focus-within .heading-anchor,
-.heading-anchor:focus-visible { opacity: 1; }
+.heading-anchor:hover,
+.heading-anchor:focus-visible { opacity: 1; transition-delay: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  .finding-heading .heading-anchor { transition: none; }
+}
 @media (hover: none) { .finding-heading .heading-anchor { display: none; } }
 .cve-link { white-space: nowrap; }
 .finding-body {
