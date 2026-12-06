@@ -25,6 +25,7 @@ SentryInsight publishes structured vulnerability exploitation intelligence at ht
 
 ## Related Portfolio Surfaces
 
+- [Security & GRC Notes](https://newsletter.ricomanifesto.com/): Email briefings combining active exploitation, governance shifts, and security radar.
 - [SentryDigest RSS Feed](https://sentrydigest.ricomanifesto.com/feed.xml): Daily cybersecurity reporting feed supplying SentryInsight inputs.
 - [GRCInsight Latest Report (Markdown)](https://grcinsight.ricomanifesto.com/index.md): Governance, risk, and compliance intelligence report in Markdown.
 - [SentrySearch LLM Context Index](https://sentrysearch.ricomanifesto.com/llms.txt): Defensive detection and threat-hunting query workspace for CVE investigation.
