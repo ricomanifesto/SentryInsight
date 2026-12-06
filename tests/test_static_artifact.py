@@ -471,3 +471,19 @@ def test_report_validation_runs_before_packaging(fixture):
     packaging = [i for i, cmd in enumerate(commands) if "package_pages.py" in cmd]
     assert validation and packaging
     assert validation[0] < packaging[0]
+
+
+def test_tracked_docs_file_is_excluded_from_static_artifact(fixture):
+    baseline = fixture.build()
+    doc_target = fixture.source / "docs" / "grounding-and-triage.md"
+    doc_target.parent.mkdir(parents=True, exist_ok=True)
+    doc_target.write_text("# Grounding and Triage Reference\n", encoding="utf-8")
+    revision = fixture.commit(
+        "add grounding reference doc", "docs/grounding-and-triage.md"
+    )
+
+    result = fixture.build(revision=revision)
+
+    assert result.inventory_digest == baseline.inventory_digest
+    assert not (result.artifact_dir / "docs").exists()
+    assert not (result.deploy_dir / ".vercel" / "output" / "static" / "docs").exists()

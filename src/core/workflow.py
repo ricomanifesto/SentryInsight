@@ -16,6 +16,10 @@ from .article_policy import (
 )
 from .exploitation_triage import run_triage
 from .paid_verification import initialize_verification, active_verification
+from .prior_coverage import (
+    resolve_prior_coverage_before_date,
+    resolve_prior_coverage_reports_dir,
+)
 from .report_validation import (
     format_report_validation_issues,
 )
@@ -100,12 +104,30 @@ class ExploitationAnalysisState(TypedDict):
     source_review_count: NotRequired[int]
     grounding_advisories: NotRequired[list[dict]]
     triage: NotRequired[dict]
+    prior_coverage_before_date: NotRequired[str]
     repair_attempts: NotRequired[list[dict]]
     dropped_findings: NotRequired[list[dict]]
 
 
 def _advisory_grounding(config: Mapping[str, Any]) -> bool:
     return config.get("analysis", {}).get("grounding") == "advisory"
+
+
+def _prior_coverage_config(state: ExploitationAnalysisState) -> Dict[str, Any]:
+    """Share one cutoff date across triage estimation and analysis prompt build."""
+    config = state["config"]
+    if resolve_prior_coverage_reports_dir(config) is None:
+        return config
+    before_date = state.get("prior_coverage_before_date")
+    if not before_date:
+        before_date = resolve_prior_coverage_before_date(config)
+        state["prior_coverage_before_date"] = before_date
+    analysis = config.get("analysis")
+    if "before_date" in config or (
+        isinstance(analysis, Mapping) and "before_date" in analysis
+    ):
+        return config
+    return {**config, "before_date": before_date}
 
 
 def _record_failure(
@@ -190,7 +212,7 @@ async def filter_articles(
     # Optional decision-model triage runs before source review, so the review
     # packet, plan_id and unchanged-skip fingerprint describe the triaged set.
     # Off mode returns the input unchanged and constructs no client.
-    filtered, triage_summary = await run_triage(filtered, state["config"])
+    filtered, triage_summary = await run_triage(filtered, _prior_coverage_config(state))
     if triage_summary is not None:
         state["triage"] = triage_summary
         if triage_summary["mode"] == "enabled" and articles and not filtered:
@@ -245,7 +267,6 @@ async def analyze_articles(
 
     filtered_articles = exclude_virtual_event_promotions(state["filtered_articles"])
     state["filtered_articles"] = filtered_articles
-    config = state["config"]
 
     if not filtered_articles:
         logger.warning("No exploitation-related articles found to analyze")
@@ -260,7 +281,9 @@ async def analyze_articles(
         return state
 
     # Analyze the filtered articles
-    analysis_results = await analyze_exploitation(filtered_articles, config)
+    analysis_results = await analyze_exploitation(
+        filtered_articles, _prior_coverage_config(state)
+    )
     state["analysis_results"] = analysis_results
     if analysis_results.get("skipped"):
         logger.warning(f"Analysis skipped: {analysis_results['skip_reason']}")

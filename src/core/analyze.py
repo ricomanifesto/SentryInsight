@@ -43,6 +43,11 @@ from .article_prompt import (
     format_article_summary as format_article_summary,
 )
 from .exploitation_prompt import ANALYSIS_SYSTEM_PROMPT, build_exploitation_prompt
+from .prior_coverage import (
+    collect_prior_coverage,
+    resolve_prior_coverage_before_date,
+    resolve_prior_coverage_reports_dir,
+)
 from .version_references import PROTOCOL_KEY, PROTOCOL_VERSION
 from .reporting import serialize_reporting_catalog
 from .source_review import (
@@ -101,6 +106,9 @@ async def analyze_exploitation(
     config: Dict[str, Any],
     *,
     model_client: ReportModelClient | None = None,
+    reports_dir: Path | None = None,
+    before_date: str | None = None,
+    prior_coverage: list[dict[str, object]] | None = None,
 ) -> Dict[str, Any]:
     """
     Analyze exploitation-related articles
@@ -113,7 +121,14 @@ async def analyze_exploitation(
         Exploitation analysis report
     """
     with derivation_scope():
-        return await _analyze_exploitation(articles, config, model_client=model_client)
+        return await _analyze_exploitation(
+            articles,
+            config,
+            model_client=model_client,
+            reports_dir=reports_dir,
+            before_date=before_date,
+            prior_coverage=prior_coverage,
+        )
 
 
 async def _analyze_exploitation(
@@ -121,6 +136,9 @@ async def _analyze_exploitation(
     config: Dict[str, Any],
     *,
     model_client: ReportModelClient | None,
+    reports_dir: Path | None = None,
+    before_date: str | None = None,
+    prior_coverage: list[dict[str, object]] | None = None,
 ) -> Dict[str, Any]:
     logger.info(f"Analyzing exploitation in {len(articles)} articles")
 
@@ -214,7 +232,24 @@ async def _analyze_exploitation(
             for vector in article.get("attack_vectors", []):
                 all_attack_vectors.add(vector)
 
-    prompt = build_exploitation_prompt(plan)
+    resolved_prior_coverage = (
+        prior_coverage
+        if prior_coverage is not None
+        else collect_prior_coverage(
+            plan,
+            reports_dir=(
+                reports_dir
+                if reports_dir is not None
+                else resolve_prior_coverage_reports_dir(config)
+            ),
+            before_date=(
+                before_date
+                if before_date is not None
+                else resolve_prior_coverage_before_date(config)
+            ),
+        )
+    )
+    prompt = build_exploitation_prompt(plan, prior_coverage=resolved_prior_coverage)
 
     # Estimate token count for logging
     estimated_tokens = len(tokenizer.encode(prompt))

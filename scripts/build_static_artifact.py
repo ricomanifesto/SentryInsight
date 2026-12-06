@@ -198,7 +198,7 @@ def check_public_path(relative_path: str) -> None:
                 f"{relative_path} is a private or implementation path "
                 "and must not be published"
             )
-    if relative_path.lower().startswith("docs/notes/"):
+    if relative_path.lower().startswith("docs/"):
         raise StaticArtifactError(
             f"{relative_path} is a private or implementation path "
             "and must not be published"
