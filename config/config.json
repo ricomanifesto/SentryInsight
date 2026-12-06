@@ -11,28 +11,6 @@
             "mode": "enabled",
             "min_probability": 0.95,
             "timeout_seconds": 8
-        },
-        "temperature": 1,
-        "analysis_focus": [
-            "zero-day vulnerabilities",
-            "active exploitation",
-            "patch releases",
-            "critical vulnerabilities",
-            "threat actor activities"
-        ]
-    },
-    "report": {
-        "include_date": true,
-        "include_source_links": true,
-        "format": "markdown"
-    },
-    "fetch": {
-        "timeout": 30,
-        "max_retries": 3,
-        "content_extraction": "full"
-    },
-    "logging": {
-        "level": "INFO",
-        "file": "sentry_digest.log"
+        }
     }
 }
