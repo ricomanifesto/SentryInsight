@@ -284,7 +284,8 @@ def test_site_builder_generates_clean_desktop_and_mobile_section_maps(tmp_path):
     output_path = build_fixture(tmp_path)
     html = (output_path / "index.html").read_text()
 
-    assert html.count('href="#example-vulnerability-cve-2026-1234"') == 3
+    # Desktop TOC, mobile TOC, triage summary table, and finding heading anchor.
+    assert html.count('href="#example-vulnerability-cve-2026-1234"') == 4
     assert 'aria-label="Report sections"' in html
     assert "<summary>On this page</summary>" in html
     # The CVE suffix repeats the linked CVE chip, so labels drop it.
@@ -1399,3 +1400,93 @@ def test_archive_cache_recovers_from_corrupt_json_and_unwritable_path(
     )
     degraded = build_history(tmp_path / "degraded", current, archived)
     assert _snapshot_tree(degraded) == baseline_snapshot
+
+
+def test_unknown_exploitation_badge_uses_unconfirmed_per_cve_framing(tmp_path):
+    report = REPORT.replace(
+        "- **Exploitation Status**: active", "- **Exploitation Status**: unknown", 1
+    )
+    page = (build_fixture(tmp_path, report) / "index.html").read_text()
+    expected_desc = (
+        "Cited sources did not directly confirm in-the-wild attacks for this "
+        "specific CVE; check Status and vendor advisories."
+    )
+
+    assert "Exploitation unknown" not in page
+    assert 'data-exploitation-status="unknown"' in page
+    assert (
+        f'<span class="badge badge-exploitation-status" data-value="unknown" '
+        f'title="{expected_desc}">Unconfirmed per CVE</span>' in page
+    )
+    assert (
+        f'<span class="triage-badge badge badge-exploitation-status" data-value="unknown" '
+        f'title="{expected_desc}">Unconfirmed per CVE</span>' in page
+    )
+    assert (
+        '<dt><span class="badge-key badge badge-exploitation-status" '
+        f'data-value="unknown">Unconfirmed per CVE</span></dt><dd>{expected_desc}</dd>'
+        in page
+    )
+
+
+def test_defender_triage_table_renders_ordered_summary_without_extra_headings_or_ids(
+    tmp_path,
+):
+    page = (build_fixture(tmp_path) / "index.html").read_text()
+    content = main_content(page)
+
+    details_pos = content.index(
+        '<h2 id="active-exploitation-details">Active Exploitation Details</h2>'
+    )
+    triage_pos = content.index(
+        '<div class="triage-summary" role="region" aria-label="Findings triage summary">'
+    )
+    legend_pos = content.index('<details class="badge-legend">')
+    assert details_pos < triage_pos < legend_pos
+
+    triage_block = content[triage_pos:legend_pos]
+    assert "<h2" not in triage_block and "<h3" not in triage_block
+    assert 'class="triage-table-scroll"' in triage_block
+    assert '<table class="triage-table"' in triage_block
+    for column in ("Finding", "CVEs", "Severity", "Exploitation", "Action"):
+        assert f'<th scope="col">{column}</th>' in triage_block
+
+    links = re.findall(
+        r'<a class="triage-finding-link" href="#([^"]+)">([^<]+)</a>', triage_block
+    )
+    assert links == [
+        ("example-vulnerability-cve-2026-1234", "Example vulnerability"),
+        (
+            "vulnerability-without-an-assigned-cve",
+            "Vulnerability without an assigned CVE",
+        ),
+    ]
+    assert (
+        '<span class="triage-cve">CVE-2026-1234</span>, '
+        '<span class="triage-cve">CVE-2026-12345678</span>' in triage_block
+    )
+    assert '<span class="triage-cve-none">None listed</span>' in triage_block
+    assert 'id="cve-' not in triage_block
+    assert 'id="finding-cve-' not in triage_block
+
+    ids = re.findall(r'\bid="([^"]+)"', page)
+    assert len(ids) == len(set(ids))
+    assert page.count('id="cve-2026-1234"') == 1
+    assert page.count('id="cve-2026-12345678"') == 1
+
+
+def test_defender_triage_table_omitted_when_findings_are_empty():
+    assert site_builder._triage_summary_html(()) == ""
+    artifact = parse_report_artifact(REPORT)
+    empty_artifact = site_builder.ReportArtifact(
+        schema_version=artifact.schema_version,
+        report_date=artifact.report_date,
+        generated_at=artifact.generated_at,
+        body="## Executive Summary\n\nSummary.\n\n## Active Exploitation Details\n\nNo findings.\n",
+        source="",
+        findings=(),
+        digest_issue_url=artifact.digest_issue_url,
+    )
+    rendered, _headings, _about_id = site_builder._render_markdown(empty_artifact)
+    assert "triage-summary" not in rendered
+    assert "triage-table" not in rendered

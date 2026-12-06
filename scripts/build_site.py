@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -86,7 +87,7 @@ BADGE_LABELS = {
         "observed": "Exploitation observed",
         "potential": "Exploitable, no attacks seen",
         "not_observed": "No exploitation seen",
-        "unknown": "Exploitation unknown",
+        "unknown": "Unconfirmed per CVE",
     },
     "action": {
         "patch": "Patch",
@@ -110,7 +111,10 @@ BADGE_DESCRIPTIONS = {
         "observed": "A source reports exploitation telemetry, but of limited scope.",
         "potential": "A proof of concept or likely risk exists, but no source confirms attacks.",
         "not_observed": "A source explicitly says exploitation has not been seen.",
-        "unknown": "The sources do not establish whether it is being exploited.",
+        "unknown": (
+            "Cited sources did not directly confirm in-the-wild attacks for this "
+            "specific CVE; check Status and vendor advisories."
+        ),
     },
     "action": {
         "patch": "A fix is available: apply it.",
@@ -294,14 +298,66 @@ def _controlled_html(content: str, *, block: bool = False) -> Token:
     return token
 
 
-def _badge(dimension: str, value: str) -> str:
+def _badge(dimension: str, value: str, *, extra_class: str = "") -> str:
     label = BADGE_LABELS[dimension][value]
     description = BADGE_DESCRIPTIONS[dimension][value]
     class_name = dimension.replace("_", "-")
+    classes = f"{extra_class} badge badge-{class_name}".strip()
     return (
-        f'<span class="badge badge-{class_name}" data-value="{html.escape(value)}" '
+        f'<span class="{classes}" data-value="{html.escape(value)}" '
         f'title="{html.escape(description)}">'
         f"{html.escape(label)}</span>"
+    )
+
+
+def _triage_summary_html(findings: Sequence[Finding]) -> str:
+    """Compact scannable triage table rendered above the finding details."""
+    if not findings:
+        return ""
+    rows = []
+    for finding in findings:
+        title = html.escape(_display_title(finding))
+        slug = html.escape(finding.slug)
+        if finding.cve_ids:
+            cves = ", ".join(
+                f'<span class="triage-cve">{html.escape(cve)}</span>'
+                for cve in finding.cve_ids
+            )
+        else:
+            cves = '<span class="triage-cve-none">None listed</span>'
+        severity = _badge(
+            "severity", finding.severity.value, extra_class="triage-badge"
+        )
+        exploitation = _badge(
+            "exploitation_status",
+            finding.exploitation_status.value,
+            extra_class="triage-badge",
+        )
+        action = _badge("action", finding.action.value, extra_class="triage-badge")
+        rows.append(
+            "<tr>"
+            f'<td class="triage-cell-finding">'
+            f'<a class="triage-finding-link" href="#{slug}">{title}</a></td>'
+            f'<td class="triage-cell-cves">{cves}</td>'
+            f'<td class="triage-cell-badge">{severity}</td>'
+            f'<td class="triage-cell-badge">{exploitation}</td>'
+            f'<td class="triage-cell-badge">{action}</td>'
+            "</tr>"
+        )
+    return (
+        '<div class="triage-summary" role="region" aria-label="Findings triage summary">'
+        '<p class="triage-summary-kicker">Findings at a glance</p>'
+        '<div class="triage-table-scroll">'
+        '<table class="triage-table" aria-label="Findings at a glance">'
+        "<thead><tr>"
+        '<th scope="col">Finding</th>'
+        '<th scope="col">CVEs</th>'
+        '<th scope="col">Severity</th>'
+        '<th scope="col">Exploitation</th>'
+        '<th scope="col">Action</th>'
+        "</tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody>"
+        "</table></div></div>\n"
     )
 
 
@@ -458,6 +514,9 @@ def _enhance_finding_tokens(
             finding = findings.get(slugify(inline.content.strip()))
             if finding is not None:
                 if not legend_emitted:
+                    triage_html = _triage_summary_html(tuple(findings.values()))
+                    if triage_html:
+                        enhanced.append(_controlled_html(triage_html, block=True))
                     enhanced.append(_controlled_html(_badge_legend_html(), block=True))
                     legend_emitted = True
                 token.attrSet("class", "finding-heading")
