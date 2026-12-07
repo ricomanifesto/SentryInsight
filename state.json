@@ -203,6 +203,12 @@
       "run_id": "47817990322",
       "source_revision": "10b8ea44d22e896c1854081e87628447ae811871",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:10b8ea44d22e896c1854081e87628447ae811871",
+      "at": "2026-12-07T12:20:57.041Z",
+      "run_id": "47817990322",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
