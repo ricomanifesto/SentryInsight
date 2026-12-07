@@ -323,6 +323,19 @@
       "slot": 2,
       "stage": "repair_reserved",
       "token": "6d89d119ef242b1fc0079b91bb6dca3f"
+    },
+    {
+      "admission_key": "digest:6f0326a04e7210b88004bfeb45ea26e047124bb2",
+      "at": "2026-12-07T18:22:05.715Z",
+      "disposition": "response_received",
+      "max_repairs": 6,
+      "request_sha256": "54e0ee0776614d6e438d08ed934c67b359e7ee608a53deb72807c5e2e8a506a0",
+      "retry_after": 0,
+      "revision": "7786c965ce568f731635893e6843759dc011cc08",
+      "run_id": "47887995070",
+      "slot": 2,
+      "stage": "repair_finished",
+      "token": "6d89d119ef242b1fc0079b91bb6dca3f"
     }
   ],
   "schema_version": 2,
