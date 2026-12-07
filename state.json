@@ -288,6 +288,17 @@
       "run_id": "47887995070",
       "stage": "request_finished",
       "token": "7195bcf4598f90d2f3243a68232aceaa"
+    },
+    {
+      "admission_key": "digest:6f0326a04e7210b88004bfeb45ea26e047124bb2",
+      "at": "2026-12-07T18:21:42.836Z",
+      "max_repairs": 6,
+      "request_sha256": "9fd50351d7bd6510a4779d3d1d8f48024c6b320de35eed35a068d57713eb7296",
+      "revision": "7786c965ce568f731635893e6843759dc011cc08",
+      "run_id": "47887995070",
+      "slot": 1,
+      "stage": "repair_reserved",
+      "token": "d9d81b56d9826f0ccdcf695dc668a398"
     }
   ],
   "schema_version": 2,
