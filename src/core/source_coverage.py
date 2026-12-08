@@ -1,9 +1,11 @@
 """Host-owned source coverage, separate from every asserted finding."""
 
+from collections.abc import Mapping, Sequence
+from datetime import date
 import html
 import json
 import re
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any
 
 from markdown_it import MarkdownIt
 from .heading_identity import normalize_heading_identity
@@ -15,6 +17,9 @@ from .source_review import (
     digest,
     validate_review_packet,
 )
+
+if TYPE_CHECKING:
+    from .reporting_connections import SourceConnection
 
 COVERAGE_HEADING = "## Source Coverage and Review"
 
@@ -298,7 +303,107 @@ def coverage_notice_html(coverage: dict[str, Any]) -> str:
     )
 
 
-def coverage_html(coverage: dict[str, Any]) -> str:
+def _short_connection_date(value: date, reference: date | None) -> str:
+    label = f"{value.strftime('%b')} {value.day}"
+    if reference is not None and value.year == reference.year:
+        return label
+    return f"{label}, {value.year}"
+
+
+def _days_apart_label(days: int) -> str:
+    return "1 day earlier" if days == 1 else f"{days} days earlier"
+
+
+def _connection_item_html(
+    connection: "SourceConnection",
+    *,
+    report_href_prefix: str = "reports/",
+    reference_date: date | None = None,
+) -> str:
+    target_date_iso = connection.target_report_date.isoformat()
+    href = html.escape(
+        f"{report_href_prefix}{target_date_iso}.html#{connection.target_anchor}",
+        quote=True,
+    )
+    date_label = html.escape(
+        _short_connection_date(connection.target_report_date, reference_date)
+    )
+    days_label = html.escape(_days_apart_label(connection.days_apart))
+    basis_detail = html.escape(connection.basis_detail_label)
+    epistemic_label = html.escape(connection.epistemic_label)
+    target_label = html.escape(
+        f"{connection.target_publisher} — {connection.target_title}"
+    )
+    return (
+        '<li class="source-connection-item">'
+        f'<span class="source-connection-basis" title="{epistemic_label}">'
+        f"{basis_detail}</span>"
+        '<span aria-hidden="true"> · </span>'
+        f'<a href="{href}">{date_label} ({days_label})</a>'
+        '<span aria-hidden="true"> — </span>'
+        f'<span class="source-connection-target">{target_label}</span>'
+        "</li>"
+    )
+
+
+def _related_threads_html(
+    coverage: dict[str, Any],
+    source_connections: Mapping[str, Sequence["SourceConnection"]],
+    *,
+    epistemic_disclosure: str | None = None,
+    reference_date: date | None = None,
+) -> str:
+    cited = coverage["cited_source_keys"]
+    rows_by_key = {row["key"]: row for row in coverage["plan"]["sources"]}
+    thread_items: list[str] = []
+    for row in coverage["plan"]["sources"]:
+        key = row["key"]
+        connections = source_connections.get(key)
+        if not connections:
+            continue
+        source_row = rows_by_key[key]
+        source_label = html.escape(
+            source_row["publisher"] + " — " + source_row["title"]
+        )
+        source_url = html.escape(source_row["url"], quote=True)
+        disposition = html.escape(source_disposition(source_row, cited))
+        links_html = "".join(
+            _connection_item_html(conn, reference_date=reference_date)
+            for conn in connections
+        )
+        thread_items.append(
+            "<li>"
+            f'<p class="source-thread-heading"><a href="{source_url}" '
+            f'target="_blank" rel="noopener noreferrer">{source_label}</a> '
+            f'<span class="source-connection-meta">({disposition})</span></p>'
+            f'<ul class="source-connections-list">{links_html}</ul>'
+            "</li>"
+        )
+    if not thread_items:
+        return ""
+    disclosure = (
+        f'<p class="connections-disclosure">{html.escape(epistemic_disclosure)}</p>'
+        if epistemic_disclosure
+        else ""
+    )
+    return (
+        '<div id="related-30d-source-threads" class="connections-summary" '
+        'role="region" aria-labelledby="related-30d-source-threads-heading">'
+        '<p id="related-30d-source-threads-heading" class="connections-summary-heading">'
+        "Related 30-day source threads</p>"
+        f"{disclosure}"
+        f'<ul class="connections-thread-list">{"".join(thread_items)}</ul>'
+        "</div>"
+    )
+
+
+def coverage_html(
+    coverage: dict[str, Any],
+    *,
+    source_connections: Mapping[str, Sequence["SourceConnection"]] | None = None,
+    epistemic_disclosure: str | None = None,
+    reference_date: date | None = None,
+) -> str:
     """Controlled markup: all source labels/URLs are escaped, never parsed as HTML."""
     validate_source_coverage(coverage)
     counts = coverage["counts"]
@@ -326,6 +431,15 @@ def coverage_html(coverage: dict[str, Any]) -> str:
             f"after bounded repair and were omitted: {'; '.join(summary_items)}. "
             "Sources cited only by omitted findings remain unrepresented.</p>"
         )
+    if source_connections:
+        related_block = _related_threads_html(
+            coverage,
+            source_connections,
+            epistemic_disclosure=epistemic_disclosure,
+            reference_date=reference_date,
+        )
+        if related_block:
+            parts.append(related_block)
     parts.append(
         '<table width="100%"><caption>Linked article titles and source dispositions</caption>'
         '<thead><tr><th scope="col">Source article</th><th scope="col">Disposition</th></tr></thead><tbody>',
@@ -334,6 +448,24 @@ def coverage_html(coverage: dict[str, Any]) -> str:
         label = html.escape(row["publisher"] + " — " + row["title"])
         url = html.escape(row["url"], quote=True)
         state = source_disposition(row, coverage["cited_source_keys"])
-        parts.append(f'<tr><td><a href="{url}">{label}</a></td><td>{state}</td></tr>')
+        row_connections = (
+            source_connections.get(row["key"]) if source_connections else None
+        )
+        if row_connections:
+            items = "".join(
+                _connection_item_html(conn, reference_date=reference_date)
+                for conn in row_connections
+            )
+            state_cell = (
+                f"{state}"
+                '<div class="source-connections" aria-label="Prior 30-day source connections">'
+                f'<ul class="source-connections-list">{items}</ul>'
+                "</div>"
+            )
+        else:
+            state_cell = state
+        parts.append(
+            f'<tr><td><a href="{url}">{label}</a></td><td>{state_cell}</td></tr>'
+        )
     parts.append("</tbody></table></section>")
     return "\n".join(parts)

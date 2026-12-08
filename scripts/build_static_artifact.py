@@ -38,6 +38,7 @@ PACKAGER = "scripts/package_pages.py"
 SNAPSHOT_FILES = frozenset(
     {
         "config/config.json",
+        "contracts/reporting-connections-v1.json",
         "contracts/reporting-identity-v1.json",
         "index.md",
         "publication/site.json",

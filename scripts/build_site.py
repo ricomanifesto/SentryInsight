@@ -39,6 +39,10 @@ from src.core.report_artifact import (
     slugify,
 )
 from src.core.reporting import reporting_key
+from src.core.reporting_connections import (
+    ReportConnections,
+    collect_report_connections,
+)
 from src.core.version_state import VersionEvidenceStatus
 from src.core.source_coverage import (
     coverage_html,
@@ -60,9 +64,11 @@ CACHE_CODE_DEPENDENCIES = (
     REPO_ROOT / "src" / "core" / "source_coverage.py",
     REPO_ROOT / "src" / "core" / "public_site.py",
     REPO_ROOT / "src" / "core" / "reporting.py",
+    REPO_ROOT / "src" / "core" / "reporting_connections.py",
     REPO_ROOT / "src" / "core" / "heading_identity.py",
     REPO_ROOT / "src" / "core" / "source_review.py",
     REPO_ROOT / "src" / "core" / "version_state.py",
+    REPO_ROOT / "contracts" / "reporting-connections-v1.json",
 )
 OPTIONAL_CACHE_DEPENDENCIES = (REPO_ROOT / "publication" / "site.json",)
 CVE_TEXT_PATTERN = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
@@ -642,6 +648,7 @@ def _render_markdown(
     *,
     canonical_url: str = PUBLIC_ROOT,
     report_title: str | None = None,
+    connections: _ConnectionsView | None = None,
 ) -> tuple[str, list[tuple[int, str, str]], str]:
     resolved_title = (
         report_title
@@ -696,7 +703,20 @@ def _render_markdown(
     rendered = markdown.renderer.render(tokens, markdown.options, {})
     _reject_active_content(rendered)
     coverage = (
-        coverage_html(artifact.source_coverage)
+        coverage_html(
+            artifact.source_coverage,
+            source_connections=(
+                connections.report_connections.connections_by_source
+                if connections is not None
+                else None
+            ),
+            epistemic_disclosure=(
+                connections.report_connections.epistemic_disclosure
+                if connections is not None
+                else None
+            ),
+            reference_date=artifact.report_date,
+        )
         if artifact.source_coverage is not None
         else ""
     )
@@ -809,6 +829,13 @@ class _Observation:
 class _HistoryView:
     summary_html: str
     finding_notes: dict[str, str]
+    archive_html: str
+
+
+@dataclass(frozen=True)
+class _ConnectionsView:
+    report_connections: ReportConnections
+    summary_html: str
     archive_html: str
 
 
@@ -1147,6 +1174,99 @@ def _history_view(
     return _HistoryView(summary, finding_notes, archive)
 
 
+def _archive_connections_html(
+    current: ReportArtifact, report_connections: ReportConnections
+) -> str:
+    reference = current.report_date
+    source_count = len(report_connections.connections_by_source)
+    edge_count = len(report_connections.all_connections)
+    dates_count = len(report_connections.archive_dates_scanned)
+    current_label = html.escape(_long_date(reference, reference))
+    summary = (
+        f"Across the {dates_count} prior {_plural(dates_count, 'report date')} "
+        f"scanned within {report_connections.window_days} days of {current_label}, "
+        f"{source_count} {_plural(source_count, 'source')} in the current report "
+        f"{'connects' if source_count == 1 else 'connect'} to "
+        f"{edge_count} earlier {_plural(edge_count, 'source item')}."
+    )
+    items: list[str] = []
+    for connections in report_connections.connections_by_source.values():
+        lead = connections[0]
+        source_label = html.escape(f"{lead.source_publisher} — {lead.source_title}")
+        links: list[str] = []
+        for conn in connections:
+            date_iso = conn.target_report_date.isoformat()
+            href = html.escape(f"{date_iso}.html#{conn.target_anchor}", quote=True)
+            date_label = html.escape(_short_date(conn.target_report_date, reference))
+            days_label = (
+                "1 day earlier"
+                if conn.days_apart == 1
+                else f"{conn.days_apart} days earlier"
+            )
+            basis_detail = html.escape(conn.basis_detail_label)
+            epistemic = html.escape(conn.epistemic_label)
+            target_label = html.escape(f"{conn.target_publisher} — {conn.target_title}")
+            links.append(
+                '<li class="source-connection-item">'
+                f'<span class="source-connection-basis" title="{epistemic}">'
+                f"{basis_detail}</span>"
+                '<span aria-hidden="true"> · </span>'
+                f'<a href="{href}">{date_label} ({html.escape(days_label)})</a>'
+                '<span aria-hidden="true"> — </span>'
+                f'<span class="source-connection-target">{target_label}</span>'
+                "</li>"
+            )
+        items.append(
+            "<li>"
+            f'<p class="source-thread-heading"><a href="../index.html#source-coverage-and-review">'
+            f"{source_label}</a></p>"
+            f'<ul class="source-connections-list">{"".join(links)}</ul>'
+            "</li>"
+        )
+    return (
+        '<section id="source-connections-30d" aria-labelledby="source-connections-30d-heading">'
+        '<h2 id="source-connections-30d-heading">30-day source connections</h2>'
+        f"<p>{html.escape(summary)}</p>"
+        f'<p class="connections-disclosure">{html.escape(report_connections.epistemic_disclosure)}</p>'
+        f'<ul class="source-connections-archive-list">{"".join(items)}</ul>'
+        "</section>"
+    )
+
+
+def _connections_view(
+    current: ReportArtifact, archived: list[ReportArtifact]
+) -> _ConnectionsView | None:
+    """Build 30-day cross-report source connections for the current report and archive."""
+    if not archived or current.schema_version != 5 or current.source_coverage is None:
+        return None
+    if any(artifact.report_date >= current.report_date for artifact in archived):
+        return None
+    report_connections = collect_report_connections(current, archived)
+    if not report_connections.connections_by_source:
+        return None
+    source_count = len(report_connections.connections_by_source)
+    edge_count = len(report_connections.all_connections)
+    prior_dates = len(
+        {conn.target_report_date for conn in report_connections.all_connections}
+    )
+    summary = (
+        '<p id="source-connections-summary" class="vendor-guidance" role="note">'
+        f"<strong>30-day source threads.</strong> "
+        f"{source_count} {_plural(source_count, 'source')} in this report "
+        f"{'connects' if source_count == 1 else 'connect'} to "
+        f"{edge_count} earlier {_plural(edge_count, 'source')} across "
+        f"{prior_dates} prior {_plural(prior_dates, 'report date')}. "
+        '<a href="#related-30d-source-threads">Review 30-day source threads</a>'
+        '<span aria-hidden="true"> · </span>'
+        '<a href="reports/#source-connections-30d">Archive 30-day threads</a>'
+        "</p>"
+    )
+    archive = _archive_connections_html(current, report_connections)
+    _reject_active_content(summary)
+    _reject_active_content(archive)
+    return _ConnectionsView(report_connections, summary, archive)
+
+
 def _toc(entries: list[tuple[int, str, str]]) -> str:
     links = []
     for level, title, heading_slug in entries:
@@ -1221,6 +1341,7 @@ def _render_report_page(
     canonical_url: str,
     relative_age: bool,
     history: _HistoryView | None = None,
+    connections: _ConnectionsView | None = None,
 ) -> str:
     digest_issue_url = artifact.digest_issue_url or emitted_origin("SentryDigest")
     # Page-level material closes the report instead of preceding it, in order:
@@ -1237,6 +1358,8 @@ def _render_report_page(
         )
     if artifact.source_coverage is not None:
         about_items.append(coverage_notice_html(artifact.source_coverage))
+    if connections is not None and connections.summary_html:
+        about_items.append(connections.summary_html)
     page_title = f"SentryInsight report for {_date_label(artifact.report_date)}"
     alternate_markdown_href = (
         "/index.md"
@@ -1249,6 +1372,7 @@ def _render_report_page(
         about_items,
         canonical_url=canonical_url,
         report_title=page_title,
+        connections=connections,
     )
     finding_count, complete_cve_count, report_shape = _report_shape(artifact)
     metadata: dict[str, object] = {
@@ -1446,37 +1570,68 @@ def _archive_cache_key(
     return digest.hexdigest()
 
 
+def _serialize_archive_coverage(
+    coverage: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if not isinstance(coverage, dict):
+        return None
+    plan = coverage.get("plan")
+    if not isinstance(plan, dict) or not isinstance(plan.get("sources"), list):
+        return None
+    return {
+        "cited_source_keys": list(coverage.get("cited_source_keys", ())),
+        "plan": {
+            "sources": [
+                {
+                    "key": row["key"],
+                    "url": row["url"],
+                    "title": row["title"],
+                    "publisher": row["publisher"],
+                    "cves": list(row.get("cves", ())),
+                    "links": list(row.get("links", ())),
+                }
+                for row in plan["sources"]
+                if isinstance(row, dict)
+            ]
+        },
+    }
+
+
 def _serialize_archive_entry(
     artifact: ReportArtifact, dated_html: str
 ) -> dict[str, Any]:
+    artifact_payload: dict[str, Any] = {
+        "schema_version": artifact.schema_version,
+        "report_date": artifact.report_date.isoformat(),
+        "generated_at": _timestamp(artifact.generated_at),
+        "digest_issue_url": artifact.digest_issue_url,
+        "findings": [
+            {
+                "title": finding.title,
+                "slug": finding.slug,
+                "severity": finding.severity.value,
+                "exploitation_status": finding.exploitation_status.value,
+                "action": finding.action.value,
+                "cve_ids": list(finding.cve_ids),
+                "reporting": [
+                    {
+                        "publisher": ref.publisher,
+                        "title": ref.title,
+                        "url": ref.url,
+                        "digest_fragment": ref.digest_fragment,
+                    }
+                    for ref in finding.reporting
+                ],
+            }
+            for finding in artifact.findings
+        ],
+    }
+    serialized_coverage = _serialize_archive_coverage(artifact.source_coverage)
+    if serialized_coverage is not None:
+        artifact_payload["source_coverage"] = serialized_coverage
     return {
         "html": dated_html,
-        "artifact": {
-            "schema_version": artifact.schema_version,
-            "report_date": artifact.report_date.isoformat(),
-            "generated_at": _timestamp(artifact.generated_at),
-            "digest_issue_url": artifact.digest_issue_url,
-            "findings": [
-                {
-                    "title": finding.title,
-                    "slug": finding.slug,
-                    "severity": finding.severity.value,
-                    "exploitation_status": finding.exploitation_status.value,
-                    "action": finding.action.value,
-                    "cve_ids": list(finding.cve_ids),
-                    "reporting": [
-                        {
-                            "publisher": ref.publisher,
-                            "title": ref.title,
-                            "url": ref.url,
-                            "digest_fragment": ref.digest_fragment,
-                        }
-                        for ref in finding.reporting
-                    ],
-                }
-                for finding in artifact.findings
-            ],
-        },
+        "artifact": artifact_payload,
     }
 
 
@@ -1546,6 +1701,16 @@ def _deserialize_archive_entry(raw: Any) -> tuple[ReportArtifact, str] | None:
                     reporting=tuple(reporting),
                 )
             )
+        raw_coverage = artifact_data.get("source_coverage")
+        source_coverage: dict[str, Any] | None = None
+        if schema_version == 5:
+            if (
+                not isinstance(raw_coverage, dict)
+                or not isinstance(raw_coverage.get("plan"), dict)
+                or not isinstance(raw_coverage["plan"].get("sources"), list)
+            ):
+                return None
+            source_coverage = raw_coverage
         artifact = ReportArtifact(
             schema_version=schema_version,
             report_date=report_date,
@@ -1554,7 +1719,7 @@ def _deserialize_archive_entry(raw: Any) -> tuple[ReportArtifact, str] | None:
             source="",
             findings=tuple(findings),
             digest_issue_url=digest_issue_url,
-            source_coverage=None,
+            source_coverage=source_coverage,
         )
         return artifact, dated_html
     except (KeyError, TypeError, ValueError):
@@ -1724,6 +1889,16 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
         )
         history = None
 
+    # 30-day source connections are optional: a failure never holds back publication.
+    try:
+        connections = _connections_view(artifact, archived_artifacts)
+    except Exception as error:  # noqa: BLE001
+        print(
+            f"Warning: 30-day source connections omitted ({type(error).__name__})",
+            file=sys.stderr,
+        )
+        connections = None
+
     for archived, dated_html in archived_pages:
         dated_path = reports_path / f"{archived.report_date.isoformat()}.html"
         if dated_path.exists() and dated_path.read_text() == dated_html:
@@ -1739,6 +1914,7 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
         canonical_url=PUBLIC_ROOT,
         relative_age=True,
         history=history,
+        connections=connections,
     )
     (output_path / "index.html").write_text(latest_html)
     (output_path / "current-findings.json").write_text(
@@ -1772,6 +1948,9 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
             "ARCHIVE_CONTEXT": archive_context,
             "ARCHIVE_ITEMS": _archive_items(entries),
             "CVE_HISTORY": history.archive_html if history is not None else "",
+            "SOURCE_CONNECTIONS": (
+                connections.archive_html if connections is not None else ""
+            ),
             "THEME_BOOTSTRAP": theme_bootstrap.strip(),
             "ARCHIVE_IDENTITY_JSON": json.dumps(
                 {
