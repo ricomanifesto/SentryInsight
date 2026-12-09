@@ -349,17 +349,24 @@ isolated singleton cohort so focused peer advisories remain eligible while
 non-bulk peers still close shared-CVE cohorts among themselves, and soft
 version-evidence holds (`SOFT_REASONS`) are admitted as `eligible` while
 `version_collection_error` and `empty_version_list` remain `source_rejected`.
-Under current advisory grounding (`ADVISORY_POLICY_VERSION = 3`),
+Under advisory grounding policy 3 (`ADVISORY_V3_POLICY_VERSION = 3`),
 `version_collection_error` and `empty_version_list`
 (`ADVISORY_VERSION_SOFT_REASONS`) are also held as `eligible` (and render as
 `Unresolved from supplied sources.` with `Affected Versions Status: unresolved`
 during report resolution) so vendor version-table parse errors do not reject
 entire active-exploitation CVE cohorts; `contradictory_version_constraints`,
 `unresolved_scope_not_eligible`, and `BULK_QUARANTINE_REASONS` remain
-`source_rejected`. Archived packets planned under `policy_version` 1 or 2 replay
-and validate under their recorded policy version unchanged; 30-day cross-report
-connections likewise use only explicit `metadata_cves` for bulk-quarantined rows
-instead of their unanalyzed catalog-body CVE lists.
+`source_rejected`. Under current advisory grounding
+(`ADVISORY_POLICY_VERSION = 4`), multi-CVE bridge sources (`2` or more distinct
+CVEs) that span both a hard-rejected CVE scope and a clean CVE scope are
+iteratively quarantined before final scoping into isolated blocked scopes
+(`cves: []`, `source_keys: [key]`, `state: "blocked"`) so roundup articles do
+not contaminate clean peer sources on unrelated CVEs; single-CVE contradictory
+cohorts remain `source_rejected`. Archived packets planned under
+`policy_version` 1, 2, or 3 replay and validate under their recorded policy
+version unchanged; 30-day cross-report connections likewise use only explicit
+`metadata_cves` for bulk-quarantined rows instead of their unanalyzed
+catalog-body CVE lists.
 
 Only eligible sources enter the model prompt. Every generated finding must pass
 all existing reference, grounding, content, and artifact checks. A finding that
@@ -376,7 +383,13 @@ uncited sources are labelled **not represented**, not resolved or irrelevant.
 
 Live reports use schema 5 with host-owned `source_coverage` metadata, a
 coverage notice in the closing About this report section, and a source
-disposition table. Review rows are not findings and do not contribute to finding
+disposition table. When `exploitation-signals-v1` reports an active CVE
+(`going_wild`, `confirmed_exploited`, or `cisa_kev_listed`) that appeared in at
+least one input source for the run but is absent from validated findings,
+`source_coverage` records an optional `unrepresented_active_cves` list (bound
+into `coverage_id`) and renders a deterministic, host-owned disclosure in the
+coverage notice, Markdown footer, and HTML coverage section without model prose
+or affected-version claims. Review rows are not findings and do not contribute to finding
 or CVE counts. Historical schemas 1–4 remain readable; their existing
 unresolved-version state has not been broadened. The finding-only
 `current-findings.json` contract remains schema 1. Static parsing verifies

@@ -30,12 +30,20 @@ POLICY_VERSION = 1
 # empty_version_list. Policy 3 also holds version_collection_error and
 # empty_version_list as eligible (rendering unresolved versions after
 # generation) so vendor version-table parse errors do not reject whole CVE
-# cohorts. The packet records the policy it was planned under, so archived
-# policy 1 and policy 2 packets keep validating unchanged.
+# cohorts. Policy 4 additionally isolates multi-CVE bridge sources that span
+# both a hard-rejected CVE scope and a clean CVE scope so roundup articles do
+# not contaminate clean single-CVE peers. The packet records the policy it was
+# planned under, so archived policy 1, 2, and 3 packets keep validating
+# unchanged.
 LEGACY_ADVISORY_POLICY_VERSION = 2
-ADVISORY_POLICY_VERSION = 3
+ADVISORY_V3_POLICY_VERSION = 3
+ADVISORY_POLICY_VERSION = 4
 ADVISORY_POLICY_VERSIONS = frozenset(
-    {LEGACY_ADVISORY_POLICY_VERSION, ADVISORY_POLICY_VERSION}
+    {
+        LEGACY_ADVISORY_POLICY_VERSION,
+        ADVISORY_V3_POLICY_VERSION,
+        ADVISORY_POLICY_VERSION,
+    }
 )
 POLICY_VERSIONS = frozenset({POLICY_VERSION}) | ADVISORY_POLICY_VERSIONS
 PLAN_KEY = "source_review_plan"
@@ -112,7 +120,7 @@ def _scope_state(
         _require(bool(reasons), "invalid_review_scope")
         hard_reasons = (
             HARD_REASONS - ADVISORY_VERSION_SOFT_REASONS
-            if policy_version == ADVISORY_POLICY_VERSION
+            if policy_version >= ADVISORY_V3_POLICY_VERSION
             else HARD_REASONS
         )
         return "source_rejected" if set(reasons) & hard_reasons else held
@@ -124,14 +132,60 @@ def _is_bulk_quarantined_row(row: Mapping[str, Any]) -> bool:
     return bool(set(row.get("reason_codes") or ()) & BULK_QUARANTINE_REASONS)
 
 
+def _is_bridge_quarantined_row(
+    row: Mapping[str, Any], scopes: Sequence[Mapping[str, Any]] | None
+) -> bool:
+    if not scopes or len(row.get("cves") or ()) < 2:
+        return False
+    key = row["key"]
+    content_sha256 = row.get("content_sha256")
+    hard_reasons = HARD_REASONS - ADVISORY_VERSION_SOFT_REASONS
+    for scope in scopes:
+        if (
+            scope.get("cves") == []
+            and scope.get("source_keys") == [key]
+            and scope.get("state") == "blocked"
+            and bool(set(scope.get("reason_codes") or ()) & hard_reasons)
+        ):
+            if content_sha256 is None or scope.get("evidence_sha256") == digest(
+                {
+                    "bridge_quarantine": key,
+                    "content_sha256": content_sha256,
+                    "reason_codes": scope["reason_codes"],
+                }
+            ):
+                return True
+    return False
+
+
+def _is_isolated_quarantined_row(
+    row: Mapping[str, Any],
+    policy_version: int,
+    scopes: Sequence[Mapping[str, Any]] | None = None,
+) -> bool:
+    if policy_version not in ADVISORY_POLICY_VERSIONS:
+        return False
+    if _is_bulk_quarantined_row(row):
+        return True
+    return policy_version >= ADVISORY_POLICY_VERSION and _is_bridge_quarantined_row(
+        row, scopes
+    )
+
+
 def _cohorts(
-    rows: Sequence[Mapping[str, Any]], policy_version: int = POLICY_VERSION
+    rows: Sequence[Mapping[str, Any]],
+    policy_version: int = POLICY_VERSION,
+    scopes: Sequence[Mapping[str, Any]] | None = None,
 ) -> list[list[str]]:
     by_key = {row["key"]: row for row in rows}
     groups: list[list[str]] = []
     isolated: set[str] = set()
     if policy_version in ADVISORY_POLICY_VERSIONS:
-        isolated = {key for key, row in by_key.items() if _is_bulk_quarantined_row(row)}
+        isolated = {
+            key
+            for key, row in by_key.items()
+            if _is_isolated_quarantined_row(row, policy_version, scopes)
+        }
         for key in sorted(isolated):
             groups.append([key])
     pending = set(by_key) - isolated
@@ -177,7 +231,7 @@ def _apply_dispositions(
             }
         )
     by_key = {row["key"]: row for row in rows}
-    for cohort in _cohorts(rows, policy_version):
+    for cohort in _cohorts(rows, policy_version, scopes=scopes):
         state = max(
             (by_key[key]["direct_state"] for key in cohort), key=STATES.__getitem__
         )
@@ -400,7 +454,7 @@ def plan_reporting_catalog(
     """Recompute from retained source bodies; never accept a cached disposition.
 
     ``advisory`` admits sources held only for soft version-evidence reasons.
-    ``policy_version`` may replay an explicit supported policy version (1, 2, or 3).
+    ``policy_version`` may replay an explicit supported policy version (1, 2, 3, or 4).
     Derivations are shared within one scope, keyed by exact source content.
     """
     with derivation_scope():
@@ -448,6 +502,62 @@ def _plan_reporting_catalog(
     scoped_catalog = {
         key: source for key, source in ordered.items() if key not in bulk_reasons_by_key
     }
+    bridge_reasons_by_key: dict[str, list[str]] = {}
+    if policy_version >= ADVISORY_POLICY_VERSION and scoped_catalog:
+        hard_reasons = HARD_REASONS - ADVISORY_VERSION_SOFT_REASONS
+        for _ in range(len(ordered)):
+            if not scoped_catalog:
+                break
+            candidate_scopes = _scopes(scoped_catalog)
+            single_hard_cves: set[str] = set()
+            all_hard_cves: set[str] = set()
+            hard_reasons_by_source: dict[str, set[str]] = {}
+            hard_reasons_by_cve: dict[str, set[str]] = {}
+            for scope in candidate_scopes:
+                if (
+                    _scope_state(scope.state, scope.failure_reasons, policy_version)
+                    == "source_rejected"
+                ):
+                    all_hard_cves.update(scope.cves)
+                    if len(scope.cves) == 1:
+                        single_hard_cves.add(scope.cves[0])
+                    scope_hard = set(scope.failure_reasons) & hard_reasons
+                    for source_key in scope.source_keys:
+                        hard_reasons_by_source.setdefault(source_key, set()).update(
+                            scope_hard
+                        )
+                    for cve in scope.cves:
+                        hard_reasons_by_cve.setdefault(cve, set()).update(scope_hard)
+            hard_cves = single_hard_cves if single_hard_cves else all_hard_cves
+            if not hard_cves:
+                break
+            all_scoped_cves = {cve for key in scoped_catalog for cve in identities[key]}
+            clean_cves = all_scoped_cves - hard_cves
+            if not clean_cves:
+                break
+            round_bridges: dict[str, list[str]] = {}
+            for key in sorted(scoped_catalog):
+                key_cves = set(identities[key])
+                if (
+                    len(key_cves) >= 2
+                    and (key_cves & hard_cves)
+                    and (key_cves & clean_cves)
+                ):
+                    reasons_set = set(hard_reasons_by_source.get(key, ()))
+                    if not reasons_set:
+                        for cve in key_cves & hard_cves:
+                            reasons_set.update(hard_reasons_by_cve.get(cve, ()))
+                    if reasons_set:
+                        round_bridges[key] = sorted(reasons_set)
+            if not round_bridges:
+                break
+            bridge_reasons_by_key.update(round_bridges)
+            scoped_catalog = {
+                key: source
+                for key, source in scoped_catalog.items()
+                if key not in round_bridges
+            }
+    quarantined_keys = set(bulk_reasons_by_key) | set(bridge_reasons_by_key)
     full_context = (
         build_finding_detail_context(scoped_catalog) if scoped_catalog else []
     )
@@ -459,7 +569,7 @@ def _plan_reporting_catalog(
         content_sha_by_key[key] = content_sha256
         detail_items = (
             []
-            if key in bulk_reasons_by_key
+            if key in quarantined_keys
             else [item for item in full_context if item["source_key"] == key]
         )
         rows.append(
@@ -499,6 +609,22 @@ def _plan_reporting_catalog(
                     "bulk_quarantine": key,
                     "content_sha256": content_sha_by_key[key],
                     "reason_codes": bulk_reasons,
+                }
+            ),
+        }
+        item["id"] = digest(item)
+        decisions.append(item)
+    for key, bridge_reasons in bridge_reasons_by_key.items():
+        item = {
+            "cves": [],
+            "source_keys": [key],
+            "state": "blocked",
+            "reason_codes": bridge_reasons,
+            "evidence_sha256": digest(
+                {
+                    "bridge_quarantine": key,
+                    "content_sha256": content_sha_by_key[key],
+                    "reason_codes": bridge_reasons,
                 }
             ),
         }

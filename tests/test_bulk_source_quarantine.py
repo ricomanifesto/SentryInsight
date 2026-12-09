@@ -144,8 +144,8 @@ def test_bulk_quarantine_constants_and_diagnostic_codes():
     assert BULK_QUARANTINE_REASONS <= SOURCE_CODES
     assert BULK_QUARANTINE_REASONS <= WORKFLOW_CODES
     assert POLICY_VERSION == 1
-    assert ADVISORY_POLICY_VERSION == 3
-    assert POLICY_VERSIONS == frozenset({1, 2, 3})
+    assert ADVISORY_POLICY_VERSION == 4
+    assert POLICY_VERSIONS == frozenset({1, 2, 3, 4})
     for code in sorted(BULK_QUARANTINE_REASONS):
         diag = validation_diagnostic("source_review", SourceReviewError(code))
         assert diag["codes"] == [code]

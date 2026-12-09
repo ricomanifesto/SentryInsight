@@ -437,7 +437,7 @@ def test_advisory_policy_admits_soft_held_sources_and_their_cohort():
     assert len(strict.eligible_keys) == 1
     plan = prepare_source_review(inputs, advisory=True)
     rows = by_url(plan)
-    assert plan.packet["policy_version"] == 3
+    assert plan.packet["policy_version"] == 4
     assert {row["state"] for row in rows.values()} == {"eligible"}
     # Reasons stay recorded; only the disposition changes.
     assert (
@@ -486,9 +486,16 @@ def test_advisory_policy_v3_admits_version_collection_and_empty_list_and_preserv
     assert legacy_plan.eligible_keys == ()
     assert validate_review_packet(legacy_plan.packet) == legacy_plan.packet
 
-    # New advisory (v3) admits both sources and their peers as eligible.
+    # Archived advisory (v3) also admits both sources and their peers as eligible.
+    v3_plan = plan_reporting_catalog(catalog, metadata, advisory=True, policy_version=3)
+    assert v3_plan.packet["policy_version"] == 3
+    v3_rows = by_url(v3_plan)
+    assert set(v3_plan.eligible_keys) == {row["key"] for row in v3_rows.values()}
+    assert validate_review_packet(v3_plan.packet) == v3_plan.packet
+
+    # Current advisory (v4) preserves v3's soft-reason admission for both cohorts.
     advisory_plan = prepare_source_review(articles, advisory=True)
-    assert advisory_plan.packet["policy_version"] == ADVISORY_POLICY_VERSION == 3
+    assert advisory_plan.packet["policy_version"] == ADVISORY_POLICY_VERSION == 4
     rows = by_url(advisory_plan)
     assert set(advisory_plan.eligible_keys) == {row["key"] for row in rows.values()}
     assert "empty_version_list" in rows["empty"]["reason_codes"]
@@ -518,6 +525,166 @@ def test_packet_cannot_change_policy_without_matching_dispositions():
     forged["policy_version"] = 1
     with pytest.raises(SourceReviewError):
         validate_review_packet(forged)
-    forged["policy_version"] = 4
+    forged["policy_version"] = 5
     with pytest.raises(SourceReviewError):
         validate_review_packet(forged)
+
+
+def test_policy_v4_quarantines_multi_cve_patch_tuesday_bridge_and_preserves_clean_peers():
+    from src.core.reporting import build_reporting_catalog
+    from src.core.source_review import (
+        ADVISORY_POLICY_VERSION,
+        ADVISORY_V3_POLICY_VERSION,
+        LEGACY_ADVISORY_POLICY_VERSION,
+        POLICY_VERSION,
+        digest,
+        plan_reporting_catalog,
+    )
+
+    clean_cve = "CVE-2026-142748"
+    hard_cve = "CVE-2026-145705"
+
+    roundup = source(
+        f"## {clean_cve}\n"
+        f"{clean_cve} is actively exploited in IIS servers.\n\n"
+        f"## {hard_cve}\n"
+        "Affected versions: Gateway 7\n\n"
+        "Affected versions: users of Gateway 7 are not affected",
+        "patch-tuesday-roundup",
+    )
+    standalone_a = source(
+        f"{clean_cve} is actively exploited in the wild against IIS servers.",
+        "socradar-standalone",
+    )
+    standalone_b = source(
+        f"Rapid7 observed exploitation of {clean_cve} across internet-facing hosts.",
+        "rapid7-standalone",
+    )
+    articles = [roundup, standalone_a, standalone_b]
+    catalog = build_reporting_catalog(articles)
+    metadata = {key: [] for key in catalog}
+
+    # Archived policy 1, 2, and 3 packets still union the shared-CVE cohort and reject all 3 sources.
+    for archived_policy in (
+        POLICY_VERSION,
+        LEGACY_ADVISORY_POLICY_VERSION,
+        ADVISORY_V3_POLICY_VERSION,
+    ):
+        archived_plan = plan_reporting_catalog(
+            catalog,
+            metadata,
+            advisory=archived_policy != POLICY_VERSION,
+            policy_version=archived_policy,
+        )
+        assert archived_plan.packet["policy_version"] == archived_policy
+        assert archived_plan.eligible_keys == ()
+        assert validate_review_packet(archived_plan.packet) == archived_plan.packet
+        # Replaying the exact same catalog produces byte-identical packet JSON.
+        replay = plan_reporting_catalog(
+            catalog,
+            metadata,
+            advisory=archived_policy != POLICY_VERSION,
+            policy_version=archived_policy,
+        )
+        assert replay.packet == archived_plan.packet
+
+    # Policy 4 isolates the multi-CVE roundup bridge and leaves standalone clean peers eligible.
+    v4_plan = prepare_source_review(articles, advisory=True)
+    assert v4_plan.packet["policy_version"] == ADVISORY_POLICY_VERSION == 4
+    rows = by_url(v4_plan)
+    scopes_by_id = {scope["id"]: scope for scope in v4_plan.packet["scopes"]}
+
+    roundup_row = rows["patch-tuesday-roundup"]
+    assert roundup_row["direct_state"] == "source_rejected"
+    assert roundup_row["state"] == "source_rejected"
+    assert roundup_row["reason_codes"] == ["contradictory_version_constraints"]
+    assert roundup_row["cohort_keys"] == [roundup_row["key"]]
+    assert roundup_row["origin_keys"] == [roundup_row["key"]]
+    assert roundup_row["detail_evidence_sha256"] == digest([])
+    assert roundup_row["cves"] == sorted([clean_cve, hard_cve])
+    assert len(roundup_row["scope_ids"]) == 1
+    bridge_scope = scopes_by_id[roundup_row["scope_ids"][0]]
+    assert bridge_scope["cves"] == []
+    assert bridge_scope["source_keys"] == [roundup_row["key"]]
+    assert bridge_scope["state"] == "blocked"
+    assert bridge_scope["reason_codes"] == ["contradictory_version_constraints"]
+    assert bridge_scope["evidence_sha256"] == digest(
+        {
+            "bridge_quarantine": roundup_row["key"],
+            "content_sha256": roundup_row["content_sha256"],
+            "reason_codes": ["contradictory_version_constraints"],
+        }
+    )
+
+    for slug in ("socradar-standalone", "rapid7-standalone"):
+        peer = rows[slug]
+        assert peer["state"] == "eligible"
+        assert peer["direct_state"] == "eligible"
+        assert peer["origin_keys"] == []
+        assert roundup_row["key"] not in peer["cohort_keys"]
+    assert set(v4_plan.eligible_keys) == {
+        rows["socradar-standalone"]["key"],
+        rows["rapid7-standalone"]["key"],
+    }
+    assert validate_review_packet(v4_plan.packet) == v4_plan.packet
+
+    # Swapping policy_version on a v4 bridge-quarantined packet to v3 must fail validation.
+    forged_v3 = copy.deepcopy(v4_plan.packet)
+    forged_v3["policy_version"] = ADVISORY_V3_POLICY_VERSION
+    forged_v3["plan_id"] = digest(
+        {k: v for k, v in forged_v3.items() if k != "plan_id"}
+    )
+    with pytest.raises(SourceReviewError):
+        validate_review_packet(forged_v3)
+
+
+def test_policy_v4_does_not_exempt_contradicting_single_cve_sources():
+    cve = "CVE-2026-142748"
+    src_a = source(f"{cve} affects Gateway 7.\n\nAffected versions: Gateway 7", "src-a")
+    src_b = source(
+        f"{cve} clarification.\n\nAffected versions: users of Gateway 7 are not affected",
+        "src-b",
+    )
+    plan = prepare_source_review([src_a, src_b], advisory=True)
+    assert plan.packet["policy_version"] == 4
+    assert plan.eligible_keys == ()
+    rows = by_url(plan)
+    assert rows["src-a"]["state"] == "source_rejected"
+    assert rows["src-b"]["state"] == "source_rejected"
+    assert rows["src-a"]["cohort_keys"] == sorted(
+        [rows["src-a"]["key"], rows["src-b"]["key"]]
+    )
+    assert "contradictory_version_constraints" in rows["src-a"]["reason_codes"]
+    assert "contradictory_version_constraints" in rows["src-b"]["reason_codes"]
+
+
+def test_policy_v4_isolates_transitive_bridge_and_preserves_downstream_peers():
+    hard_cve = "CVE-2026-90001"
+    mid_cve = "CVE-2026-90002"
+    clean_cve = "CVE-2026-90003"
+
+    hard_only = source(
+        f"{hard_cve} advisory.\n\n"
+        "Affected versions: Gateway 7\n\n"
+        "Affected versions: users of Gateway 7 are not affected",
+        "hard-only",
+    )
+    bridge_1 = source(
+        f"{hard_cve} and {mid_cve} are discussed in this roundup.", "bridge-1"
+    )
+    bridge_2 = source(f"{mid_cve} and {clean_cve} are actively exploited.", "bridge-2")
+    clean_peer = source(f"{clean_cve} is actively exploited in the wild.", "clean-peer")
+
+    plan = prepare_source_review(
+        [hard_only, bridge_1, bridge_2, clean_peer], advisory=True
+    )
+    rows = by_url(plan)
+    assert rows["hard-only"]["state"] == "source_rejected"
+    assert rows["bridge-1"]["state"] == "source_rejected"
+    assert rows["bridge-1"]["cohort_keys"] == [rows["bridge-1"]["key"]]
+    assert rows["bridge-2"]["state"] == "eligible"
+    assert rows["clean-peer"]["state"] == "eligible"
+    assert set(plan.eligible_keys) == {
+        rows["bridge-2"]["key"],
+        rows["clean-peer"]["key"],
+    }

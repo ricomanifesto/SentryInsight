@@ -46,6 +46,7 @@ from .report_validation import (
     validate_report_content,
 )
 from .source_coverage import (
+    collect_unrepresented_active_cves,
     coverage_markdown,
     make_source_coverage,
     visible_candidate_text,
@@ -98,8 +99,8 @@ def analysis_review_plan(
         catalog = deserialize_reporting_catalog(result.get("reporting_sources", []))
     except (ReportingGroundingError, TypeError, KeyError):
         raise SourceReviewError("invalid_review_input_catalog") from None
-    # An advisory resolver accepts strict (v1), legacy advisory (v2), and
-    # current advisory (v3) plans; a strict resolver never accepts an advisory plan.
+    # An advisory resolver accepts strict (v1) and advisory (v2, v3, v4) plans;
+    # a strict resolver never accepts an advisory plan.
     planned_policy = supplied["policy_version"]
     planned_advisory = planned_policy in ADVISORY_POLICY_VERSIONS
     if planned_advisory and not advisory:
@@ -377,8 +378,14 @@ def _resolve_reviewed_analysis(
     if issues:
         raise ReviewedReportValidationError(issues)
     stage("source_coverage")
+    unrepresented_active = collect_unrepresented_active_cves(
+        plan.packet, resolved, resolved_signals
+    )
     coverage = make_source_coverage(
-        plan.packet, cited, dropped_findings=dropped_findings
+        plan.packet,
+        cited,
+        dropped_findings=dropped_findings,
+        unrepresented_active_cves=unrepresented_active,
     )
     stage("report_artifact")
     report_date = str(

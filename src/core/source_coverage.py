@@ -8,7 +8,9 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from markdown_it import MarkdownIt
+from .cve import extract_cve_ids
 from .heading_identity import normalize_heading_identity
+from .report_findings import report_findings
 from .report_validation import inline_token_plain_text
 
 from .source_review import (
@@ -19,6 +21,7 @@ from .source_review import (
 )
 
 if TYPE_CHECKING:
+    from .exploitation_signals import ExploitationSignalsSnapshot
     from .reporting_connections import SourceConnection
 
 COVERAGE_HEADING = "## Source Coverage and Review"
@@ -83,6 +86,169 @@ MAX_DROPPED_FINDINGS = 16
 _DROPPED_RULE_PATTERN = re.compile(r"^[a-z0-9_]{1,64}$")
 _DROPPED_FIELD_PATTERN = re.compile(r"^[A-Za-z0-9 _-]{1,64}$")
 
+MAX_UNREPRESENTED_ACTIVE_CVES = 16
+_UNREPRESENTED_CVE_PATTERN = re.compile(r"^CVE-\d{4}-\d{4,}$")
+_UNREPRESENTED_REASON_PATTERN = re.compile(r"^[a-z0-9_]{1,64}$")
+_UNREPRESENTED_DISPOSITIONS = frozenset(
+    {"blocked_by_source_validation", "eligible_not_cited"}
+)
+_UNREPRESENTED_TIER_ORDER: tuple[str, ...] = (
+    "going_wild",
+    "confirmed_exploited",
+    "weaponization_watch",
+    "observed_in_reporting",
+)
+_UNREPRESENTED_TIER_PRIORITY: dict[str, int] = {
+    tier: index for index, tier in enumerate(_UNREPRESENTED_TIER_ORDER)
+}
+_UNREPRESENTED_TIER_SHORT_LABELS: dict[str, str] = {
+    "going_wild": "Going Wild",
+    "confirmed_exploited": "Confirmed Exploited",
+    "weaponization_watch": "Weaponization Watch",
+    "observed_in_reporting": "Observed in Reporting",
+}
+
+
+def collect_unrepresented_active_cves(
+    plan: Mapping[str, Any],
+    report_body: str,
+    exploitation_signals: "ExploitationSignalsSnapshot | None",
+) -> list[dict[str, Any]]:
+    """Return active exploited CVEs present in input sources but absent from findings."""
+    if exploitation_signals is None:
+        return []
+    represented_cves: set[str] = set()
+    for row in report_findings(report_body).rows:
+        represented_cves.update(extract_cve_ids(row.heading))
+        represented_cves.update(extract_cve_ids(row.body))
+    rows_by_cve: dict[str, list[Mapping[str, Any]]] = {}
+    for source_row in plan.get("sources") or ():
+        for cve in source_row.get("cves") or ():
+            rows_by_cve.setdefault(cve.upper(), []).append(source_row)
+    records: list[dict[str, Any]] = []
+    for signal in exploitation_signals.signals:
+        kev_listed = bool(signal.cisa_kev.listed)
+        if signal.tier not in {"going_wild", "confirmed_exploited"} and not kev_listed:
+            continue
+        cve_id = signal.cve_id.upper()
+        if cve_id in represented_cves:
+            continue
+        matching_rows = rows_by_cve.get(cve_id)
+        if not matching_rows:
+            continue
+        if any(row["state"] == "eligible" for row in matching_rows):
+            disposition = "eligible_not_cited"
+            reason_codes: list[str] = []
+        else:
+            disposition = "blocked_by_source_validation"
+            reason_codes = sorted(
+                {
+                    code
+                    for row in matching_rows
+                    for code in (row.get("reason_codes") or ())
+                }
+            )
+        records.append(
+            {
+                "cve_id": cve_id,
+                "tier": signal.tier,
+                "cisa_kev_listed": kev_listed,
+                "distinct_publishers_7d": int(
+                    signal.reporting_velocity.distinct_publishers_7d
+                ),
+                "disposition": disposition,
+                "reason_codes": reason_codes,
+                "source_keys": sorted({row["key"] for row in matching_rows}),
+            }
+        )
+    records.sort(
+        key=lambda item: (
+            _UNREPRESENTED_TIER_PRIORITY.get(
+                item["tier"], len(_UNREPRESENTED_TIER_ORDER)
+            ),
+            item["cve_id"],
+        )
+    )
+    return records[:MAX_UNREPRESENTED_ACTIVE_CVES]
+
+
+def _normalize_unrepresented_active_cves(
+    entries: Sequence[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    if not entries:
+        return []
+    normalized: list[dict[str, Any]] = []
+    seen_cves: set[str] = set()
+    for entry in entries:
+        _require(isinstance(entry, dict))
+        _require(
+            set(entry)
+            == {
+                "cve_id",
+                "tier",
+                "cisa_kev_listed",
+                "distinct_publishers_7d",
+                "disposition",
+                "reason_codes",
+                "source_keys",
+            }
+        )
+        cve_id = entry["cve_id"]
+        tier = entry["tier"]
+        cisa_kev_listed = entry["cisa_kev_listed"]
+        distinct_publishers_7d = entry["distinct_publishers_7d"]
+        disposition = entry["disposition"]
+        reason_codes = entry["reason_codes"]
+        source_keys = entry["source_keys"]
+        _require(
+            isinstance(cve_id, str)
+            and bool(_UNREPRESENTED_CVE_PATTERN.fullmatch(cve_id))
+            and cve_id not in seen_cves
+        )
+        seen_cves.add(cve_id)
+        _require(isinstance(tier, str) and tier in _UNREPRESENTED_TIER_PRIORITY)
+        _require(type(cisa_kev_listed) is bool)
+        _require(tier in {"going_wild", "confirmed_exploited"} or cisa_kev_listed)
+        _require(
+            type(distinct_publishers_7d) is int
+            and 0 <= distinct_publishers_7d <= 1_000_000
+        )
+        _require(
+            isinstance(disposition, str) and disposition in _UNREPRESENTED_DISPOSITIONS
+        )
+        _require(
+            isinstance(reason_codes, list)
+            and all(
+                isinstance(code, str)
+                and bool(_UNREPRESENTED_REASON_PATTERN.fullmatch(code))
+                for code in reason_codes
+            )
+        )
+        _require(
+            isinstance(source_keys, list)
+            and bool(source_keys)
+            and all(isinstance(key, str) and bool(key) for key in source_keys)
+        )
+        normalized.append(
+            {
+                "cve_id": cve_id,
+                "tier": tier,
+                "cisa_kev_listed": cisa_kev_listed,
+                "distinct_publishers_7d": distinct_publishers_7d,
+                "disposition": disposition,
+                "reason_codes": sorted(set(reason_codes)),
+                "source_keys": sorted(set(source_keys)),
+            }
+        )
+    normalized.sort(
+        key=lambda item: (
+            _UNREPRESENTED_TIER_PRIORITY[item["tier"]],
+            item["cve_id"],
+        )
+    )
+    _require(len(normalized) <= MAX_UNREPRESENTED_ACTIVE_CVES)
+    return normalized
+
 
 def _normalize_dropped_findings(
     dropped_findings: Sequence[dict[str, Any]] | None,
@@ -132,6 +298,7 @@ def make_source_coverage(
     cited_keys: Sequence[str],
     *,
     dropped_findings: Sequence[dict[str, Any]] | None = None,
+    unrepresented_active_cves: Sequence[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     validate_review_packet(plan)
     cited = sorted(set(cited_keys))
@@ -144,6 +311,11 @@ def make_source_coverage(
     normalized_dropped = _normalize_dropped_findings(dropped_findings)
     if normalized_dropped:
         coverage["dropped_findings"] = normalized_dropped
+    normalized_unrepresented = _normalize_unrepresented_active_cves(
+        unrepresented_active_cves
+    )
+    if normalized_unrepresented:
+        coverage["unrepresented_active_cves"] = normalized_unrepresented
     coverage["coverage_id"] = digest(coverage)
     return validate_source_coverage(coverage)
 
@@ -151,7 +323,8 @@ def make_source_coverage(
 def validate_source_coverage(coverage: Any) -> dict[str, Any]:
     _require(isinstance(coverage, dict))
     base_keys = {"schema_version", "plan", "cited_source_keys", "counts", "coverage_id"}
-    _require(set(coverage) in (base_keys, base_keys | {"dropped_findings"}))
+    optional_keys = {"dropped_findings", "unrepresented_active_cves"}
+    _require(base_keys <= set(coverage) <= base_keys | optional_keys)
     _require(
         type(coverage["schema_version"]) is int and coverage["schema_version"] == 1
     )
@@ -163,6 +336,7 @@ def validate_source_coverage(coverage: Any) -> dict[str, Any]:
         and all(isinstance(key, str) for key in cited)
     )
     _require(cited == sorted(set(cited)))
+    all_keys = {row["key"] for row in plan["sources"]}
     eligible = {row["key"] for row in plan["sources"] if row["state"] == "eligible"}
     _require(set(cited) <= eligible)
     if "dropped_findings" in coverage:
@@ -172,6 +346,15 @@ def validate_source_coverage(coverage: Any) -> dict[str, Any]:
         _require(raw_dropped == normalized)
         for entry in normalized:
             _require(set(entry["source_keys"]) <= eligible)
+    if "unrepresented_active_cves" in coverage:
+        raw_unrepresented = coverage["unrepresented_active_cves"]
+        _require(isinstance(raw_unrepresented, list) and bool(raw_unrepresented))
+        normalized_unrepresented = _normalize_unrepresented_active_cves(
+            raw_unrepresented
+        )
+        _require(raw_unrepresented == normalized_unrepresented)
+        for entry in normalized_unrepresented:
+            _require(set(entry["source_keys"]) <= all_keys)
     counts = coverage["counts"]
     _require(
         isinstance(counts, dict)
@@ -215,6 +398,38 @@ def source_disposition(row: dict[str, Any], cited: Sequence[str]) -> str:
     )
 
 
+def _unrepresented_disposition_short(disposition: str) -> str:
+    if disposition == "blocked_by_source_validation":
+        return "blocked by source validation"
+    return "eligible input not cited"
+
+
+def _unrepresented_disposition_detail(entry: Mapping[str, Any]) -> str:
+    label = _unrepresented_disposition_short(entry["disposition"])
+    if entry["disposition"] == "blocked_by_source_validation" and entry["reason_codes"]:
+        return f"{label} ({', '.join(entry['reason_codes'])})"
+    return label
+
+
+def _unrepresented_notice_label(entry: Mapping[str, Any]) -> str:
+    tags = [_UNREPRESENTED_TIER_SHORT_LABELS[entry["tier"]]]
+    if entry["cisa_kev_listed"]:
+        tags.append("CISA KEV")
+    tags.append(_unrepresented_disposition_short(entry["disposition"]))
+    return f"{entry['cve_id']} ({', '.join(tags)})"
+
+
+def _unrepresented_detail_tags(entry: Mapping[str, Any]) -> str:
+    tags = [_UNREPRESENTED_TIER_SHORT_LABELS[entry["tier"]]]
+    if entry["cisa_kev_listed"]:
+        tags.append("CISA KEV")
+    pub_count = entry["distinct_publishers_7d"]
+    tags.append(
+        "1 publisher in 7d" if pub_count == 1 else f"{pub_count} publishers in 7d"
+    )
+    return ", ".join(tags)
+
+
 def coverage_markdown(coverage: dict[str, Any]) -> str:
     validate_source_coverage(coverage)
     counts = coverage["counts"]
@@ -255,6 +470,30 @@ def coverage_markdown(coverage: dict[str, Any]) -> str:
                 ),
             ]
         )
+    unrepresented = coverage.get("unrepresented_active_cves") or []
+    if unrepresented:
+        rows_by_key = {row["key"]: row for row in coverage["plan"]["sources"]}
+        lines.extend(
+            [
+                "",
+                "**Unrepresented active exploitation signals.** "
+                "These CVEs carry active exploitation signals in SentryDigest and appeared in "
+                "input sources for this run, but are not represented in validated findings:",
+                "",
+            ]
+        )
+        for entry in unrepresented:
+            detail_tags = _unrepresented_detail_tags(entry)
+            disp_text = _unrepresented_disposition_detail(entry)
+            source_links = ", ".join(
+                f"[{_label(rows_by_key[key]['publisher'] + ' — ' + rows_by_key[key]['title'])}](<{rows_by_key[key]['url']}>)"
+                for key in entry["source_keys"]
+                if key in rows_by_key
+            )
+            lines.append(
+                f"- **{entry['cve_id']}** ({detail_tags}): {disp_text}. "
+                f"Input sources: {source_links}."
+            )
     lines.extend(
         [
             "",
@@ -293,12 +532,21 @@ def coverage_notice_html(coverage: dict[str, Any]) -> str:
     dropped_notice = (
         f" {len(dropped)} finding(s) omitted after repair failure." if dropped else ""
     )
+    unrepresented = coverage.get("unrepresented_active_cves") or []
+    unrepresented_notice = ""
+    if unrepresented:
+        items = "; ".join(
+            html.escape(_unrepresented_notice_label(entry)) for entry in unrepresented
+        )
+        unrepresented_notice = (
+            f" Active exploitation signal(s) not represented in findings: {items}."
+        )
     return (
         '<p id="source-coverage-notice" class="vendor-guidance" role="note">'
         f"<strong>{heading}.</strong> "
         f"{counts['cited_sources']} of {counts['input_sources']} input sources are cited. "
         f"{counts['review_required_sources']} await review; {counts['rejected_sources']} failed source validation."
-        f"{dropped_notice} "
+        f"{dropped_notice}{unrepresented_notice} "
         '<a href="#source-coverage-and-review">Review source dispositions</a>.</p>'
     )
 
@@ -430,6 +678,37 @@ def coverage_html(
             f"<p><strong>Degraded publication.</strong> {len(dropped)} finding(s) failed validation "
             f"after bounded repair and were omitted: {'; '.join(summary_items)}. "
             "Sources cited only by omitted findings remain unrepresented.</p>"
+        )
+    unrepresented = coverage.get("unrepresented_active_cves") or []
+    if unrepresented:
+        rows_by_key = {row["key"]: row for row in coverage["plan"]["sources"]}
+        items_html: list[str] = []
+        for entry in unrepresented:
+            cve_escaped = html.escape(entry["cve_id"])
+            detail_tags = html.escape(_unrepresented_detail_tags(entry))
+            disp_text = html.escape(_unrepresented_disposition_detail(entry))
+            source_links_html = ", ".join(
+                f'<a href="{html.escape(rows_by_key[key]["url"], quote=True)}" '
+                'target="_blank" rel="noopener noreferrer">'
+                f"{html.escape(rows_by_key[key]['publisher'] + ' — ' + rows_by_key[key]['title'])}</a>"
+                for key in entry["source_keys"]
+                if key in rows_by_key
+            )
+            items_html.append(
+                "<li>"
+                f"<strong>{cve_escaped}</strong> ({detail_tags}): {disp_text}. "
+                f"Input sources: {source_links_html}."
+                "</li>"
+            )
+        parts.append(
+            '<div id="unrepresented-active-cves" class="unrepresented-active-cves" '
+            'role="region" aria-labelledby="unrepresented-active-cves-heading">'
+            '<p id="unrepresented-active-cves-heading">'
+            "<strong>Unrepresented active exploitation signals.</strong> "
+            "These CVEs carry active exploitation signals in SentryDigest and appeared in "
+            "input sources for this run, but are not represented in validated findings:</p>"
+            f'<ul>{"".join(items_html)}</ul>'
+            "</div>"
         )
     if source_connections:
         related_block = _related_threads_html(

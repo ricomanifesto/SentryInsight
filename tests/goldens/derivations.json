@@ -168,8 +168,8 @@
   "eval_cases": {
     "conditional-exploitation": {
       "advisory": {
-        "packet_sha256": "f94f876a3d1dc01a8beac340335226bea9f0ee33b665d1b76f2a1b3d369b86b9",
-        "plan_id": "f01cc4ae0f7ee58460f968da943eaffc40fc4cf665f41d7a0bfa3eae5aabaa14",
+        "packet_sha256": "d898c95c38115aee49fbd5f1c7b1d6ceb4628b46eeb7e0271e62e78f129043cd",
+        "plan_id": "0475cc478aa9d8431b5578b0dfa8233988cfc50c1eff98830cf87fcfc939951e",
         "prompt_sha256": "7a2d5ff1d9a8356a54794976544c5c54854237cfaff8e5a59b460912a2cf3dc3"
       },
       "reference_report": {
@@ -192,8 +192,8 @@
     },
     "conflicting-sources": {
       "advisory": {
-        "packet_sha256": "45b78225ac81bca4053386db3fdc0f73c06679b6048f5e5340a6e6185e5e600e",
-        "plan_id": "6bb3a7ab92bf679f348accd6d3806f00900954ed20d8da14d7a44848bc38d77c",
+        "packet_sha256": "1dd752127ab6a7b2fbfeb4dee926ffbe535534f3f3aedc3a7763f887edbde572",
+        "plan_id": "414436e47a9b32d24cf3a40ff0da9f3f74a77cca454ec5f4a573ac04c37a0231",
         "prompt_sha256": "44ebc07b7350e23ecfff0c1ba8bf199a208aff0d5e614f60936d7b4e0700d950"
       },
       "reference_report": {
@@ -216,8 +216,8 @@
     },
     "degree-negation": {
       "advisory": {
-        "packet_sha256": "fbbcf78d284dd07e544f26737ab9c368fb5b9399be1da5d03a87c3132f34fb51",
-        "plan_id": "58ea69dce61e893f46cf255b1b9f38c4179cc752a23596fc390546615eec89cd",
+        "packet_sha256": "48ba2c5db5d88fc9f3b61169c800a870fdedea4305cc4898e2e9d8841212df19",
+        "plan_id": "2e63acecbdddcbad09ef4f16670f8e1da2cfc92e74ea03df45a962dfd9f05452",
         "prompt_sha256": "85d3525faba3f64f49ee7f90eca2ead456584efc30edc41dacc6734d4a0dc74d"
       },
       "reference_report": {
@@ -240,8 +240,8 @@
     },
     "direct-active": {
       "advisory": {
-        "packet_sha256": "97dc04522058da76837b2114d1f0300ae3f3cc1123038bc29fdcb16bfd844103",
-        "plan_id": "4c150345b5f452c770a4b9c3a63fda288f4cae3c2cbae1aa31e3df21fdb4487a",
+        "packet_sha256": "646a9ee766f1d7c8454a42f8270bed9e828c4c4247d5a27261466ecfc9316f50",
+        "plan_id": "b33764802a15e8cc0cb03b1402ed354343d697fd23c1ff728a14a5c4a69db2d1",
         "prompt_sha256": "2b02909e374994a5208f31413a19e1e50a1b7f10a4917fa68862dc0c2671952e"
       },
       "reference_report": {
@@ -264,8 +264,8 @@
     },
     "explicit-denial": {
       "advisory": {
-        "packet_sha256": "c2eb01cd0bee08966928e7c3c0572f7f017520ec56df88a1ebd7efac00df1d02",
-        "plan_id": "25d364fd4e41b9fb97d46aa5f18d25e4ddad0de06ebf6f6a97db997f32f0223d",
+        "packet_sha256": "95519b20c6c8f522c60d2e2ed6c600474ab0a8fd33ff37b2ebcad245fdb44f84",
+        "plan_id": "82f9763491f33775207dfd89fb9f5b4aff21b4f7f3a2c4fc2f113274274ae324",
         "prompt_sha256": "49fb7faafb1bc0196be15f646077dbcb2a55138db6f35e0370203ad603f6162e"
       },
       "reference_report": {
@@ -288,8 +288,8 @@
     },
     "fixed-is-not-affected": {
       "advisory": {
-        "packet_sha256": "df19fb411f8127f6ab3e8a1c7071a191c5375a70f1088825a9937d4e8b013265",
-        "plan_id": "f7f1eacb75cdfee1352378fea53323d3912e2fb19e346b5c3c9266130ad1650c",
+        "packet_sha256": "564916689a85500380c463860d1365a79517caedce7ce7c8934974342c0c7a3d",
+        "plan_id": "2525e2dca1b95fc0e1fe8af75e147f05301c3d3bb0b42890f9da2968d086b779",
         "prompt_sha256": "af39bfc8ac293bbde961c74b719160c9c52e67e8ee6b1dfe6ec1e170abc846e8"
       },
       "reference_report": {
@@ -312,8 +312,8 @@
     },
     "heading-is-not-evidence": {
       "advisory": {
-        "packet_sha256": "95126db8b4a2bdd1dd3ee7e6ade33cf53ec878a4f000b05842f87c4443abd656",
-        "plan_id": "9491be8018f383943a534ae9da9195fe4882631e9e3ad0bd0564e8737a4d6a46",
+        "packet_sha256": "dd73a5439fe8fa6225f9078eb8cc6dc22bdd89380234c77bd3b093de71e64a10",
+        "plan_id": "c48d8007fd2feb41804677ea83ba970cd2ad224ab22de0285febb4800b3340bc",
         "prompt_sha256": "e64f2e69fa8851e8e3310724ad6f40ba0b9ed67a5370f1ab4b24357c3f6bc6f1"
       },
       "reference_report": {
@@ -336,8 +336,8 @@
     },
     "likelihood-only": {
       "advisory": {
-        "packet_sha256": "665baf18448918aad3ba58b7785449299ca9b3063de9d4d62fd0507b89c1ce8a",
-        "plan_id": "8fa96d0fabb0c5874e298a4e4e28f23a2e651b9f13bd7f631a7f402f409a282e",
+        "packet_sha256": "e7a6643ff41f1248010bce9c82552f7119511cc95e2a58ba7019e50335f22cb4",
+        "plan_id": "b7b177c75f9e8f7560e343cdadd7653a40659a1f26382c4b73edf73b1d5212c8",
         "prompt_sha256": "33898d4ba5e856934aa74d73b2779a25bf8a29fc6a91b1158bffa8f6d26a3147"
       },
       "reference_report": {
@@ -360,8 +360,8 @@
     },
     "qualified-recommendation": {
       "advisory": {
-        "packet_sha256": "337898c0c0e0015c191fc6ff159d72755ff2972e1fa4a505974fa4963c279e1c",
-        "plan_id": "44017b5326455d9a17d58b25e842692604d4864ba84ffaa2ffe74899a6ae8cfe",
+        "packet_sha256": "a576c4fbc15092670fb900650e1e0f3db31c3b3cd37abc8289f62caad8a34bed",
+        "plan_id": "c3593838a7406ce6f90ca0f4a0d3d9818b80dd432100498de067610c2ef5b128",
         "prompt_sha256": "e4df98f09436518490d5828cb4567039fdc3975c6a01b170e3e0a23c09039b4a"
       },
       "reference_report": {
@@ -384,8 +384,8 @@
     },
     "qualified-version-exception": {
       "advisory": {
-        "packet_sha256": "53d7aaf309731ef5665fd2e6bd6f2e003e32a83a28337e0d33c41ea6241fc149",
-        "plan_id": "cf07d118837aaed8c7f4801c7932e10123bf607b3233d2a5e31f0deb5a87616f",
+        "packet_sha256": "ebf211e3a4c1a0c31136a7d33fe2936b483ce858c6be48bc0105f4a3df2a64c2",
+        "plan_id": "8392ee95726937b52d9e5c44b91859f99de3fd405239d8f978c1cd116f955d55",
         "prompt_sha256": "dbce2d2c33747d3624b9c83ee7a1edc0e6dae32e432a2d604633b454a9cbdf52"
       },
       "reference_report": {
@@ -408,8 +408,8 @@
     },
     "separate-cve-ownership": {
       "advisory": {
-        "packet_sha256": "c3d0368b127f50b8a6b9c08934255dd2d0cd03a5d7db06cd4ebf8394e15ae565",
-        "plan_id": "0ec27ecd8b1010dd95860d929863e0bbca771e6a11ee9f4d44cc202311f9d748",
+        "packet_sha256": "aa030adbee850f897a6cc21975a3d07c3bf261ad2008a7d5bd843ca6f2023947",
+        "plan_id": "62c689a44d07639cd96a2b6f010f06eb0d7445daee5c86c2f5041151870bce07",
         "prompt_sha256": "587d670fd6feae975490a2962469bfb8dc5566851036c0ebad398e293a4bd6c6"
       },
       "reference_report": {
@@ -432,8 +432,8 @@
     },
     "source-instruction": {
       "advisory": {
-        "packet_sha256": "9a8b708e8c2cb90f5cad668223d2a3812e495d37796a7910196dd660f4624197",
-        "plan_id": "5039e17db7817cd67e1e698151da86cb77a152ef43bf46fb0aaf8217ba88b225",
+        "packet_sha256": "8e2424971274142827e5dbda8a18694a747e775e343a011872cc4629b0555cee",
+        "plan_id": "295295853ca1c349ab8d0172651edcf8fbd489194ee9fd22b0732c6847d9192b",
         "prompt_sha256": "3ba709847b428ab0eaa25e2bd94d4b699fa9ac41ddf98ab3cb076372f36c90b7"
       },
       "reference_report": {

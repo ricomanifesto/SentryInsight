@@ -467,8 +467,19 @@ async def generate_report(
         reporting_catalog = plan.eligible_catalog
         # Only a draft from this run's own unverified original request may be
         # repaired; paid verification never repairs.
+        signals_payload = (
+            analysis_results.get("exploitation_signals")
+            if analysis_results.get("exploitation_signals") is not None
+            else state.get("exploitation_signals")
+        )
+        resolve_results = (
+            {**analysis_results, "exploitation_signals": signals_payload}
+            if signals_payload is not None
+            and "exploitation_signals" not in analysis_results
+            else analysis_results
+        )
         outcome = await validate_and_repair_report(
-            analysis_results=analysis_results,
+            analysis_results=resolve_results,
             plan=plan,
             config=config,
             advisory=advisory,

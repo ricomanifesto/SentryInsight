@@ -404,6 +404,7 @@ def test_production_publisher_snapshot_carries_the_grounding_mode():
 def test_strict_resolver_refuses_an_advisory_review_plan():
     from src.core.reviewed_report import analysis_review_plan
     from src.core.source_review import (
+        ADVISORY_V3_POLICY_VERSION,
         LEGACY_ADVISORY_POLICY_VERSION,
         plan_reporting_catalog,
         prepare_source_review,
@@ -417,24 +418,26 @@ def test_strict_resolver_refuses_an_advisory_review_plan():
     with pytest.raises(SourceReviewError, match="source_review_plan_mismatch"):
         analysis_review_plan(result)
 
-    # Legacy policy_version == 2 advisory packets replay cleanly under advisory=True
-    # and remain rejected under advisory=False.
+    # Legacy policy_version 2 and 3 advisory packets replay cleanly under
+    # advisory=True and remain rejected under advisory=False.
     catalog = build_reporting_catalog(articles)
-    legacy_plan = plan_reporting_catalog(
-        catalog,
-        {key: [] for key in catalog},
-        advisory=True,
-        policy_version=LEGACY_ADVISORY_POLICY_VERSION,
-    )
-    legacy_result = {
-        **prepared_result(articles),
-        PLAN_KEY: legacy_plan.packet,
-    }
-    assert (
-        analysis_review_plan(legacy_result, advisory=True).packet == legacy_plan.packet
-    )
-    with pytest.raises(SourceReviewError, match="source_review_plan_mismatch"):
-        analysis_review_plan(legacy_result, advisory=False)
+    for archived_policy in (LEGACY_ADVISORY_POLICY_VERSION, ADVISORY_V3_POLICY_VERSION):
+        legacy_plan = plan_reporting_catalog(
+            catalog,
+            {key: [] for key in catalog},
+            advisory=True,
+            policy_version=archived_policy,
+        )
+        legacy_result = {
+            **prepared_result(articles),
+            PLAN_KEY: legacy_plan.packet,
+        }
+        assert (
+            analysis_review_plan(legacy_result, advisory=True).packet
+            == legacy_plan.packet
+        )
+        with pytest.raises(SourceReviewError, match="source_review_plan_mismatch"):
+            analysis_review_plan(legacy_result, advisory=False)
 
 
 @pytest.mark.parametrize(
@@ -778,7 +781,7 @@ def test_policy_v3_preserves_version_collection_error_cohort_as_unresolved():
         "peer-alert",
     )
     plan = prepare_source_review([broken_table, peer], advisory=True)
-    assert plan.packet["policy_version"] == ADVISORY_POLICY_VERSION == 3
+    assert plan.packet["policy_version"] == ADVISORY_POLICY_VERSION == 4
     key_broken = reporting_key(broken_table["link"])
     key_peer = reporting_key(peer["link"])
     assert set(plan.eligible_keys) == {key_broken, key_peer}
