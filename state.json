@@ -693,6 +693,12 @@
       "run_attempt": "1",
       "run_id": "48246399079",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "run:48246399079",
+      "at": "2026-12-09T06:53:00.818Z",
+      "run_id": "48246399079",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
