@@ -706,6 +706,12 @@
       "outcome": "failed",
       "run_id": "48246399079",
       "stage": "unresolved"
+    },
+    {
+      "admission_key": "run:48246399079",
+      "at": "2026-12-09T12:29:27.895Z",
+      "run_id": "48301128570",
+      "stage": "readmitted"
     }
   ],
   "schema_version": 2,
