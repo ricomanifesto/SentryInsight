@@ -644,6 +644,12 @@
       "outcome": "failed",
       "run_id": "48196881634",
       "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:e78cfa8a4edb04eb1ada04c2f14ffd5f277357c0",
+      "at": "2026-12-09T06:33:30.635Z",
+      "run_id": "48243923827",
+      "stage": "readmitted"
     }
   ],
   "schema_version": 2,
