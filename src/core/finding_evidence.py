@@ -31,6 +31,8 @@ from .reporting import (
     normalize_reporting_url,
 )
 
+_MARKDOWN_PARSER = MarkdownIt("commonmark")
+
 DETAIL_FIELDS = (
     "Affected Versions",
     "Exceptions",
@@ -479,7 +481,7 @@ class SourceEvidence:
         lines = self.content.splitlines()
         blocks = list(lines)
         item_depth = 0
-        for token in MarkdownIt("commonmark").parse(self.content):
+        for token in _MARKDOWN_PARSER.parse(self.content):
             owns_block = False
             if token.type == "list_item_open":
                 owns_block = item_depth == 0
@@ -729,7 +731,7 @@ def _partition_detail_spans(source: Any, cves: Sequence[str]) -> DetailScope:
 BOUNDARY = DetailSpan("", "boundary")
 
 
-@lru_cache(maxsize=512)
+@lru_cache(maxsize=8192)
 def _partition_content_spans(content: str, cves: tuple[str, ...]) -> DetailScope:
     # A scope is a filter over the source's evidence rows: only ownership,
     # selection and the recommendation-scope check depend on the CVEs asked
@@ -744,16 +746,25 @@ def _partition_content_spans(content: str, cves: tuple[str, ...]) -> DetailScope
         and evidence.cve_set <= wanted
     )
     # Boundaries prevent version-list context crossing sources or excluded spans.
-    result = [BOUNDARY]
-    unaccounted = [BOUNDARY]
+    boundary = BOUNDARY
+    result = [boundary]
+    unaccounted = [boundary]
+    result_append = result.append
+    unaccounted_append = unaccounted.append
     for row in evidence.spans:
         span, owner = row.span, row.owner
         if span.role == "boundary":
-            result.append(BOUNDARY)
-            unaccounted.append(BOUNDARY)
+            result_append(boundary)
+            unaccounted_append(boundary)
             continue
         if row.table_scope is not None:
             scope = row.table_scope
+            if scope.kind == "opaque":
+                if row.role_error is not None:
+                    raise copy.copy(row.role_error)
+                result_append(boundary)
+                unaccounted_append(span)
+                continue
             conflict = bool(row.cves and not row.cves <= scope.cves)
             selected = (
                 scope.kind == "cves"
@@ -779,16 +790,16 @@ def _partition_content_spans(content: str, cves: tuple[str, ...]) -> DetailScope
                     code="ambiguous_recommendation_scope",
                     field="Recommended Actions",
                 )
-            result.append(span if selected else BOUNDARY)
-            unaccounted.append(span if not selected and not foreign else BOUNDARY)
+            result_append(span if selected else boundary)
+            unaccounted_append(span if not selected and not foreign else boundary)
             continue
         owned = not wanted or bool(
             owner and owner <= wanted or not owner and source_owned
         )
         if span.role == "heading":
-            result.append(span if owned else BOUNDARY)
-            unaccounted.append(
-                span if not owned and (not owner or bool(owner & wanted)) else BOUNDARY
+            result_append(span if owned else boundary)
+            unaccounted_append(
+                span if not owned and (not owner or bool(owner & wanted)) else boundary
             )
             continue
         if row.role_error is not None:
@@ -808,7 +819,7 @@ def _partition_content_spans(content: str, cves: tuple[str, ...]) -> DetailScope
                 code="ambiguous_recommendation_scope",
                 field="Recommended Actions",
             )
-        result.append(span if selected else BOUNDARY)
+        result_append(span if selected else boundary)
         conflicting_owner = bool(owner and mentioned and not mentioned <= owner)
         proven_foreign = (
             bool(owner and not owner & wanted and not conflicting_owner)
@@ -820,10 +831,10 @@ def _partition_content_spans(content: str, cves: tuple[str, ...]) -> DetailScope
                 and not row.foreign_assertion & wanted
             )
         )
-        unaccounted.append(
+        unaccounted_append(
             span
             if conflicting_owner or (not selected and not proven_foreign)
-            else BOUNDARY
+            else boundary
         )
     return DetailScope(tuple(result), tuple(unaccounted))
 
@@ -1858,7 +1869,7 @@ def _rendered_statements(text: str) -> list[ExploitationStatement]:
     # Check reader-visible Markdown text so emphasis/entities cannot split a
     # claim into a form that the evidence guard fails to recognize.
     blocks = []
-    for token in MarkdownIt("commonmark").parse(text):
+    for token in _MARKDOWN_PARSER.parse(text):
         if token.type == "inline":
             blocks.append(_rendered_text(token.children or []))
         elif token.type in {"fence", "code_block"}:
@@ -1886,6 +1897,10 @@ def collect_affected_version_constraints(
     known_version_list = False
     range_target: list[str] | None = None
     for span in detail_spans:
+        if span.role == "boundary":
+            list_state = "none"
+            range_target = None
+            continue
         line = _version_source_text(span.text) if span.role == "body" else span.text
         if not line and span.role == "body" and extract_cve_ids(span.text):
             continue

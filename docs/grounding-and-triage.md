@@ -301,6 +301,28 @@ sources, so removing negative or conflicting evidence cannot change a finding's
 assessment. The eligible subset must reproduce the full-catalog evidence
 assessments exactly.
 
+Before per-CVE detail and version-reference scoping runs, source review
+deterministically quarantines any single source that exceeds `MAX_SOURCE_CVES`
+(`64` distinct CVE identifiers, reason `source_cve_limit_exceeded`) or any
+multi-CVE source (`2` or more distinct CVEs) that exceeds
+`MAX_SOURCE_CONTENT_CHARS` (`65,536` characters of source content, reason
+`source_content_limit_exceeded`) without truncating source text or capping
+`source_links`; single-scope (`0` or `1` CVE) long articles remain governed
+directly by `analysis.max_input_tokens`. Each bulk-quarantined source retains
+its full metadata row and
+emits a single blocked scope entry (`source_rejected`, disclosed as **Rejected
+by source validation** in host-owned coverage) rather than expanding thousands
+of per-CVE scopes, keeping review packets within the 1 MiB canonical-JSON bound
+and preventing oversized vulnerability rollups or raw feed dumps from exhausting
+the prompt budget. Under strict source review (`policy_version = 1`),
+bulk-quarantined sources remain part of full transitive shared-CVE cohort
+closure so peers sharing any CVE are held or rejected together. Under advisory
+grounding (`policy_version = 2`), each bulk-quarantined source forms an isolated
+singleton cohort so focused peer advisories remain eligible while non-bulk peers
+still close shared-CVE cohorts among themselves; 30-day cross-report connections
+likewise use only explicit `metadata_cves` for bulk-quarantined rows instead of
+their unanalyzed catalog-body CVE lists.
+
 Only eligible sources enter the model prompt. Every generated finding must pass
 all existing reference, grounding, content, and artifact checks. A finding that
 fails a repairable rule gets up to three informed repair requests, each carrying

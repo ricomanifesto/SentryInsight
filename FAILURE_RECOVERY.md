@@ -169,6 +169,21 @@ are validated without truncation or weakened grounding. A real packet overflow
 fails before generation with `review_packet_size_limit_exceeded`, which the
 bounded diagnostic receipt preserves.
 
+Before per-CVE scope expansion, source review also applies deterministic
+single-source bounds without truncating source bodies: sources with more than
+`64` distinct CVEs (`MAX_SOURCE_CVES`, `source_cve_limit_exceeded`) or multi-CVE
+sources (`2` or more distinct CVEs) with more than `65,536` content characters
+(`MAX_SOURCE_CONTENT_CHARS`, `source_content_limit_exceeded`) are quarantined
+with a single blocked scope entry (`source_rejected`) instead of expanding
+per-CVE scopes, preserving the 1 MiB packet ceiling and prompt token budget;
+single-scope (`0` or `1` CVE) long articles remain governed directly by
+`analysis.max_input_tokens`. Strict review (`policy_version = 1`)
+closes shared-CVE cohorts across bulk-quarantined sources, whereas advisory
+grounding (`policy_version = 2`) isolates each bulk-quarantined source into its
+own singleton cohort (`Rejected by source validation`) so focused peer articles
+stay eligible. Both bulk-quarantine reason codes are allowlisted in bounded
+diagnostic receipts.
+
 Completed-run history projections likewise preserve full metadata lists within
 their existing per-item, 320 KiB escaped-record and 8 MiB request limits.
 Ordinary admissions and scheduled bundles retain their 64-item list cap. Update

@@ -52,6 +52,7 @@ SOURCE_CODES = frozenset("""
     quarantined_or_unknown_reporting_source review_candidate_missing_findings
     source_review_plan_mismatch source_review_plan_missing source_review_required
     source_review_fingerprint_mismatch
+    source_cve_limit_exceeded source_content_limit_exceeded
     invalid_reporting_field_count invalid_reporting_source_syntax
     unknown_reporting_source quarantined_reporting_source duplicate_reporting_source
     """.split())

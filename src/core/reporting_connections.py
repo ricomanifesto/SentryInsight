@@ -19,6 +19,7 @@ from .reporting import (
     reporting_fragment,
     reporting_key,
 )
+from .source_review import BULK_QUARANTINE_REASONS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONTRACT_PATH = REPO_ROOT / "contracts" / "reporting-connections-v1.json"
@@ -111,6 +112,7 @@ SINGULAR_SKIP_SUFFIXES = (
     "ms",
 )
 ES_PLURAL_SUFFIXES = ("ches", "shes", "xes", "zes", "sses")
+MAX_SHARED_CVE_LABEL_TERMS = 16
 
 
 @dataclass(frozen=True)
@@ -544,6 +546,10 @@ class SourceConnection:
         if self.basis == "cites_prior_source":
             return "cites earlier report source"
         if self.basis == "same_cve":
+            if len(self.shared_terms) > MAX_SHARED_CVE_LABEL_TERMS:
+                shown = ", ".join(self.shared_terms[:MAX_SHARED_CVE_LABEL_TERMS])
+                remaining = len(self.shared_terms) - MAX_SHARED_CVE_LABEL_TERMS
+                return f"shared CVE ({shown}, +{remaining} more)"
             return f"shared CVE ({', '.join(self.shared_terms)})"
         return f"related 30-day thread · shared terms: {', '.join(self.shared_terms)}"
 
@@ -778,7 +784,19 @@ def _items_from_artifact(
             continue
         key = row.get("key")
         source_key = key if isinstance(key, str) and key else None
-        raw_cves = row.get("cves") if isinstance(row.get("cves"), list) else ()
+        raw_reasons = row.get("reason_codes")
+        is_bulk_quarantined = isinstance(raw_reasons, (list, tuple)) and bool(
+            {reason for reason in raw_reasons if isinstance(reason, str)}
+            & BULK_QUARANTINE_REASONS
+        )
+        if is_bulk_quarantined:
+            raw_cves = (
+                row.get("metadata_cves")
+                if isinstance(row.get("metadata_cves"), list)
+                else ()
+            )
+        else:
+            raw_cves = row.get("cves") if isinstance(row.get("cves"), list) else ()
         raw_links = row.get("links") if isinstance(row.get("links"), list) else ()
         try:
             resolved_key = source_key or reporting_key(url)

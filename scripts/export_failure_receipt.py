@@ -8,8 +8,79 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.core.failure_receipt import read_receipt, write_receipt
+from src.core.failure_receipt import STATUSES, read_receipt, write_receipt
 from src.core import exploitation_triage
+from src.core.validation_diagnostics import sanitize_diagnostic
+
+_RETRY_ACTIONS = frozenset(
+    {
+        "reconcile",
+        "stop",
+        "repair_required",
+        "review_required",
+        "retry_after",
+        "recover_publication",
+    }
+)
+_RETRY_REASONS = frozenset(
+    {
+        "request_outcome_unknown",
+        "response_received",
+        "permanent_rejection",
+        "retry_after_exceeds_budget",
+        "attempt_budget_exhausted",
+        "transient_rejection",
+        "run_not_terminal",
+        "source_review_required",
+        "unclassified_failure",
+        "publication_failed",
+        "validation_or_configuration_failed",
+        "run_completed",
+    }
+)
+
+
+def _format_outcome_summary(receipt: dict) -> str:
+    """Format bounded pre-attempt failure diagnostics for the GitHub step summary."""
+    raw_diagnostic = receipt.get("diagnostic")
+    raw_status = receipt.get("status")
+    if not isinstance(raw_diagnostic, dict) and raw_status != "failed":
+        return ""
+    status = (
+        raw_status
+        if type(raw_status) is str and raw_status in STATUSES
+        else "uncertain"
+    )
+    diagnostic = sanitize_diagnostic(
+        dict(raw_diagnostic) if isinstance(raw_diagnostic, dict) else None
+    )
+    codes = ", ".join(f"`{code}`" for code in diagnostic["codes"])
+    lines = [
+        "### Generation Outcome",
+        "",
+        f"- Status: `{status}`",
+        f"- Stage: `{diagnostic['stage']}`",
+        f"- Codes: {codes}",
+    ]
+    retry = receipt.get("retry")
+    if isinstance(retry, dict):
+        raw_action = retry.get("action")
+        raw_reason = retry.get("reason")
+        action = (
+            raw_action
+            if type(raw_action) is str and raw_action in _RETRY_ACTIONS
+            else None
+        )
+        reason = (
+            raw_reason
+            if type(raw_reason) is str and raw_reason in _RETRY_REASONS
+            else None
+        )
+        if action and reason:
+            lines.append(f"- Action: `{action}` (`{reason}`)")
+        elif action:
+            lines.append(f"- Action: `{action}`")
+    return "\n".join(lines) + "\n"
 
 
 def format_attempts_summary(receipt: dict) -> str:
@@ -17,7 +88,7 @@ def format_attempts_summary(receipt: dict) -> str:
     attempts = receipt.get("attempts") or []
     dropped = receipt.get("dropped_findings") or []
     if not attempts and not dropped:
-        return ""
+        return _format_outcome_summary(receipt)
     lines = ["### Generation Attempts", ""]
     if attempts:
         lines.extend(

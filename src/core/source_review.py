@@ -35,13 +35,21 @@ PLAN_KEY = "source_review_plan"
 SOFT_REASONS = frozenset(
     {"unowned_version_evidence", "unresolved_version_assertion", "version_clause_error"}
 )
-HARD_REASONS = frozenset(
-    {
-        "version_collection_error",
-        "empty_version_list",
-        "contradictory_version_constraints",
-        "unresolved_scope_not_eligible",
-    }
+MAX_SOURCE_CVES = 64
+MAX_SOURCE_CONTENT_CHARS = 65_536
+BULK_QUARANTINE_REASONS = frozenset(
+    {"source_cve_limit_exceeded", "source_content_limit_exceeded"}
+)
+HARD_REASONS = (
+    frozenset(
+        {
+            "version_collection_error",
+            "empty_version_list",
+            "contradictory_version_constraints",
+            "unresolved_scope_not_eligible",
+        }
+    )
+    | BULK_QUARANTINE_REASONS
 )
 STATES = {"eligible": 0, "review_required": 1, "source_rejected": 2}
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -97,10 +105,21 @@ def _scope_state(
     return held if state == "unresolved" else "eligible"
 
 
-def _cohorts(rows: Sequence[Mapping[str, Any]]) -> list[list[str]]:
+def _is_bulk_quarantined_row(row: Mapping[str, Any]) -> bool:
+    return bool(set(row.get("reason_codes") or ()) & BULK_QUARANTINE_REASONS)
+
+
+def _cohorts(
+    rows: Sequence[Mapping[str, Any]], policy_version: int = POLICY_VERSION
+) -> list[list[str]]:
     by_key = {row["key"]: row for row in rows}
-    pending = set(by_key)
-    groups = []
+    groups: list[list[str]] = []
+    isolated: set[str] = set()
+    if policy_version == ADVISORY_POLICY_VERSION:
+        isolated = {key for key, row in by_key.items() if _is_bulk_quarantined_row(row)}
+        for key in sorted(isolated):
+            groups.append([key])
+    pending = set(by_key) - isolated
     while pending:
         seed = min(pending)
         members = {seed}
@@ -143,7 +162,7 @@ def _apply_dispositions(
             }
         )
     by_key = {row["key"]: row for row in rows}
-    for cohort in _cohorts(rows):
+    for cohort in _cohorts(rows, policy_version):
         state = max(
             (by_key[key]["direct_state"] for key in cohort), key=STATES.__getitem__
         )
@@ -381,31 +400,52 @@ def _plan_reporting_catalog(
     _require(set(catalog) == set(metadata_cves), "invalid_source_metadata")
     _require(len(catalog) <= MAX_SOURCES, "review_input_limit_exceeded")
     ordered = {key: catalog[key] for key in sorted(catalog)}
-    full_context = build_finding_detail_context(ordered)
-    normalized_metadata = {key: _cve_list(metadata_cves[key]) for key in ordered}
-    identities = _source_cve_identities(ordered, normalized_metadata)
-    rows = []
-    for key, source in ordered.items():
-        extra = normalized_metadata[key]
+    for source in ordered.values():
         _require(bool(source.content.strip()), "missing_source_content")
         _require(source.content_kind in {"article", "feed"}, "invalid_source_metadata")
+    normalized_metadata = {key: _cve_list(metadata_cves[key]) for key in ordered}
+    identities = _source_cve_identities(ordered, normalized_metadata)
+    bulk_reasons_by_key: dict[str, list[str]] = {}
+    for key, source in ordered.items():
+        reasons: list[str] = []
+        if len(identities[key]) > MAX_SOURCE_CVES:
+            reasons.append("source_cve_limit_exceeded")
+        if len(identities[key]) >= 2 and len(source.content) > MAX_SOURCE_CONTENT_CHARS:
+            reasons.append("source_content_limit_exceeded")
+        if reasons:
+            bulk_reasons_by_key[key] = sorted(reasons)
+    scoped_catalog = {
+        key: source for key, source in ordered.items() if key not in bulk_reasons_by_key
+    }
+    full_context = (
+        build_finding_detail_context(scoped_catalog) if scoped_catalog else []
+    )
+    rows = []
+    content_sha_by_key: dict[str, str] = {}
+    for key, source in ordered.items():
+        extra = normalized_metadata[key]
+        content_sha256 = hashlib.sha256(source.content.encode()).hexdigest()
+        content_sha_by_key[key] = content_sha256
+        detail_items = (
+            []
+            if key in bulk_reasons_by_key
+            else [item for item in full_context if item["source_key"] == key]
+        )
         rows.append(
             {
                 "key": key,
                 "publisher": source.publisher,
                 "title": source.title,
                 "url": source.url,
-                "content_sha256": hashlib.sha256(source.content.encode()).hexdigest(),
-                "detail_evidence_sha256": digest(
-                    [item for item in full_context if item["source_key"] == key]
-                ),
+                "content_sha256": content_sha256,
+                "detail_evidence_sha256": digest(detail_items),
                 "content_kind": source.content_kind,
                 "links": list(source.links),
                 "metadata_cves": extra,
                 "cves": identities[key],
             }
         )
-    full_scopes = _scopes(ordered)
+    full_scopes = _scopes(scoped_catalog) if scoped_catalog else []
     decisions = []
     for scope in full_scopes:
         item = {
@@ -414,6 +454,22 @@ def _plan_reporting_catalog(
             "state": scope.state,
             "reason_codes": list(scope.failure_reasons),
             "evidence_sha256": digest(scope.context()),
+        }
+        item["id"] = digest(item)
+        decisions.append(item)
+    for key, bulk_reasons in bulk_reasons_by_key.items():
+        item = {
+            "cves": [],
+            "source_keys": [key],
+            "state": "blocked",
+            "reason_codes": bulk_reasons,
+            "evidence_sha256": digest(
+                {
+                    "bulk_quarantine": key,
+                    "content_sha256": content_sha_by_key[key],
+                    "reason_codes": bulk_reasons,
+                }
+            ),
         }
         item["id"] = digest(item)
         decisions.append(item)

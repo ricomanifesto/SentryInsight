@@ -5,6 +5,7 @@ schema-4 evidence state and must pass source-bound grounding validation.
 """
 
 from dataclasses import asdict, dataclass, replace
+from functools import lru_cache
 import hashlib
 import json
 import re
@@ -305,6 +306,7 @@ def _unresolved_version_span(span: DetailSpan, constraints: Sequence[str]) -> bo
     return _version_span_reason(span, constraints) is not None
 
 
+@lru_cache(maxsize=16384)
 def _unaccounted_version_evidence(span: DetailSpan) -> bool:
     """Recognize pending evidence without assigning it to a product or CVE."""
     if span.role == "boundary":
@@ -349,13 +351,15 @@ def _scope(
             partition = _partition_detail_spans(source, cves)
             spans = partition.scoped
             pending_context |= any(span.text for span in partition.unaccounted)
-            try:
-                pending_version |= any(
-                    _unaccounted_version_evidence(span)
-                    for span in partition.unaccounted
-                )
-            except EvidenceError:
-                pending_version = True
+            if not pending_version:
+                try:
+                    pending_version = any(
+                        _unaccounted_version_evidence(span)
+                        for span in partition.unaccounted
+                        if span.role != "boundary"
+                    )
+                except EvidenceError:
+                    pending_version = True
             included, exclusions, known_list = collect_affected_version_constraints(
                 spans
             )
@@ -367,17 +371,19 @@ def _scope(
         if known_list and not included and not exclusions:
             failures.add("empty_version_list")
         content_hash = hashlib.sha256(source.content.encode()).hexdigest()
+        collected = [*included, *exclusions]
         after_assertion = False
         for span in spans:
             if span.role != "body":
                 after_assertion = False
-            text = _version_source_text(span.text) if span.role == "body" else ""
+                continue
+            text = _version_source_text(span.text)
             complete = _complete_version_predicate(text) if text else False
             if text and _version_list_cue(text):
                 after_assertion = False
             reason = _version_span_reason(
                 span,
-                [*included, *exclusions],
+                collected,
                 after_complete_assertion=after_assertion,
             )
             if complete:

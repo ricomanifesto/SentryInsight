@@ -270,6 +270,12 @@ async def filter_articles(
                 else "source_review"
             )
             _record_failure(state, stage, [code])
+            diagnostic = sanitize_diagnostic({"stage": stage, "codes": [code]})
+            logger.error(
+                "Article filtering failed: stage=%s codes=%s",
+                diagnostic["stage"],
+                ",".join(diagnostic["codes"]),
+            )
             state["status"] = "failed"
             return state
 
@@ -316,6 +322,12 @@ async def filter_articles(
             "site_publication" if isinstance(exc, PublicationError) else "source_review"
         )
         _record_failure(state, stage, [code])
+        diagnostic = sanitize_diagnostic({"stage": stage, "codes": [code]})
+        logger.error(
+            "Article filtering failed: stage=%s codes=%s",
+            diagnostic["stage"],
+            ",".join(diagnostic["codes"]),
+        )
         state["status"] = "failed"
 
     return state
