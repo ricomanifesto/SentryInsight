@@ -671,6 +671,13 @@
       "at": "2026-12-09T06:33:35.714Z",
       "run_id": "48243923827",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:6f4d142e314b010d1de7b25878a602e3bf3ba4eb",
+      "at": "2026-12-09T06:36:06.498Z",
+      "outcome": "failed",
+      "run_id": "48243923827",
+      "stage": "unresolved"
     }
   ],
   "schema_version": 2,
