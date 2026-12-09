@@ -70,9 +70,13 @@ def test_accepts_canonical_config_and_optional_supported_keys():
     with_optionals["digest_bundle_url"] = (
         "https://sentrydigest.ricomanifesto.com/digest-bundle.json"
     )
+    with_optionals["cve_signals_url"] = (
+        "https://sentrydigest.ricomanifesto.com/cve-signals.json"
+    )
     with_optionals["rss"] = {
         "feed_url": "https://sentrydigest.ricomanifesto.com/feed.xml",
         "digest_bundle_url": "https://sentrydigest.ricomanifesto.com/digest-bundle.json",
+        "cve_signals_url": "https://sentrydigest.ricomanifesto.com/cve-signals.json",
     }
     with_optionals["reports_dir"] = "reports"
     with_optionals["before_date"] = "2026-11-22"

@@ -1,5 +1,5 @@
 import logging
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,6 +43,10 @@ from .article_prompt import (
     format_article_summary as format_article_summary,
 )
 from .exploitation_prompt import ANALYSIS_SYSTEM_PROMPT, build_exploitation_prompt
+from .exploitation_signals import (
+    ExploitationSignalsSnapshot,
+    coerce_exploitation_signals,
+)
 from .prior_coverage import (
     collect_prior_coverage,
     resolve_prior_coverage_before_date,
@@ -109,6 +113,7 @@ async def analyze_exploitation(
     reports_dir: Path | None = None,
     before_date: str | None = None,
     prior_coverage: list[dict[str, object]] | None = None,
+    exploitation_signals: ExploitationSignalsSnapshot | Mapping[str, Any] | None = None,
 ) -> Dict[str, Any]:
     """
     Analyze exploitation-related articles
@@ -128,6 +133,7 @@ async def analyze_exploitation(
             reports_dir=reports_dir,
             before_date=before_date,
             prior_coverage=prior_coverage,
+            exploitation_signals=exploitation_signals,
         )
 
 
@@ -139,6 +145,7 @@ async def _analyze_exploitation(
     reports_dir: Path | None = None,
     before_date: str | None = None,
     prior_coverage: list[dict[str, object]] | None = None,
+    exploitation_signals: ExploitationSignalsSnapshot | Mapping[str, Any] | None = None,
 ) -> Dict[str, Any]:
     logger.info(f"Analyzing exploitation in {len(articles)} articles")
 
@@ -249,7 +256,12 @@ async def _analyze_exploitation(
             ),
         )
     )
-    prompt = build_exploitation_prompt(plan, prior_coverage=resolved_prior_coverage)
+    resolved_signals = coerce_exploitation_signals(exploitation_signals)
+    prompt = build_exploitation_prompt(
+        plan,
+        prior_coverage=resolved_prior_coverage,
+        exploitation_signals=resolved_signals,
+    )
 
     # Estimate token count for logging
     estimated_tokens = len(tokenizer.encode(prompt))
@@ -304,7 +316,7 @@ async def _analyze_exploitation(
             title="SentryInsight exploitation report",
         )
 
-        return {
+        result_payload: Dict[str, Any] = {
             **review_metadata,
             "exploitation_report": exploitation_report,
             "request_metadata": getattr(client, "last_request", None),
@@ -314,6 +326,9 @@ async def _analyze_exploitation(
             "analyzed_article_count": len(articles),
             "cves_identified": list(all_cves),
         }
+        if resolved_signals is not None:
+            result_payload["exploitation_signals"] = resolved_signals.to_dict()
+        return result_payload
     except OpenCodeUnavailable as e:
         logger.warning(f"Skipping exploitation analysis: {e}")
         return {

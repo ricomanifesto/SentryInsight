@@ -1,11 +1,11 @@
 """Conservative recovery and ordering for fresh report severity fields."""
 
 from collections import defaultdict
+from collections.abc import Collection, Mapping
 import re
-from typing import Mapping
 
 from .finding_evidence import source_evidence
-from .report_findings import report_findings
+from .report_findings import FindingRow, report_findings
 from .reporting import ReportingSource
 
 _NAMED = r"(?P<severity>critical|high|medium|low)"
@@ -102,18 +102,39 @@ def restore_source_severity(
     return table.render(edits), len(edits)
 
 
-def critical_first(report: str) -> str:
-    """Stably partition the already-validated finding blocks, preserving slugs."""
+def critical_first(report: str, *, going_wild_cves: Collection[str] = ()) -> str:
+    """Stably partition validated finding blocks, preserving slugs.
+
+    All Critical findings appear first. Within Critical findings, active/observed
+    exploitation status (and attested ``going_wild`` CVEs when supplied) sort
+    ahead of potential/unknown Critical findings while preserving deterministic
+    relative order within each tier.
+    """
     table = report_findings(report)
     if len(table.rows) < 2:
         return report
+    wild_set = {cve.strip().upper() for cve in going_wild_cves}
+
+    def _critical_priority(row: FindingRow) -> tuple[int, int]:
+        status = row.fields().get("Exploitation Status", "").lower()
+        is_active = status in {"active", "observed"}
+        is_wild = bool(wild_set.intersection(row.cves))
+        if is_wild and is_active:
+            return (0, 0)
+        if is_active:
+            return (0, 1)
+        if is_wild:
+            return (1, 0)
+        return (2, 0)
+
     critical = [
         row
         for row in table.rows
         if row.fields().get("Severity", "").lower() == "critical"
     ]
     critical_set = set(critical)
-    ordered = critical + [row for row in table.rows if row not in critical_set]
+    ordered_critical = sorted(critical, key=_critical_priority)
+    ordered = ordered_critical + [row for row in table.rows if row not in critical_set]
     if tuple(ordered) == table.rows:
         return report
 

@@ -144,8 +144,8 @@ def test_bulk_quarantine_constants_and_diagnostic_codes():
     assert BULK_QUARANTINE_REASONS <= SOURCE_CODES
     assert BULK_QUARANTINE_REASONS <= WORKFLOW_CODES
     assert POLICY_VERSION == 1
-    assert ADVISORY_POLICY_VERSION == 2
-    assert POLICY_VERSIONS == frozenset({1, 2})
+    assert ADVISORY_POLICY_VERSION == 3
+    assert POLICY_VERSIONS == frozenset({1, 2, 3})
     for code in sorted(BULK_QUARANTINE_REASONS):
         diag = validation_diagnostic("source_review", SourceReviewError(code))
         assert diag["codes"] == [code]
@@ -366,7 +366,11 @@ def test_advisory_mode_still_closes_cohorts_among_non_bulk_sources():
         target_bytes=5_000,
         extra_cves=(cve_a,),
     )
-    hard_bad = source("Affected versions:", "hard-bad")
+    hard_bad = source(
+        "Affected versions: Gateway 7\n\n"
+        "Affected versions: users of Gateway 7 are not affected",
+        "hard-bad",
+    )
     hard_bad["cves"] = [cve_a]
     peer = source(f"{cve_a} is actively exploited.", "peer")
     independent = source("CVE-2026-39999 is actively exploited.", "independent")

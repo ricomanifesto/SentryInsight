@@ -9,6 +9,10 @@ from .article_prompt import format_article_summary
 from .cve import extract_cve_ids
 from .derivations import derivation_scope
 from .exploitation_coverage import collect_exploitation_relevant_prompt_cves
+from .exploitation_signals import (
+    ExploitationSignalsSnapshot,
+    coerce_exploitation_signals,
+)
 from .finding_evidence import (
     EvidenceError,
     disambiguate_duplicate_finding_slugs,
@@ -47,7 +51,7 @@ from .source_coverage import (
     visible_candidate_text,
 )
 from .source_review import (
-    ADVISORY_POLICY_VERSION,
+    ADVISORY_POLICY_VERSIONS,
     PLAN_KEY,
     SourceReviewError,
     SourceReviewPlan,
@@ -94,12 +98,18 @@ def analysis_review_plan(
         catalog = deserialize_reporting_catalog(result.get("reporting_sources", []))
     except (ReportingGroundingError, TypeError, KeyError):
         raise SourceReviewError("invalid_review_input_catalog") from None
-    # An advisory resolver also accepts a strict plan (a subset of what it
-    # would admit); a strict resolver never accepts an advisory plan.
-    planned_advisory = supplied["policy_version"] == ADVISORY_POLICY_VERSION
+    # An advisory resolver accepts strict (v1), legacy advisory (v2), and
+    # current advisory (v3) plans; a strict resolver never accepts an advisory plan.
+    planned_policy = supplied["policy_version"]
+    planned_advisory = planned_policy in ADVISORY_POLICY_VERSIONS
     if planned_advisory and not advisory:
         raise SourceReviewError("source_review_plan_mismatch")
-    plan = plan_reporting_catalog(catalog, metadata, advisory=planned_advisory)
+    plan = plan_reporting_catalog(
+        catalog,
+        metadata,
+        advisory=planned_advisory,
+        policy_version=planned_policy,
+    )
     if plan.packet != supplied:
         raise SourceReviewError("source_review_plan_mismatch")
     return plan
@@ -172,6 +182,7 @@ def resolve_reviewed_analysis(
     on_stage: Callable[[str], None] | None = None,
     advisory: bool = False,
     dropped_findings: Sequence[dict[str, Any]] = (),
+    exploitation_signals: ExploitationSignalsSnapshot | Mapping[str, Any] | None = None,
 ) -> ReviewedReport:
     """Validate every finding; optionally observe fixed stage names, never text.
 
@@ -186,6 +197,7 @@ def resolve_reviewed_analysis(
             on_stage=on_stage,
             advisory=advisory,
             dropped_findings=dropped_findings,
+            exploitation_signals=exploitation_signals,
         )
 
 
@@ -222,6 +234,7 @@ def _resolve_reviewed_analysis(
     on_stage: Callable[[str], None] | None,
     advisory: bool,
     dropped_findings: Sequence[dict[str, Any]] = (),
+    exploitation_signals: ExploitationSignalsSnapshot | Mapping[str, Any] | None = None,
 ) -> ReviewedReport:
     from .validation_diagnostics import severity_advisory, validation_diagnostic
 
@@ -313,8 +326,18 @@ def _resolve_reviewed_analysis(
         )
         # Source identity stays blocking even when grounding is advisory.
         validate_vendor_links(canonical, catalog)
+    resolved_signals = coerce_exploitation_signals(
+        exploitation_signals
+        if exploitation_signals is not None
+        else result.get("exploitation_signals")
+    )
     try:
-        validate_finding_evidence(canonical, catalog)
+        if resolved_signals is not None:
+            validate_finding_evidence(
+                canonical, catalog, exploitation_signals=resolved_signals
+            )
+        else:
+            validate_finding_evidence(canonical, catalog)
     except EvidenceError as exc:
         if not advisory:
             raise
@@ -378,8 +401,11 @@ def _resolve_reviewed_analysis(
     # Keep finding positions stable until artifact validation succeeds. A
     # reordered draft would direct bounded repairs at the wrong raw finding.
     parse_report_artifact(front_matter + resolved.strip() + footer)
-    resolved = critical_first(resolved)
-    canonical = critical_first(canonical)
+    going_wild = (
+        resolved_signals.going_wild_cves if resolved_signals is not None else ()
+    )
+    resolved = critical_first(resolved, going_wild_cves=going_wild)
+    canonical = critical_first(canonical, going_wild_cves=going_wild)
     source = front_matter + resolved.strip() + footer
     return ReviewedReport(
         resolved, coverage, catalog, source, canonical, tuple(advisories)

@@ -437,7 +437,7 @@ def test_advisory_policy_admits_soft_held_sources_and_their_cohort():
     assert len(strict.eligible_keys) == 1
     plan = prepare_source_review(inputs, advisory=True)
     rows = by_url(plan)
-    assert plan.packet["policy_version"] == 2
+    assert plan.packet["policy_version"] == 3
     assert {row["state"] for row in rows.values()} == {"eligible"}
     # Reasons stay recorded; only the disposition changes.
     assert (
@@ -450,10 +450,55 @@ def test_advisory_policy_admits_soft_held_sources_and_their_cohort():
     assert plan.packet["plan_id"] != strict.packet["plan_id"]
 
 
+def test_advisory_policy_v3_admits_version_collection_and_empty_list_and_preserves_peers():
+    from src.core.source_review import (
+        ADVISORY_POLICY_VERSION,
+        LEGACY_ADVISORY_POLICY_VERSION,
+        plan_reporting_catalog,
+    )
+    from src.core.reporting import build_reporting_catalog
+
+    empty_list_src = source(
+        f"{A} is actively exploited.\n\nAffected versions:", "empty"
+    )
+    peer_empty = source(f"{A} is actively exploited in the wild.", "peer-empty")
+    # Ambiguous version continuation raises EvidenceError during collection -> version_collection_error.
+    collection_err_src = source(
+        f"{B} is actively exploited.\n\n"
+        "Affected versions are Example Server 2.3 and successor releases.",
+        "col-err",
+    )
+    peer_col_err = source(f"{B} is actively exploited in attacks.", "peer-col-err")
+    articles = [empty_list_src, peer_empty, collection_err_src, peer_col_err]
+
+    # Strict (v1) rejects both cohorts.
+    strict_plan = prepare_source_review(articles, advisory=False)
+    assert strict_plan.packet["policy_version"] == 1
+    assert strict_plan.eligible_keys == ()
+
+    # Legacy advisory (v2) still rejects both cohorts for backward compatibility.
+    catalog = build_reporting_catalog(articles)
+    metadata = {key: [] for key in catalog}
+    legacy_plan = plan_reporting_catalog(
+        catalog, metadata, advisory=True, policy_version=LEGACY_ADVISORY_POLICY_VERSION
+    )
+    assert legacy_plan.packet["policy_version"] == 2
+    assert legacy_plan.eligible_keys == ()
+    assert validate_review_packet(legacy_plan.packet) == legacy_plan.packet
+
+    # New advisory (v3) admits both sources and their peers as eligible.
+    advisory_plan = prepare_source_review(articles, advisory=True)
+    assert advisory_plan.packet["policy_version"] == ADVISORY_POLICY_VERSION == 3
+    rows = by_url(advisory_plan)
+    assert set(advisory_plan.eligible_keys) == {row["key"] for row in rows.values()}
+    assert "empty_version_list" in rows["empty"]["reason_codes"]
+    assert "version_collection_error" in rows["col-err"]["reason_codes"]
+    assert validate_review_packet(advisory_plan.packet) == advisory_plan.packet
+
+
 @pytest.mark.parametrize(
     "content",
     [
-        "Affected versions:",
         "Affected versions: Gateway 7\n\n"
         "Affected versions: users of Gateway 7 are not affected",
     ],
@@ -473,6 +518,6 @@ def test_packet_cannot_change_policy_without_matching_dispositions():
     forged["policy_version"] = 1
     with pytest.raises(SourceReviewError):
         validate_review_packet(forged)
-    forged["policy_version"] = 3
+    forged["policy_version"] = 4
     with pytest.raises(SourceReviewError):
         validate_review_packet(forged)

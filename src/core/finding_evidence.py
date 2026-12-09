@@ -12,7 +12,7 @@ import copy
 from functools import cached_property, lru_cache
 import hashlib
 import re
-from typing import Any, Literal, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
@@ -30,6 +30,9 @@ from .reporting import (
     ReportingSource,
     normalize_reporting_url,
 )
+
+if TYPE_CHECKING:
+    from .exploitation_signals import ExploitationSignalsSnapshot
 
 _MARKDOWN_PARSER = MarkdownIt("commonmark")
 
@@ -68,7 +71,13 @@ def _heading_detail_roles(text: str) -> tuple[str, ...]:
 
 
 NEGATIVE = re.compile(
-    r"\b(?:exploit\w* (?:has |have |is |was |were )?not (?:yet |been )*(?:observed|detected|confirmed)|no (?:known exploitation|evidence|signs?|reports?|exploitation)|(?:not|never) (?:yet |been |being |actively |publicly |known to be |observed to be )*(?:exploit\w*|weaponiz\w*)|(?:has|have) not been (?:actively )?(?:exploit\w*|weaponiz\w*)|without (?:evidence|reports?) of exploitation)\b",
+    r"\b(?:exploit\w* (?:has |have |is |was |were )?not (?:yet |been )*(?:observed|detected|confirmed)|"
+    r"no (?:known exploitation|evidence|signs?|reports?|exploitation)|"
+    r"(?:not|never) (?:yet |been |being |actively |publicly |known to be |observed to be )*(?:exploit\w*|weaponiz\w*)|"
+    r"(?:has|have) not been (?:actively )?(?:exploit\w*|weaponiz\w*)|"
+    r"(?:not|never) (?:yet )?(?:observed|detected|recorded|confirmed) (?:\d+ )?(?:in-the-wild |active )?exploit\w*|"
+    r"(?:not|never) (?:yet )?(?:been )?(?:added|listed) (?:(?:the (?:flaw|bug|vulnerability)|it|CVE-\d{4}-\d{4,}) )?(?:to|in) (?:its |the |CISA(?:'s)? )?Known Exploited Vulnerabilities|"
+    r"without (?:evidence|reports?) of exploitation)\b",
     re.I,
 )
 UNCERTAIN_ADVERBS = ("potentially", "likely", "possibly", "probably", "unlikely")
@@ -77,7 +86,16 @@ UNCERTAIN = re.compile(
     re.I,
 )
 CONFIRMED = re.compile(
-    r"\b(?:actively exploited|active exploitation(?: attempts)?|(?:is|are|was|were|been|being) exploited (?:in|by)|(?:attackers?|actors?|operators?) (?:are |were )?exploit(?:ing|ed)?|exploitation (?:was |is )?(?:confirmed|observed|detected)|weaponized in (?:the wild|attacks))\b",
+    r"\b(?:actively exploited|"
+    r"(?:(?:come|came) )?under active exploitation|"
+    r"active exploitation(?: attempts)?|"
+    r"(?:is|are|was|were|been|being) (?:actively )?exploited (?:in (?:the wild|(?:active )?(?:cyber)?attacks?)|in|by|as (?:a )?(?:zero-day|0-day))|"
+    r"(?:attackers?|actors?|operators?|hackers?|adversaries) (?:are |were |have |had )?(?:actively )?exploit(?:ing|ed)?|"
+    r"exploitation (?:was |is )?(?:confirmed|observed|detected)|"
+    r"(?:added|listed) (?:(?:the (?:flaw|bug|vulnerability)|it|CVE-\d{4}-\d{4,}) )?(?:to|in) (?:its |the |CISA(?:'s)? )?Known Exploited Vulnerabilities|"
+    r"(?:observed|recorded|detected) (?:\d+ )?(?:in-the-wild )?exploitation attempts|"
+    r"draws exploitation attempts|"
+    r"weaponized in (?:the wild|attacks))\b",
     re.I,
 )
 EXPLOIT = re.compile(r"\b(?:exploit\w*|weaponiz\w*)\b", re.I)
@@ -861,8 +879,14 @@ def _copy_detail_context(context: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def build_finding_detail_context(
     catalog: Mapping[str, ReportingSource],
+    *,
+    exploitation_signals: "ExploitationSignalsSnapshot | None" = None,
 ) -> list[dict[str, Any]]:
     """Detail context for a catalog; memoized per exact sources in catalog order."""
+    if exploitation_signals is not None:
+        return _derive_finding_detail_context(
+            catalog, exploitation_signals=exploitation_signals
+        )
     return memoized(
         "detail_context",
         tuple(catalog.items()),
@@ -873,6 +897,8 @@ def build_finding_detail_context(
 
 def _derive_finding_detail_context(
     catalog: Mapping[str, ReportingSource],
+    *,
+    exploitation_signals: "ExploitationSignalsSnapshot | None" = None,
 ) -> list[dict[str, Any]]:
     """Show generation the same per-CVE detail scope used by publication.
 
@@ -896,7 +922,11 @@ def _derive_finding_detail_context(
         # if those sources do not themselves introduce the combined scope.
         for cves in relevant_scopes if source_cves else [()]:
             if cves not in assessments:
-                assessments[cves] = assess_exploitation(list(catalog.values()), cves)
+                assessments[cves] = assess_exploitation(
+                    list(catalog.values()),
+                    cves,
+                    exploitation_signals=exploitation_signals,
+                )
             assessment = assessments[cves]
             item: dict[str, Any] = {
                 "source_key": source.key,
@@ -1164,11 +1194,19 @@ def _statements(sentence: str) -> list[ExploitationStatement]:
 
 
 def assess_exploitation(
-    sources: Sequence[Any], cves: Sequence[str]
+    sources: Sequence[Any],
+    cves: Sequence[str],
+    *,
+    exploitation_signals: "ExploitationSignalsSnapshot | None" = None,
 ) -> ExploitationAssessment:
     unique_cves = tuple(dict.fromkeys(cves))
     if len(unique_cves) > 1:
-        assessments = [assess_exploitation(sources, [cve]) for cve in unique_cves]
+        assessments = [
+            assess_exploitation(
+                sources, [cve], exploitation_signals=exploitation_signals
+            )
+            for cve in unique_cves
+        ]
         statuses = {item.status for item in assessments}
         return ExploitationAssessment(
             assessments[0].status if len(statuses) == 1 else "unknown",
@@ -1191,13 +1229,22 @@ def assess_exploitation(
                 elif attributed and statement.status == "active":
                     positive.append(sentence)
     conflict = bool(positive and negative)
+    attested_signal = False
+    if exploitation_signals is not None and len(unique_cves) == 1 and not negative:
+        signal = exploitation_signals.signal_for_cve(unique_cves[0])
+        if signal is not None and signal.attested_active_exploitation:
+            attested_signal = True
     status = (
         "unknown"
         if conflict
         else (
             "not_observed"
             if negative
-            else "active" if positive else "potential" if potential else "unknown"
+            else (
+                "active"
+                if (positive or attested_signal)
+                else "potential" if potential else "unknown"
+            )
         )
     )
     return ExploitationAssessment(status, tuple(negative), tuple(positive), conflict)
@@ -2008,6 +2055,8 @@ def _validate_finding(
     row: FindingRow,
     catalog: Mapping[str, ReportingSource],
     nonconfirmed: list[tuple[str, list[str]]],
+    *,
+    exploitation_signals: "ExploitationSignalsSnapshot | None" = None,
 ) -> None:
     title = row.title
     body = row.body
@@ -2047,7 +2096,9 @@ def _validate_finding(
         for source in catalog.values()
         if source not in relevant and set(cves) & set(extract_cve_ids(source.content))
     )
-    assessment = assess_exploitation(relevant, cves)
+    assessment = assess_exploitation(
+        relevant, cves, exploitation_signals=exploitation_signals
+    )
     status = fields.get("Exploitation Status", "")
     allowed = {assessment.status}
     if assessment.status == "active":
@@ -2841,14 +2892,22 @@ def _identify(
 
 
 def validate_finding_evidence(
-    report: str, catalog: Mapping[str, ReportingSource]
+    report: str,
+    catalog: Mapping[str, ReportingSource],
+    *,
+    exploitation_signals: "ExploitationSignalsSnapshot | None" = None,
 ) -> None:
     with derivation_scope():
-        _validate_finding_evidence(report, catalog)
+        _validate_finding_evidence(
+            report, catalog, exploitation_signals=exploitation_signals
+        )
 
 
 def _validate_finding_evidence(
-    report: str, catalog: Mapping[str, ReportingSource]
+    report: str,
+    catalog: Mapping[str, ReportingSource],
+    *,
+    exploitation_signals: "ExploitationSignalsSnapshot | None" = None,
 ) -> None:
     table = report_findings(report)
     if not table.has_section:
@@ -2861,7 +2920,12 @@ def _validate_finding_evidence(
     nonconfirmed = []
     for row in table.rows:
         try:
-            _validate_finding(row, catalog, nonconfirmed)
+            _validate_finding(
+                row,
+                catalog,
+                nonconfirmed,
+                exploitation_signals=exploitation_signals,
+            )
         except EvidenceError as exc:
             _identify(exc, row, catalog)
             raise

@@ -20,6 +20,11 @@ from ..core.digest_bundle import (
     enrich_feed_items_from_digest_bundle,
     parse_digest_bundle,
 )
+from ..core.exploitation_signals import (
+    ExploitationSignalsError,
+    ExploitationSignalsSnapshot,
+    parse_exploitation_signals,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +51,7 @@ class SentryDigestFeedClient:
         feed_url: str,
         *,
         digest_bundle_url: str | None = None,
+        cve_signals_url: str | None = None,
         resolver: Resolver | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
@@ -55,6 +61,7 @@ class SentryDigestFeedClient:
         Args:
             feed_url: URL of the SentryDigest RSS feed
             digest_bundle_url: Optional URL of the SentryDigest digest-bundle-v1 JSON sidecar
+            cve_signals_url: Optional URL of the SentryDigest exploitation-signals-v1 JSON sidecar
             resolver: Optional async DNS resolver override for testing
             transport: Optional httpx transport override for testing
         """
@@ -62,6 +69,11 @@ class SentryDigestFeedClient:
         self.digest_bundle_url = (
             digest_bundle_url.strip()
             if isinstance(digest_bundle_url, str) and digest_bundle_url.strip()
+            else None
+        )
+        self.cve_signals_url = (
+            cve_signals_url.strip()
+            if isinstance(cve_signals_url, str) and cve_signals_url.strip()
             else None
         )
         self.client: Any = None
@@ -158,6 +170,63 @@ class SentryDigestFeedClient:
                 )
 
         return parse_digest_bundle(bundle_text)
+
+    async def fetch_exploitation_signals(self) -> ExploitationSignalsSnapshot | None:
+        """Fetch and validate an optional exploitation-signals-v1 sidecar.
+
+        Fails open (returns None) when unconfigured or when the sidecar returns
+        HTTP 404; fails closed on unsafe URLs, truncation, or invalid payloads.
+        """
+        if not self.cve_signals_url:
+            return None
+
+        if self.client is not None:
+            response = await self.client.get(self.cve_signals_url)
+            if getattr(response, "status_code", 200) == 404:
+                logger.info(
+                    "Exploitation signals sidecar not found (404); continuing without signals"
+                )
+                return None
+            response.raise_for_status()
+            signals_text = response.text
+        elif httpx.AsyncClient is not _REAL_ASYNC_CLIENT:
+            validate_public_url(self.cve_signals_url)
+            async with httpx.AsyncClient(
+                follow_redirects=False,
+                trust_env=False,
+                timeout=DIGEST_BUNDLE_TIMEOUT_SECONDS,
+            ) as client:
+                response = await client.get(self.cve_signals_url)
+                if getattr(response, "status_code", 200) == 404:
+                    logger.info(
+                        "Exploitation signals sidecar not found (404); continuing without signals"
+                    )
+                    return None
+                response.raise_for_status()
+                signals_text = response.text
+        else:
+            try:
+                signals_text, truncated = await fetch_public_text(
+                    self.cve_signals_url,
+                    max_bytes=MAX_DIGEST_BUNDLE_BYTES,
+                    timeout=DIGEST_BUNDLE_TIMEOUT_SECONDS,
+                    max_redirects=MAX_REDIRECTS,
+                    resolver=self._resolver,
+                    transport=self._transport,
+                )
+            except ValueError as exc:
+                if str(exc) == "Unexpected HTTP status 404":
+                    logger.info(
+                        "Exploitation signals sidecar not found (404); continuing without signals"
+                    )
+                    return None
+                raise
+            if truncated:
+                raise ExploitationSignalsError(
+                    f"Exploitation signals response exceeded {MAX_DIGEST_BUNDLE_BYTES} bytes and was truncated"
+                )
+
+        return parse_exploitation_signals(signals_text)
 
     async def fetch_articles(self) -> List[Dict[str, Any]]:
         """

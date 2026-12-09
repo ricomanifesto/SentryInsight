@@ -14,6 +14,7 @@ from .analyze import filter_exploitation_articles, analyze_exploitation
 from .article_policy import (
     exclude_virtual_event_promotions,
 )
+from .exploitation_signals import enrich_articles_with_exploitation_signals
 from .exploitation_triage import TriageConfigError, resolve_settings, run_triage
 from .paid_verification import initialize_verification, active_verification
 from .prior_coverage import (
@@ -110,6 +111,7 @@ class ExploitationAnalysisState(TypedDict):
     prior_coverage_before_date: NotRequired[str]
     repair_attempts: NotRequired[list[dict]]
     dropped_findings: NotRequired[list[dict]]
+    exploitation_signals: NotRequired[dict[str, Any] | None]
 
 
 def _advisory_grounding(config: Mapping[str, Any]) -> bool:
@@ -177,13 +179,27 @@ async def fetch_articles(state: ExploitationAnalysisState) -> ExploitationAnalys
         if isinstance(raw_bundle_url, str) and raw_bundle_url.strip()
         else None
     )
-    feed_client = (
-        SentryDigestFeedClient(rss_feed_url, digest_bundle_url=digest_bundle_url)
-        if digest_bundle_url
-        else SentryDigestFeedClient(rss_feed_url)
+    raw_signals_url = (
+        rss_config.get("cve_signals_url") if isinstance(rss_config, Mapping) else None
+    ) or config.get("cve_signals_url")
+    cve_signals_url = (
+        raw_signals_url.strip()
+        if isinstance(raw_signals_url, str) and raw_signals_url.strip()
+        else None
     )
+    client_kwargs: dict[str, Any] = {}
+    if digest_bundle_url:
+        client_kwargs["digest_bundle_url"] = digest_bundle_url
+    if cve_signals_url:
+        client_kwargs["cve_signals_url"] = cve_signals_url
+    feed_client = SentryDigestFeedClient(rss_feed_url, **client_kwargs)
     try:
         articles = await feed_client.fetch_articles()
+        if cve_signals_url and hasattr(feed_client, "fetch_exploitation_signals"):
+            signals = await feed_client.fetch_exploitation_signals()
+            if signals is not None:
+                articles = enrich_articles_with_exploitation_signals(articles, signals)
+                state["exploitation_signals"] = signals.to_dict()
     except Exception as e:
         logger.error(f"Error in RSS feed: {e}")
         _record_failure(state, "fetch", ["feed_fetch_failed"])
@@ -355,9 +371,17 @@ async def analyze_articles(
         return state
 
     # Analyze the filtered articles
-    analysis_results = await analyze_exploitation(
-        filtered_articles, _prior_coverage_config(state)
-    )
+    signals_payload = state.get("exploitation_signals")
+    if signals_payload is not None:
+        analysis_results = await analyze_exploitation(
+            filtered_articles,
+            _prior_coverage_config(state),
+            exploitation_signals=signals_payload,
+        )
+    else:
+        analysis_results = await analyze_exploitation(
+            filtered_articles, _prior_coverage_config(state)
+        )
     state["analysis_results"] = analysis_results
     if analysis_results.get("skipped"):
         logger.warning(f"Analysis skipped: {analysis_results['skip_reason']}")

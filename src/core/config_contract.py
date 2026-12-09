@@ -9,12 +9,13 @@ REQUIRED_TOP_LEVEL_KEYS = frozenset({"feed_url", "output_path", "analysis"})
 ALLOWED_TOP_LEVEL_KEYS = REQUIRED_TOP_LEVEL_KEYS | frozenset(
     {
         "digest_bundle_url",
+        "cve_signals_url",
         "rss",
         "reports_dir",
         "before_date",
     }
 )
-ALLOWED_RSS_KEYS = frozenset({"feed_url", "digest_bundle_url"})
+ALLOWED_RSS_KEYS = frozenset({"feed_url", "digest_bundle_url", "cve_signals_url"})
 ALLOWED_ANALYSIS_KEYS = frozenset(
     {
         "model",

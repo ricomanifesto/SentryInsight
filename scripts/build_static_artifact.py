@@ -38,6 +38,7 @@ PACKAGER = "scripts/package_pages.py"
 SNAPSHOT_FILES = frozenset(
     {
         "config/config.json",
+        "contracts/exploitation-signals-v1.json",
         "contracts/reporting-connections-v1.json",
         "contracts/reporting-identity-v1.json",
         "index.md",
@@ -52,7 +53,13 @@ SNAPSHOT_PREFIXES = ("assets/", "site/", "src/")
 # it; earlier revisions build without it.
 # The configuration selects advisory grounding for the report gate; without it
 # the gate stays strict.
-OPTIONAL_INPUTS = frozenset({"publication/site.json", "config/config.json"})
+OPTIONAL_INPUTS = frozenset(
+    {
+        "publication/site.json",
+        "config/config.json",
+        "contracts/exploitation-signals-v1.json",
+    }
+)
 REQUIRED_INPUTS = (
     "index.md",
     "site/archive.html",

@@ -1,5 +1,6 @@
 {
     "feed_url": "https://sentrydigest.ricomanifesto.com/feed.xml",
+    "cve_signals_url": "https://sentrydigest.ricomanifesto.com/cve-signals.json",
     "output_path": "index.md",
     "analysis": {
         "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",

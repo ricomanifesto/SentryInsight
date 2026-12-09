@@ -159,13 +159,40 @@ prompt including prior archive context when present.
 
 ### Ordering, severity fill, headings, and reporting identities
 
-New reports place all Critical findings first in Active Exploitation Details,
-keeping the original order within the Critical and other groups. Before
-publication, the host can fill an Unknown label from unanimous explicit severity
-for the exact CVE when the finding cites a supporting source. Conflicts or
-ambiguous attribution remain Unknown; an all-Unknown report with critical
+New reports place all Critical findings first in Active Exploitation Details.
+Within Critical findings, `active` and `observed` exploitation states (and
+attested `going_wild` CVEs when `exploitation-signals-v1` context is present)
+sort ahead of `potential` and `unknown` Critical findings while keeping the
+original relative order within each tier and within non-Critical findings.
+Before publication, the host can fill an Unknown label from unanimous explicit
+severity for the exact CVE when the finding cites a supporting source. Conflicts
+or ambiguous attribution remain Unknown; an all-Unknown report with critical
 wording records a bounded severity advisory, not a guessed rating or an
 automatic publication failure. Existing archived finding order is unchanged.
+
+### Optional `exploitation-signals-v1` sidecar intake (`cve-signals.json`)
+
+When `cve_signals_url` is configured (at the top level of `config/config.json`
+or under `rss.cve_signals_url`), `SentryDigestFeedClient.fetch_exploitation_signals`
+fetches and validates the SentryDigest `exploitation-signals-v1` JSON sidecar
+(`contracts/exploitation-signals-v1.json`) using `src/core/exploitation_signals.py`.
+Sidecar intake fails open (returning `None`) when unconfigured or on HTTP `404`,
+and fails closed (`ExploitationSignalsError` / `ValueError`) on unsafe URLs,
+response truncation (`MAX_DIGEST_BUNDLE_BYTES`), virtual-event markers, invalid
+URL hashes/fragments, or schema violations.
+
+Matching articles receive bounded `exploitation_signals` metadata without
+mutating immutable `ReportingSource.content` bodies or hashes, and eligible
+CVEs with matching signals include a `BEGIN EXPLOITATION SIGNALS CONTEXT` ...
+`END EXPLOITATION SIGNALS CONTEXT` block in the analysis prompt (omitted
+entirely when no eligible CVE matches). In `assess_exploitation` and
+`validate_finding_evidence`, a CVE with an attested `going_wild` or
+`confirmed_exploited` tier backed by `cisa_kev.listed` or `enisa_euvd.exploited`
+permits `active` (and `observed`) status only when no source statement
+explicitly denies exploitation; external signals never override negative
+source evidence or invent version, exception, recommendation, link, or
+reporting fields. The 7-key `current-findings.json` schema-1 contract remains
+unchanged.
 
 Reporting identities are checked against the admitted source plan before factual
 validation. A single pair of inline-code backticks around an exact admitted key
@@ -316,12 +343,23 @@ of per-CVE scopes, keeping review packets within the 1 MiB canonical-JSON bound
 and preventing oversized vulnerability rollups or raw feed dumps from exhausting
 the prompt budget. Under strict source review (`policy_version = 1`),
 bulk-quarantined sources remain part of full transitive shared-CVE cohort
-closure so peers sharing any CVE are held or rejected together. Under advisory
-grounding (`policy_version = 2`), each bulk-quarantined source forms an isolated
-singleton cohort so focused peer advisories remain eligible while non-bulk peers
-still close shared-CVE cohorts among themselves; 30-day cross-report connections
-likewise use only explicit `metadata_cves` for bulk-quarantined rows instead of
-their unanalyzed catalog-body CVE lists.
+closure so peers sharing any CVE are held or rejected together. Under legacy
+advisory grounding (`policy_version = 2`), each bulk-quarantined source forms an
+isolated singleton cohort so focused peer advisories remain eligible while
+non-bulk peers still close shared-CVE cohorts among themselves, and soft
+version-evidence holds (`SOFT_REASONS`) are admitted as `eligible` while
+`version_collection_error` and `empty_version_list` remain `source_rejected`.
+Under current advisory grounding (`ADVISORY_POLICY_VERSION = 3`),
+`version_collection_error` and `empty_version_list`
+(`ADVISORY_VERSION_SOFT_REASONS`) are also held as `eligible` (and render as
+`Unresolved from supplied sources.` with `Affected Versions Status: unresolved`
+during report resolution) so vendor version-table parse errors do not reject
+entire active-exploitation CVE cohorts; `contradictory_version_constraints`,
+`unresolved_scope_not_eligible`, and `BULK_QUARANTINE_REASONS` remain
+`source_rejected`. Archived packets planned under `policy_version` 1 or 2 replay
+and validate under their recorded policy version unchanged; 30-day cross-report
+connections likewise use only explicit `metadata_cves` for bulk-quarantined rows
+instead of their unanalyzed catalog-body CVE lists.
 
 Only eligible sources enter the model prompt. Every generated finding must pass
 all existing reference, grounding, content, and artifact checks. A finding that

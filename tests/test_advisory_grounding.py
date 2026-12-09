@@ -403,7 +403,12 @@ def test_production_publisher_snapshot_carries_the_grounding_mode():
 
 def test_strict_resolver_refuses_an_advisory_review_plan():
     from src.core.reviewed_report import analysis_review_plan
-    from src.core.source_review import prepare_source_review
+    from src.core.source_review import (
+        LEGACY_ADVISORY_POLICY_VERSION,
+        plan_reporting_catalog,
+        prepare_source_review,
+    )
+    from src.core.reporting import build_reporting_catalog
 
     result = prepared_result()
     articles = [source("A service advisory.", "good")]
@@ -411,6 +416,25 @@ def test_strict_resolver_refuses_an_advisory_review_plan():
     result[PLAN_KEY] = plan.packet
     with pytest.raises(SourceReviewError, match="source_review_plan_mismatch"):
         analysis_review_plan(result)
+
+    # Legacy policy_version == 2 advisory packets replay cleanly under advisory=True
+    # and remain rejected under advisory=False.
+    catalog = build_reporting_catalog(articles)
+    legacy_plan = plan_reporting_catalog(
+        catalog,
+        {key: [] for key in catalog},
+        advisory=True,
+        policy_version=LEGACY_ADVISORY_POLICY_VERSION,
+    )
+    legacy_result = {
+        **prepared_result(articles),
+        PLAN_KEY: legacy_plan.packet,
+    }
+    assert (
+        analysis_review_plan(legacy_result, advisory=True).packet == legacy_plan.packet
+    )
+    with pytest.raises(SourceReviewError, match="source_review_plan_mismatch"):
+        analysis_review_plan(legacy_result, advisory=False)
 
 
 @pytest.mark.parametrize(
@@ -737,3 +761,65 @@ def test_cve_ids_spelled_with_spaces_are_kept_in_advisory():
     )
     candidate = resolve_reviewed_analysis(result, advisory=True)
     assert parse_report_artifact(candidate.source).findings[0].cve_ids == (CVE,)
+
+
+def test_policy_v3_preserves_version_collection_error_cohort_as_unresolved():
+    from src.core.reporting import reporting_key, serialize_reporting_catalog
+    from src.core.source_review import ADVISORY_POLICY_VERSION, prepare_source_review
+    from src.core.version_references import PROTOCOL_KEY, PROTOCOL_VERSION
+
+    broken_table = source(
+        f"{CVE} is actively exploited.\n\n"
+        "Affected versions are Gateway 2.3 and successor releases.",
+        "broken-table",
+    )
+    peer = source(
+        f"{CVE} is under active exploitation against Gateway appliances.",
+        "peer-alert",
+    )
+    plan = prepare_source_review([broken_table, peer], advisory=True)
+    assert plan.packet["policy_version"] == ADVISORY_POLICY_VERSION == 3
+    key_broken = reporting_key(broken_table["link"])
+    key_peer = reporting_key(peer["link"])
+    assert set(plan.eligible_keys) == {key_broken, key_peer}
+
+    report_text = (
+        "# Exploitation Report\n\n"
+        "## Executive Summary\n\n"
+        f"{CVE} is under active exploitation against Gateway appliances.\n\n"
+        "## Active Exploitation Details\n\n"
+        f"### Gateway Appliance RCE ({CVE})\n"
+        "- **Description**: Remote code execution in Gateway appliances.\n"
+        "- **Status**: Active exploitation confirmed.\n"
+        "- **Severity**: critical\n"
+        "- **Exploitation Status**: active\n"
+        "- **Action**: monitor\n"
+        f"- **CVE IDs**: {CVE}\n"
+        f"- **Reporting**: {key_broken}, {key_peer}\n"
+        f"- **Affected Versions**: {ABSENT}\n"
+        f"- **Exceptions**: {ABSENT}\n"
+        f"- **Recommended Actions**: {ABSENT}\n"
+        f"- **Vendor Links**: {ABSENT}\n\n"
+        "## Affected Systems and Products\n\n- **Gateway**: Appliances.\n\n"
+        "## Attack Vectors and Techniques\n\n- **Network**: Crafted requests.\n\n"
+        "## Threat Actor Activities\n\n- **Unknown**: Active exploitation.\n"
+    )
+    result = {
+        PLAN_KEY: plan.packet,
+        "reporting_sources": serialize_reporting_catalog(plan.catalog),
+        "reporting_metadata_cves": {
+            row["key"]: row["metadata_cves"] for row in plan.packet["sources"]
+        },
+        PROTOCOL_KEY: PROTOCOL_VERSION,
+        "exploitation_report": report_text,
+        "date": "2026-12-09",
+        "generated_at": "2026-12-09T12:00:00Z",
+    }
+    candidate = resolve_reviewed_analysis(result, advisory=True)
+    artifact = parse_report_artifact(candidate.source)
+    [finding] = artifact.findings
+    assert finding.cve_ids == (CVE,)
+    assert finding.exploitation_status.value == "active"
+    assert finding.affected_versions == UNRESOLVED
+    assert finding.affected_versions_status.value == "unresolved"
+    assert any(a["stage"] == "version_references" for a in candidate.advisories)

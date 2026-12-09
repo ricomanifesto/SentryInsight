@@ -25,15 +25,25 @@ from .reporting import (
 from .version_references import _scopes
 
 POLICY_VERSION = 1
-# Advisory grounding admits sources held only for soft version-evidence
-# reasons. Their unresolved versions render as unresolved after generation;
-# hard reasons still reject. The packet records the policy it was planned
-# under, so archived strict packets keep validating unchanged.
-ADVISORY_POLICY_VERSION = 2
-POLICY_VERSIONS = frozenset({POLICY_VERSION, ADVISORY_POLICY_VERSION})
+# Legacy advisory grounding (policy 2) admitted soft version-evidence holds and
+# isolated bulk-quarantined sources while rejecting version_collection_error and
+# empty_version_list. Policy 3 also holds version_collection_error and
+# empty_version_list as eligible (rendering unresolved versions after
+# generation) so vendor version-table parse errors do not reject whole CVE
+# cohorts. The packet records the policy it was planned under, so archived
+# policy 1 and policy 2 packets keep validating unchanged.
+LEGACY_ADVISORY_POLICY_VERSION = 2
+ADVISORY_POLICY_VERSION = 3
+ADVISORY_POLICY_VERSIONS = frozenset(
+    {LEGACY_ADVISORY_POLICY_VERSION, ADVISORY_POLICY_VERSION}
+)
+POLICY_VERSIONS = frozenset({POLICY_VERSION}) | ADVISORY_POLICY_VERSIONS
 PLAN_KEY = "source_review_plan"
 SOFT_REASONS = frozenset(
     {"unowned_version_evidence", "unresolved_version_assertion", "version_clause_error"}
+)
+ADVISORY_VERSION_SOFT_REASONS = frozenset(
+    {"version_collection_error", "empty_version_list"}
 )
 MAX_SOURCE_CVES = 64
 MAX_SOURCE_CONTENT_CHARS = 65_536
@@ -96,11 +106,16 @@ def _scope_state(
 ) -> str:
     _require(set(reasons) <= SOFT_REASONS | HARD_REASONS, "unknown_review_reason")
     held = (
-        "eligible" if policy_version == ADVISORY_POLICY_VERSION else "review_required"
+        "eligible" if policy_version in ADVISORY_POLICY_VERSIONS else "review_required"
     )
     if state == "blocked":
         _require(bool(reasons), "invalid_review_scope")
-        return "source_rejected" if set(reasons) & HARD_REASONS else held
+        hard_reasons = (
+            HARD_REASONS - ADVISORY_VERSION_SOFT_REASONS
+            if policy_version == ADVISORY_POLICY_VERSION
+            else HARD_REASONS
+        )
+        return "source_rejected" if set(reasons) & hard_reasons else held
     _require(not reasons and state in {"supported", "not_stated", "unresolved"})
     return held if state == "unresolved" else "eligible"
 
@@ -115,7 +130,7 @@ def _cohorts(
     by_key = {row["key"]: row for row in rows}
     groups: list[list[str]] = []
     isolated: set[str] = set()
-    if policy_version == ADVISORY_POLICY_VERSION:
+    if policy_version in ADVISORY_POLICY_VERSIONS:
         isolated = {key for key, row in by_key.items() if _is_bulk_quarantined_row(row)}
         for key in sorted(isolated):
             groups.append([key])
@@ -380,14 +395,21 @@ def plan_reporting_catalog(
     metadata_cves: Mapping[str, Sequence[str]],
     *,
     advisory: bool = False,
+    policy_version: int | None = None,
 ) -> SourceReviewPlan:
     """Recompute from retained source bodies; never accept a cached disposition.
 
     ``advisory`` admits sources held only for soft version-evidence reasons.
+    ``policy_version`` may replay an explicit supported policy version (1, 2, or 3).
     Derivations are shared within one scope, keyed by exact source content.
     """
     with derivation_scope():
-        return _plan_reporting_catalog(catalog, metadata_cves, advisory=advisory)
+        return _plan_reporting_catalog(
+            catalog,
+            metadata_cves,
+            advisory=advisory,
+            policy_version=policy_version,
+        )
 
 
 def _plan_reporting_catalog(
@@ -395,8 +417,17 @@ def _plan_reporting_catalog(
     metadata_cves: Mapping[str, Sequence[str]],
     *,
     advisory: bool,
+    policy_version: int | None = None,
 ) -> SourceReviewPlan:
-    policy_version = ADVISORY_POLICY_VERSION if advisory else POLICY_VERSION
+    if policy_version is None:
+        resolved_policy = ADVISORY_POLICY_VERSION if advisory else POLICY_VERSION
+    else:
+        _require(
+            type(policy_version) is int and policy_version in POLICY_VERSIONS,
+            "invalid_review_packet",
+        )
+        resolved_policy = policy_version
+    policy_version = resolved_policy
     _require(set(catalog) == set(metadata_cves), "invalid_source_metadata")
     _require(len(catalog) <= MAX_SOURCES, "review_input_limit_exceeded")
     ordered = {key: catalog[key] for key in sorted(catalog)}

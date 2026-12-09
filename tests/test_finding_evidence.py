@@ -2969,3 +2969,49 @@ def test_html_implicit_list_closures_retain_separate_version_constraints(list_ta
     for altered in ["Example Server 2.3", "Example Server 2.3 Example Server 2.4"]:
         with pytest.raises(EvidenceError, match="omits"):
             validate_finding_evidence(report(**{"Affected Versions": altered}), catalog)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (f"{CVE} is under active exploitation.", "active"),
+        (f"{CVE} came under active exploitation within hours.", "active"),
+        (f"{CVE} has come under active exploitation.", "active"),
+        (f"{CVE} is exploited in active cyberattacks.", "active"),
+        (f"{CVE} was exploited as a zero-day.", "active"),
+        (f"{CVE} is being exploited as a 0-day.", "active"),
+        (f"Hackers have actively exploited {CVE} against edge appliances.", "active"),
+        (f"Adversaries had exploited {CVE} before patching.", "active"),
+        (
+            f"CISA added {CVE} to its Known Exploited Vulnerabilities catalog.",
+            "active",
+        ),
+        (
+            f"{CVE} was listed in CISA's Known Exploited Vulnerabilities catalog.",
+            "active",
+        ),
+        (
+            f"Researchers observed 15 in-the-wild exploitation attempts targeting {CVE}.",
+            "active",
+        ),
+        (
+            f"Telemetry recorded exploitation attempts against {CVE}.",
+            "active",
+        ),
+        (f"{CVE} draws exploitation attempts across exposed hosts.", "active"),
+        # Negative, uncertain, epistemic, and modal guards must stay intact.
+        (
+            f"CISA has not added {CVE} to its Known Exploited Vulnerabilities catalog.",
+            "not_observed",
+        ),
+        (
+            f"Researchers have not observed exploitation attempts targeting {CVE}.",
+            "not_observed",
+        ),
+        (f"It is unknown whether {CVE} is under active exploitation.", "unknown"),
+        (f"{CVE} may be exploited as a zero-day.", "potential"),
+        (f"{CVE} could draw exploitation attempts.", "potential"),
+    ],
+)
+def test_expanded_active_exploitation_grammar_and_guards(text, expected):
+    assert assess_exploitation([article(text)], [CVE]).status == expected

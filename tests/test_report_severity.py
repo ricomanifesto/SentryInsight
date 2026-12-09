@@ -96,6 +96,65 @@ def test_critical_partition_preserves_nonfinding_text_and_handles_terminal_row()
     assert critical_first(ordered) == ordered
 
 
+def test_critical_first_prioritizes_active_observed_and_going_wild_within_critical():
+    cves = ("CVE-2099-1001", "CVE-2099-1002", "CVE-2099-1003", "CVE-2099-1004")
+    original = draft(
+        [
+            finding(
+                TITLES[0],
+                "one",
+                **{
+                    "CVE IDs": cves[0],
+                    "Severity": "critical",
+                    "Exploitation Status": "unknown",
+                },
+            ),
+            finding(
+                TITLES[1],
+                "two",
+                **{
+                    "CVE IDs": cves[1],
+                    "Severity": "critical",
+                    "Exploitation Status": "potential",
+                },
+            ),
+            finding(
+                TITLES[2],
+                "three",
+                **{
+                    "CVE IDs": cves[2],
+                    "Severity": "critical",
+                    "Exploitation Status": "observed",
+                },
+            ),
+            finding(
+                TITLES[3],
+                "four",
+                **{
+                    "CVE IDs": cves[3],
+                    "Severity": "critical",
+                    "Exploitation Status": "active",
+                },
+            ),
+        ]
+    )
+    ordered_default = critical_first(original)
+    assert [row.title for row in report_findings(ordered_default).rows] == [
+        TITLES[2],
+        TITLES[3],
+        TITLES[0],
+        TITLES[1],
+    ]
+    ordered_wild = critical_first(original, going_wild_cves={cves[3]})
+    assert [row.title for row in report_findings(ordered_wild).rows] == [
+        TITLES[3],
+        TITLES[2],
+        TITLES[0],
+        TITLES[1],
+    ]
+    assert critical_first(ordered_wild, going_wild_cves={cves[3]}) == ordered_wild
+
+
 def _publish(tmp_path, plan, result, raw, *, mode="advisory"):
     articles = review_articles(plan, eligible_only=False)
     plan = prepare_source_review(articles, advisory=mode == "advisory")
