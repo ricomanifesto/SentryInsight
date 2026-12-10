@@ -1712,8 +1712,159 @@ def test_site_builder_renders_sentrysearch_cve_handoff_links_and_tap_target_css(
 
 
 def test_site_cache_schema_version_was_bumped_past_v1():
-    assert site_builder.SITE_CACHE_SCHEMA_VERSION != "site-build-v1"
-    assert site_builder.SITE_CACHE_SCHEMA_VERSION == "site-build-v2"
+    assert site_builder.SITE_CACHE_SCHEMA_VERSION not in {
+        "site-build-v1",
+        "site-build-v2",
+    }
+    assert site_builder.SITE_CACHE_SCHEMA_VERSION == "site-build-v3"
+    assert site_builder.DEFAULT_SITE_CACHE_PATH.name == "site-build-v3.json"
+
+
+def test_archive_cache_rejects_malformed_schema5_source_coverage_and_recomputes(
+    tmp_path, monkeypatch
+):
+    from src.core.source_coverage import coverage_markdown
+    from test_source_coverage import fixture
+
+    _, coverage, body, header = fixture()
+    schema5_md = header + body.rstrip() + "\n\n" + coverage_markdown(coverage)
+    schema5_artifact = parse_report_artifact(schema5_md)
+    valid_entry = site_builder._serialize_archive_entry(
+        schema5_artifact, "<html></html>"
+    )
+
+    deserialized = site_builder._deserialize_archive_entry(valid_entry)
+    assert deserialized is not None
+    restored_artifact, restored_html = deserialized
+    assert restored_html == "<html></html>"
+    assert restored_artifact.source_coverage is not None
+    for row in restored_artifact.source_coverage["plan"]["sources"]:
+        assert isinstance(row["reason_codes"], list)
+        assert isinstance(row["metadata_cves"], list)
+
+    def _mutated(mutate):
+        payload = json.loads(json.dumps(valid_entry))
+        mutate(payload)
+        return payload
+
+    malformed_cases = [
+        # Missing fields from pre-v3 cache entries.
+        _mutated(
+            lambda p: p["artifact"]["source_coverage"]["plan"]["sources"][0].pop(
+                "reason_codes"
+            )
+        ),
+        _mutated(
+            lambda p: p["artifact"]["source_coverage"]["plan"]["sources"][0].pop(
+                "metadata_cves"
+            )
+        ),
+        # Wrong container/element types for reason_codes and metadata_cves.
+        _mutated(
+            lambda p: p["artifact"]["source_coverage"]["plan"]["sources"][
+                0
+            ].__setitem__("reason_codes", "source_cve_limit_exceeded")
+        ),
+        _mutated(
+            lambda p: p["artifact"]["source_coverage"]["plan"]["sources"][
+                0
+            ].__setitem__("reason_codes", [123])
+        ),
+        _mutated(
+            lambda p: p["artifact"]["source_coverage"]["plan"]["sources"][
+                0
+            ].__setitem__("metadata_cves", "CVE-2026-1234")
+        ),
+        _mutated(
+            lambda p: p["artifact"]["source_coverage"]["plan"]["sources"][
+                0
+            ].__setitem__("metadata_cves", [None])
+        ),
+        # Wrong types for other source-row or coverage fields.
+        _mutated(
+            lambda p: p["artifact"]["source_coverage"]["plan"]["sources"][
+                0
+            ].__setitem__("cves", "CVE-2026-1234")
+        ),
+        _mutated(
+            lambda p: p["artifact"]["source_coverage"]["plan"]["sources"][
+                0
+            ].__setitem__("links", {"href": "https://example.com"})
+        ),
+        _mutated(
+            lambda p: p["artifact"]["source_coverage"]["plan"]["sources"][
+                0
+            ].__setitem__("url", 404)
+        ),
+        _mutated(
+            lambda p: p["artifact"]["source_coverage"]["plan"].__setitem__(
+                "sources", ["not-a-row"]
+            )
+        ),
+        _mutated(
+            lambda p: p["artifact"]["source_coverage"].__setitem__(
+                "cited_source_keys", "source-abc"
+            )
+        ),
+    ]
+    for bad_entry in malformed_cases:
+        assert site_builder._deserialize_archive_entry(bad_entry) is None
+
+    # End-to-end: a v3 cache containing a corrupted schema-5 entry recomputes from Markdown.
+    cache_path = tmp_path / "cache" / "site-build-v3.json"
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
+
+    archived = {schema5_artifact.report_date.isoformat(): schema5_md}
+    current_md = history_report(
+        "2026-12-30", [("Flaw", ["CVE-2026-9001"], HIGH_POTENTIAL, [SRC_A])]
+    )
+    clean_site = build_history(tmp_path / "clean", current_md, archived)
+    clean_snapshot = _snapshot_tree(clean_site)
+
+    # Corrupt the cached entry by stripping reason_codes and metadata_cves.
+    raw_cache = json.loads(cache_path.read_text(encoding="utf-8"))
+    for entry in raw_cache["entries"].values():
+        for row in entry["artifact"]["source_coverage"]["plan"]["sources"]:
+            row.pop("reason_codes", None)
+            row.pop("metadata_cves", None)
+    cache_path.write_text(json.dumps(raw_cache), encoding="utf-8")
+
+    parse_calls: list[str] = []
+    real_parse = site_builder.parse_report_artifact
+
+    def spy_parse(text: str):
+        parsed = real_parse(text)
+        parse_calls.append(parsed.report_date.isoformat())
+        return parsed
+
+    monkeypatch.setattr(site_builder, "parse_report_artifact", spy_parse)
+    repaired_site = build_history(tmp_path / "repaired", current_md, archived)
+    assert _snapshot_tree(repaired_site) == clean_snapshot
+    assert schema5_artifact.report_date.isoformat() in parse_calls
+
+    repaired_cache = json.loads(cache_path.read_text(encoding="utf-8"))
+    assert repaired_cache["schema_version"] == "site-build-v3"
+    for entry in repaired_cache["entries"].values():
+        for row in entry["artifact"]["source_coverage"]["plan"]["sources"]:
+            assert isinstance(row["reason_codes"], list)
+            assert isinstance(row["metadata_cves"], list)
+
+    # Legacy v2 cache file at the configured path is never reused.
+    v2_cache = tmp_path / "legacy" / "site-build-v2.json"
+    v2_cache.parent.mkdir(parents=True)
+    v2_cache.write_text(
+        json.dumps(
+            {"schema_version": "site-build-v2", "entries": raw_cache["entries"]}
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(v2_cache))
+    parse_calls.clear()
+    upgraded_site = build_history(tmp_path / "upgraded", current_md, archived)
+    assert _snapshot_tree(upgraded_site) == clean_snapshot
+    assert schema5_artifact.report_date.isoformat() in parse_calls
+    upgraded_cache = json.loads(v2_cache.read_text(encoding="utf-8"))
+    assert upgraded_cache["schema_version"] == "site-build-v3"
 
 
 def test_reduced_motion_scroll_and_transition_guards_synced():

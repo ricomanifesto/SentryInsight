@@ -26,7 +26,11 @@ from src.core.reporting_connections import (
     load_connections_contract,
 )
 from src.core.source_coverage import coverage_markdown, make_source_coverage
-from src.core.source_review import prepare_source_review
+from src.core.source_review import (
+    MAX_SOURCE_CONTENT_CHARS,
+    MAX_SOURCE_CVES,
+    prepare_source_review,
+)
 from test_unresolved_versions import raw_report
 from test_version_references import ABSENT, source, with_version_state
 
@@ -189,10 +193,11 @@ def _make_schema5_report(
     report_date: str,
     articles: list[dict],
     cited_indices: tuple[int, ...] = (0,),
+    advisory: bool = False,
     finding_title: str = "Tracked Vulnerability Finding",
     cves: tuple[str, ...] = (),
 ) -> str:
-    plan = prepare_source_review(articles)
+    plan = prepare_source_review(articles, advisory=advisory)
     cited = [reporting_key(articles[i]["link"]) for i in cited_indices]
     coverage = make_source_coverage(plan.packet, cited)
     body = resolve_reporting_keys(
@@ -433,7 +438,7 @@ def test_real_committed_reports_surface_glinet_13_day_connection(tmp_path):
 def test_schema5_archive_cache_preserves_connections_across_cold_and_warm_builds(
     tmp_path, monkeypatch
 ):
-    cache_path = tmp_path / "cache" / "site-build-v2.json"
+    cache_path = tmp_path / "cache" / "site-build-v3.json"
     monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
 
     prior_article = source("Cloud router incident details.", "glinet-bc")
@@ -480,6 +485,230 @@ def test_schema5_archive_cache_preserves_connections_across_cold_and_warm_builds
     assert "cites earlier report source" in (warm / "index.html").read_text(
         encoding="utf-8"
     )
+
+
+def _make_bulk_rollup_article(
+    slug: str,
+    *,
+    cve_start: int,
+    cve_count: int,
+    extra_cves: tuple[str, ...] = (),
+    metadata_cves: list[str] | None = None,
+) -> dict:
+    cves = list(extra_cves)
+    next_id = cve_start
+    while len(cves) < cve_count:
+        candidate = f"CVE-2026-{next_id:05d}"
+        if candidate not in cves:
+            cves.append(candidate)
+        next_id += 1
+    body = "\n".join(
+        f"Rollup row {idx}: {cve} tracked in monthly advisory table."
+        for idx, cve in enumerate(cves, start=1)
+    )
+    article = source(body, slug)
+    article["title"] = f"Monthly Patch Rollup {slug}"
+    article["link"] = f"https://news.example.org/{slug}"
+    article["cves"] = list(metadata_cves) if metadata_cves is not None else []
+    return article
+
+
+def _make_bulk_content_feed_article(
+    slug: str, *, cves: tuple[str, ...], metadata_cves: list[str] | None = None
+) -> dict:
+    prefix = "Consolidated feed entries covering " + ", ".join(cves) + ". "
+    unit = "Expanded advisory catalog metadata block for bulk feed ingestion. "
+    target_chars = MAX_SOURCE_CONTENT_CHARS + 512
+    repeats = ((target_chars - len(prefix)) // len(unit)) + 1
+    body = (prefix + unit * repeats)[:target_chars]
+    article = source(body, slug)
+    article["title"] = f"Large Advisory Feed {slug}"
+    article["link"] = f"https://news.example.org/{slug}"
+    article["content_kind"] = "feed"
+    article["cves"] = list(metadata_cves) if metadata_cves is not None else []
+    return article
+
+
+def test_schema5_archive_cache_preserves_bulk_quarantine_across_cold_warm_and_check(
+    tmp_path, monkeypatch
+):
+    import scripts.build_site as site_builder
+
+    cache_path = tmp_path / "cache" / "site-build-v3.json"
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
+
+    empty_meta_body_cve = "CVE-2026-81005"
+    headline_meta_cve = "CVE-2026-88888"
+    other_rollup_body_cve = "CVE-2026-80005"
+    feed_body_cve = "CVE-2026-82005"
+
+    prior_cited = source("CVE-2026-80001 is actively exploited.", "prior-cited")
+    prior_cited["title"] = "Vendor discloses Gateway flaw CVE-2026-80001"
+    prior_cited["link"] = "https://news.example.org/gateway-initial"
+
+    prior_rollup_empty_meta = _make_bulk_rollup_article(
+        "patch-tuesday-rollup",
+        cve_start=81001,
+        cve_count=MAX_SOURCE_CVES + 40,
+        extra_cves=(empty_meta_body_cve,),
+        metadata_cves=[],
+    )
+    prior_rollup_with_meta = _make_bulk_rollup_article(
+        "vendor-bulletin-rollup",
+        cve_start=80002,
+        cve_count=MAX_SOURCE_CVES + 40,
+        extra_cves=(other_rollup_body_cve, headline_meta_cve),
+        metadata_cves=[headline_meta_cve],
+    )
+    prior_bulk_feed = _make_bulk_content_feed_article(
+        "ics-bulk-feed",
+        cves=(feed_body_cve, "CVE-2026-82006"),
+        metadata_cves=[],
+    )
+
+    prior_md = _make_schema5_report(
+        report_date="2026-12-09",
+        articles=[
+            prior_cited,
+            prior_rollup_empty_meta,
+            prior_rollup_with_meta,
+            prior_bulk_feed,
+        ],
+        cited_indices=(0,),
+        advisory=True,
+        finding_title="Gateway Exploitation (CVE-2026-80001)",
+        cves=("CVE-2026-80001",),
+    )
+
+    current_empty_meta_peer = source(
+        f"{empty_meta_body_cve} is actively exploited in firewalls.",
+        "current-empty-meta-peer",
+    )
+    current_empty_meta_peer["title"] = f"Active attacks target {empty_meta_body_cve}"
+    current_empty_meta_peer["link"] = "https://example.com/current-empty-meta-peer"
+
+    current_other_body_peer = source(
+        f"{other_rollup_body_cve} is actively exploited in routers.",
+        "current-other-body-peer",
+    )
+    current_other_body_peer["title"] = f"Exploit activity hits {other_rollup_body_cve}"
+    current_other_body_peer["link"] = "https://example.com/current-other-body-peer"
+
+    current_feed_peer = source(
+        f"{feed_body_cve} is actively exploited in controllers.",
+        "current-feed-peer",
+    )
+    current_feed_peer["title"] = f"Field telemetry notes {feed_body_cve}"
+    current_feed_peer["link"] = "https://example.com/current-feed-peer"
+
+    current_meta_peer = source(
+        f"{headline_meta_cve} is actively exploited in servers.",
+        "current-meta-peer",
+    )
+    current_meta_peer["title"] = f"Follow-up advisory for {headline_meta_cve}"
+    current_meta_peer["link"] = "https://example.com/current-meta-peer"
+
+    current_md = _make_schema5_report(
+        report_date="2026-12-10",
+        articles=[
+            current_empty_meta_peer,
+            current_other_body_peer,
+            current_feed_peer,
+            current_meta_peer,
+        ],
+        cited_indices=(0, 1, 2, 3),
+        advisory=True,
+        finding_title=f"Edge Exploitation ({empty_meta_body_cve})",
+        cves=(empty_meta_body_cve,),
+    )
+
+    def _build(label: str) -> tuple[Path, Path]:
+        out = tmp_path / label
+        (out / "reports").mkdir(parents=True)
+        (out / "reports" / "2026-12-09.md").write_text(prior_md, encoding="utf-8")
+        md_path = tmp_path / f"{label}-index.md"
+        md_path.write_text(current_md, encoding="utf-8")
+        build_site(report_path=md_path, output_path=out, template_path=ROOT / "site")
+        return out, md_path
+
+    cold, cold_md = _build("cold")
+    assert cache_path.is_file()
+
+    # check_site immediately after cold build hits the newly populated cache.
+    assert (
+        check_site(
+            report_path=cold_md,
+            output_path=cold,
+            template_path=ROOT / "site",
+        )
+        == []
+    )
+
+    parse_calls: list[str] = []
+    real_parse = site_builder.parse_report_artifact
+
+    def spy_parse(text: str):
+        parsed = real_parse(text)
+        parse_calls.append(parsed.report_date.isoformat())
+        return parsed
+
+    monkeypatch.setattr(site_builder, "parse_report_artifact", spy_parse)
+
+    warm, warm_md = _build("warm")
+    assert parse_calls == ["2026-12-10"]
+    assert (
+        check_site(
+            report_path=warm_md,
+            output_path=warm,
+            template_path=ROOT / "site",
+        )
+        == []
+    )
+
+    cold_files = {
+        path.relative_to(cold).as_posix(): path.read_bytes()
+        for path in sorted(cold.rglob("*"))
+        if path.is_file()
+    }
+    warm_files = {
+        path.relative_to(warm).as_posix(): path.read_bytes()
+        for path in sorted(warm.rglob("*"))
+        if path.is_file()
+    }
+    assert cold_files == warm_files
+
+    rendered = (warm / "index.html").read_text(encoding="utf-8")
+    archive_rendered = (warm / "reports" / "index.html").read_text(encoding="utf-8")
+    for text in (rendered, archive_rendered):
+        assert f"shared CVE ({headline_meta_cve})" in text
+        assert f"shared CVE ({empty_meta_body_cve})" not in text
+        assert f"shared CVE ({other_rollup_body_cve})" not in text
+        assert f"shared CVE ({feed_body_cve})" not in text
+
+    cached_payload = json.loads(cache_path.read_text(encoding="utf-8"))
+    assert cached_payload["schema_version"] == site_builder.SITE_CACHE_SCHEMA_VERSION
+    [entry] = cached_payload["entries"].values()
+    cached_sources = {
+        row["url"]: row
+        for row in entry["artifact"]["source_coverage"]["plan"]["sources"]
+    }
+    assert (
+        "source_cve_limit_exceeded"
+        in cached_sources[prior_rollup_empty_meta["link"]]["reason_codes"]
+    )
+    assert cached_sources[prior_rollup_empty_meta["link"]]["metadata_cves"] == []
+    assert (
+        "source_cve_limit_exceeded"
+        in cached_sources[prior_rollup_with_meta["link"]]["reason_codes"]
+    )
+    assert cached_sources[prior_rollup_with_meta["link"]]["metadata_cves"] == [
+        headline_meta_cve
+    ]
+    assert (
+        "source_content_limit_exceeded"
+        in cached_sources[prior_bulk_feed["link"]]["reason_codes"]
+    )
+    assert cached_sources[prior_bulk_feed["link"]]["metadata_cves"] == []
 
 
 def test_dotted_brand_anchor_does_not_self_corroborate_without_other_terms():

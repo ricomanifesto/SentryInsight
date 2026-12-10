@@ -229,16 +229,115 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          passed=false
-          if [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; then
-            count=$(gh api \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/validate.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main&status=success&per_page=1" \
-              --jq '.total_count' 2>/dev/null || true)
-            case "$count" in ''|*[!0-9]*) count=0 ;; esac
-            if [ "$count" -gt 0 ]; then passed=true; fi
-          fi
-          echo "passed=$passed" >> "$GITHUB_OUTPUT"
-          echo "Validate succeeded for $GITHUB_SHA: $passed"
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          from urllib.parse import urlencode, urlsplit
+          import urllib.request
+
+          sha = os.environ.get("GITHUB_SHA", "").strip()
+          repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+          token = os.environ.get("GH_TOKEN", "").strip()
+          api_base = (
+              os.environ.get("GITHUB_API_URL") or "https://api.github.com"
+          ).strip().rstrip("/")
+          output_path = os.environ["GITHUB_OUTPUT"]
+          try:
+              timeout = float(os.environ.get("VALIDATE_LOOKUP_TIMEOUT_SECONDS") or "15")
+              if not (0 < timeout <= 60):
+                  timeout = 15.0
+          except ValueError:
+              timeout = 15.0
+
+          class _NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          def is_allowed_api_url(url: str) -> bool:
+              parsed = urlsplit(url)
+              if parsed.query or parsed.fragment or parsed.username or parsed.password:
+                  return False
+              if parsed.scheme == "https" and bool(parsed.hostname):
+                  return True
+              return parsed.scheme == "http" and parsed.hostname in (
+                  "127.0.0.1",
+                  "localhost",
+                  "::1",
+              )
+
+          def validate_reuse() -> bool:
+              if not token or not re.fullmatch(r"[0-9a-f]{40}", sha):
+                  return False
+              if not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", repo):
+                  return False
+              if not is_allowed_api_url(api_base):
+                  return False
+              head = subprocess.run(
+                  ["git", "rev-parse", "HEAD"],
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              if head.returncode != 0 or head.stdout.strip() != sha:
+                  return False
+              query = urlencode(
+                  {
+                      "head_sha": sha,
+                      "event": "push",
+                      "branch": "main",
+                      "status": "success",
+                      "per_page": "100",
+                  }
+              )
+              url = f"{api_base}/repos/{repo}/actions/workflows/validate.yml/runs?{query}"
+              request = urllib.request.Request(
+                  url,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": f"Bearer {token}",
+                      "User-Agent": "SentryInsight-CI",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                  },
+              )
+              opener = urllib.request.build_opener(_NoRedirect())
+              with opener.open(request, timeout=timeout) as response:
+                  if getattr(response, "status", None) != 200:
+                      return False
+                  data = json.loads(response.read(2_000_000).decode("utf-8"))
+              if not isinstance(data, dict):
+                  return False
+              runs = data.get("workflow_runs")
+              if not isinstance(runs, list):
+                  return False
+              for run in runs:
+                  if not isinstance(run, dict):
+                      continue
+                  head_repo = run.get("head_repository")
+                  if not isinstance(head_repo, dict):
+                      continue
+                  if (
+                      run.get("head_sha") == sha
+                      and run.get("head_branch") == "main"
+                      and run.get("event") == "push"
+                      and run.get("conclusion") == "success"
+                      and head_repo.get("full_name") == repo
+                  ):
+                      return True
+              return False
+
+          passed = False
+          try:
+              passed = validate_reuse()
+          except Exception:
+              passed = False
+
+          value = "true" if passed else "false"
+          with open(output_path, "a", encoding="utf-8") as handle:
+              handle.write(f"passed={value}\n")
+          print(f"Validate succeeded for {sha}: {value}")
+          PY
 
       - name: Run local validation
         if: steps.validated.outputs.passed != 'true'
@@ -406,29 +505,38 @@ jobs:
         run: git checkout -- config/config.json
 
       - name: Validate report content before publishing
+        id: validate-generated-report
         if: success() && steps.admission.outputs.decision == 'admitted' && steps.generate.outputs.report_generated == 'true'
         run: |
+          rm -rf test-results/screenshots
           uv run python scripts/validate_report.py index.md
           uv run python scripts/build_site.py --check
           # Browser tests and evidence screenshots serve test-results/pages;
           # package the newly generated report, not the pre-generation one.
           uv run python -B scripts/package_pages.py --output test-results/pages
           npm run test:browser
+          if [ ! -d test-results/screenshots ] || [ -z "$(find test-results/screenshots -type f -print -quit)" ]; then
+            echo "::error::Post-generation browser validation produced no screenshots"
+            exit 1
+          fi
 
       - name: Upload rendered report evidence
         id: generated-report-evidence
-        if: always() && steps.admission.outputs.decision == 'admitted' && steps.generate.outputs.report_generated == 'true'
+        if: always() && steps.admission.outputs.decision == 'admitted' && steps.generate.outputs.report_generated == 'true' && steps.validate-generated-report.outcome != 'skipped'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: generated-report-screenshots-${{ github.run_id }}
           path: test-results/screenshots
-          if-no-files-found: error
+          if-no-files-found: ignore
 
       - name: Add rendered report review summary
-        if: always() && steps.admission.outputs.decision == 'admitted' && steps.generate.outputs.report_generated == 'true'
+        if: always() && steps.admission.outputs.decision == 'admitted' && steps.generate.outputs.report_generated == 'true' && steps.generated-report-evidence.outcome == 'success' && steps.generated-report-evidence.outputs.artifact-url != ''
         env:
           ARTIFACT_URL: ${{ steps.generated-report-evidence.outputs.artifact-url }}
         run: |
+          if [ -z "$ARTIFACT_URL" ]; then
+            exit 0
+          fi
           {
             echo "## Rendered report review"
             echo

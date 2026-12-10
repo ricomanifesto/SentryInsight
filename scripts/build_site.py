@@ -55,9 +55,9 @@ NEWSLETTER_URL = "https://newsletter.ricomanifesto.com/"
 SENTRYSEARCH_URL = "https://sentrysearch.ricomanifesto.com/"
 SENTRYSEARCH_GENERATE_URL = f"{SENTRYSEARCH_URL}generate"
 LLMS_ARCHIVE_LIMIT = 10
-SITE_CACHE_SCHEMA_VERSION = "site-build-v2"
+SITE_CACHE_SCHEMA_VERSION = "site-build-v3"
 SITE_CACHE_ENV_VAR = "SENTRYINSIGHT_SITE_CACHE_PATH"
-DEFAULT_SITE_CACHE_PATH = REPO_ROOT / ".cache" / "site-build-v2.json"
+DEFAULT_SITE_CACHE_PATH = REPO_ROOT / ".cache" / "site-build-v3.json"
 CACHE_CODE_DEPENDENCIES = (
     Path(__file__),
     REPO_ROOT / "src" / "core" / "report_artifact.py",
@@ -1588,12 +1588,62 @@ def _serialize_archive_coverage(
                     "title": row["title"],
                     "publisher": row["publisher"],
                     "cves": list(row.get("cves", ())),
+                    "metadata_cves": list(row.get("metadata_cves", ())),
+                    "reason_codes": list(row.get("reason_codes", ())),
                     "links": list(row.get("links", ())),
                 }
                 for row in plan["sources"]
                 if isinstance(row, dict)
             ]
         },
+    }
+
+
+def _deserialize_archive_coverage(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    raw_cited = raw.get("cited_source_keys")
+    plan = raw.get("plan")
+    if (
+        not isinstance(raw_cited, list)
+        or not all(isinstance(key, str) for key in raw_cited)
+        or not isinstance(plan, dict)
+    ):
+        return None
+    raw_sources = plan.get("sources")
+    if not isinstance(raw_sources, list):
+        return None
+    sources: list[dict[str, Any]] = []
+    for row in raw_sources:
+        if not isinstance(row, dict):
+            return None
+        if not all(
+            field in row and isinstance(row[field], str)
+            for field in ("key", "url", "title", "publisher")
+        ):
+            return None
+        if not all(
+            field in row
+            and isinstance(row[field], list)
+            and all(isinstance(item, str) for item in row[field])
+            for field in ("cves", "metadata_cves", "reason_codes", "links")
+        ):
+            return None
+        sources.append(
+            {
+                "key": row["key"],
+                "url": row["url"],
+                "title": row["title"],
+                "publisher": row["publisher"],
+                "cves": list(row["cves"]),
+                "metadata_cves": list(row["metadata_cves"]),
+                "reason_codes": list(row["reason_codes"]),
+                "links": list(row["links"]),
+            }
+        )
+    return {
+        "cited_source_keys": list(raw_cited),
+        "plan": {"sources": sources},
     }
 
 
@@ -1704,13 +1754,9 @@ def _deserialize_archive_entry(raw: Any) -> tuple[ReportArtifact, str] | None:
         raw_coverage = artifact_data.get("source_coverage")
         source_coverage: dict[str, Any] | None = None
         if schema_version == 5:
-            if (
-                not isinstance(raw_coverage, dict)
-                or not isinstance(raw_coverage.get("plan"), dict)
-                or not isinstance(raw_coverage["plan"].get("sources"), list)
-            ):
+            source_coverage = _deserialize_archive_coverage(raw_coverage)
+            if source_coverage is None:
                 return None
-            source_coverage = raw_coverage
         artifact = ReportArtifact(
             schema_version=schema_version,
             report_date=report_date,

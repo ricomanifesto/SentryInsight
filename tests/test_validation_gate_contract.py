@@ -258,8 +258,8 @@ def test_container_runtime_preserves_full_validation_and_publisher_bash_semantic
     generation = (
         REPO_ROOT / ".github" / "workflows" / "generate-report.yml"
     ).read_text()
-    assert "2>/dev/null || true" in generation
-    assert "case \"$count\" in ''|*[!0-9]*) count=0 ;; esac" in generation
+    assert "gh api" not in generation
+    assert "urllib.request" in generation
     assert "if: steps.validated.outputs.passed != 'true'" in generation
 
 
