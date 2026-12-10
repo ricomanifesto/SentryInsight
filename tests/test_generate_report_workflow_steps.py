@@ -17,6 +17,14 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "generate-report.yml"
+_RUNTIME_ENV_KEYS = (
+    "LD_LIBRARY_PATH",
+    "DYLD_LIBRARY_PATH",
+    "DYLD_FALLBACK_LIBRARY_PATH",
+    "PYTHONHOME",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+)
 
 
 def _load_generate_report_job():
@@ -74,7 +82,8 @@ def _container_like_bin_dir(tmp_path: Path) -> Path:
     bin_dir.mkdir(exist_ok=True)
     git_path = shutil.which("git")
     assert git_path, "git is required"
-    for name, target in (("git", git_path), ("python3", sys.executable)):
+    python_path = Path(sys.executable).resolve()
+    for name, target in (("git", Path(git_path)), ("python3", python_path)):
         link = bin_dir / name
         if not link.exists():
             link.symlink_to(target)
@@ -154,15 +163,18 @@ def _run_find_validate_step(
     if output_file.exists():
         output_file.unlink()
     bin_dir = _container_like_bin_dir(tmp_path)
-    env = {
-        "PATH": str(bin_dir),
-        "GITHUB_SHA": github_sha,
-        "GITHUB_REPOSITORY": repository,
-        "GITHUB_OUTPUT": str(output_file),
-        "GITHUB_API_URL": api_url,
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": os.devnull,
-    }
+    env = {key: value for key in _RUNTIME_ENV_KEYS if (value := os.environ.get(key))}
+    env.update(
+        {
+            "PATH": str(bin_dir),
+            "GITHUB_SHA": github_sha,
+            "GITHUB_REPOSITORY": repository,
+            "GITHUB_OUTPUT": str(output_file),
+            "GITHUB_API_URL": api_url,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+        }
+    )
     if token is not None:
         env["GH_TOKEN"] = token
     if timeout_seconds is not None:
@@ -240,6 +252,100 @@ def test_find_validate_reuses_matching_push_main_success_without_gh(
     assert req["query"]["status"] == ["success"]
     assert req["headers"]["authorization"] == "Bearer fixture-secret-token-marker"
     assert req["headers"]["accept"] == "application/vnd.github+json"
+
+
+def test_find_validate_helper_preserves_runtime_loader_env_and_isolates_context(
+    tmp_path, _git_repo, monkeypatch
+):
+    repo_dir, head_sha = _git_repo
+    existing_ld = os.environ.get("LD_LIBRARY_PATH", "")
+    expected_ld = (
+        f"{existing_ld}{os.pathsep}/fixture/python/lib"
+        if existing_ld
+        else "/fixture/python/lib"
+    )
+    monkeypatch.setenv("LD_LIBRARY_PATH", expected_ld)
+    monkeypatch.setenv("SSL_CERT_DIR", "/fixture/ssl/certs")
+    monkeypatch.setenv("GH_TOKEN", "ambient-host-token")
+    monkeypatch.setenv("GITHUB_SHA", "f" * 40)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "ambient/repo")
+    monkeypatch.setenv("UNRELATED_HOST_VAR", "ambient-secret")
+
+    real_run = subprocess.run
+    captured_envs: list[dict[str, str]] = []
+
+    def spy_run(*args, **kwargs):
+        captured_envs.append(dict(kwargs["env"]))
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", spy_run)
+
+    payload = {"workflow_runs": [_matching_run(head_sha)]}
+    with _LoopbackGitHubAPI(body=json.dumps(payload).encode()) as api:
+        result_ok, output_ok = _run_find_validate_step(
+            tmp_path,
+            repo_dir=repo_dir,
+            github_sha=head_sha,
+            api_url=api.base_url,
+        )
+        result_no_token, output_no_token = _run_find_validate_step(
+            tmp_path,
+            repo_dir=repo_dir,
+            github_sha=head_sha,
+            api_url=api.base_url,
+            token=None,
+        )
+
+    assert result_ok.returncode == 0, result_ok.stderr
+    assert output_ok.splitlines() == ["passed=true"]
+    assert result_no_token.returncode == 0, result_no_token.stderr
+    assert output_no_token.splitlines() == ["passed=false"]
+
+    ok_env, no_token_env = captured_envs
+    assert ok_env.get("LD_LIBRARY_PATH") == expected_ld
+    assert ok_env.get("SSL_CERT_DIR") == "/fixture/ssl/certs"
+    assert ok_env["GH_TOKEN"] == "fixture-secret-token-marker"
+    assert ok_env["GITHUB_SHA"] == head_sha
+    assert ok_env["GITHUB_REPOSITORY"] == "fixture/report"
+    assert "UNRELATED_HOST_VAR" not in ok_env
+    assert "GH_TOKEN" not in no_token_env
+    assert shutil.which("gh", path=ok_env["PATH"]) is None
+    assert shutil.which("curl", path=ok_env["PATH"]) is None
+    assert os.readlink(Path(ok_env["PATH"]) / "python3") == str(
+        Path(sys.executable).resolve()
+    )
+
+
+def test_find_validate_helper_forwards_all_dynamic_linker_and_tls_env_keys(
+    tmp_path, _git_repo, monkeypatch
+):
+    repo_dir, head_sha = _git_repo
+    expected = {
+        "LD_LIBRARY_PATH": "/fixture/ld/lib",
+        "DYLD_LIBRARY_PATH": "/fixture/dyld/lib",
+        "DYLD_FALLBACK_LIBRARY_PATH": "/fixture/dyld/fallback",
+        "PYTHONHOME": "/fixture/python/home",
+        "SSL_CERT_FILE": "/fixture/ssl/ca.pem",
+        "SSL_CERT_DIR": "/fixture/ssl/certs",
+    }
+    for key, value in expected.items():
+        monkeypatch.setenv(key, value)
+
+    captured: dict[str, str] = {}
+
+    def fake_run(*args, **kwargs):
+        captured.update(kwargs["env"])
+        return subprocess.CompletedProcess(args[0], 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    _run_find_validate_step(
+        tmp_path,
+        repo_dir=repo_dir,
+        github_sha=head_sha,
+        api_url="http://127.0.0.1:9",
+    )
+    for key, value in expected.items():
+        assert captured.get(key) == value
 
 
 @pytest.mark.parametrize(
