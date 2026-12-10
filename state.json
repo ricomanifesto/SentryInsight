@@ -1398,6 +1398,14 @@
       "run_id": "48607864717",
       "stage": "request_finished",
       "token": "215f9ea16c1908a3d11092b71b86e503"
+    },
+    {
+      "admission_key": "run:48607864717",
+      "at": "2026-12-10T17:51:26.550Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "48607864717",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
