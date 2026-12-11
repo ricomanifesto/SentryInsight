@@ -1602,6 +1602,13 @@
       "at": "2026-12-11T06:48:16.170Z",
       "run_id": "48730998599",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "run:48730998599",
+      "at": "2026-12-11T06:48:44.828Z",
+      "outcome": "failed",
+      "run_id": "48730998599",
+      "stage": "unresolved"
     }
   ],
   "schema_version": 2,
