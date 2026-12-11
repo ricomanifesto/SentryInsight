@@ -1513,6 +1513,12 @@
       "outcome": "failed",
       "run_id": "48683067278",
       "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:fb02305c3fa3e3b24f9d7aaf7c4f2b8e80a818de",
+      "at": "2026-12-11T03:24:57.411Z",
+      "run_id": "48705472977",
+      "stage": "readmitted"
     }
   ],
   "schema_version": 2,
