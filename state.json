@@ -1506,6 +1506,13 @@
       "run_id": "48683067278",
       "stage": "request_finished",
       "token": "197f5244c7098649d6b66bde0064a51a"
+    },
+    {
+      "admission_key": "digest:fb02305c3fa3e3b24f9d7aaf7c4f2b8e80a818de",
+      "at": "2026-12-11T00:40:30.245Z",
+      "outcome": "failed",
+      "run_id": "48683067278",
+      "stage": "unresolved"
     }
   ],
   "schema_version": 2,
