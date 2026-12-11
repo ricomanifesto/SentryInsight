@@ -62,6 +62,9 @@ def setup(monkeypatch, tmp_path):
     clock = [datetime.fromisoformat("2026-11-17T16:10:00+00:00").timestamp() * 1000]
     monkeypatch.setattr(paid, "_now_ms", lambda: clock[0], raising=False)
     config = json.loads((ROOT / "config/config.json").read_text())
+    # The one-run paid profile is pinned to the 200,000-token input cap its
+    # reservation was sized for, independent of the free-route default.
+    config["analysis"]["max_input_tokens"] = 200000
     calls = []
 
     class Bridge:
@@ -363,6 +366,15 @@ def test_paid_verification_rejects_out_of_range_config_max_tokens(
     setup, bad_max_tokens
 ):
     setup[0]["analysis"]["max_tokens"] = bad_max_tokens
+    with pytest.raises(paid.PaidVerificationError):
+        initialize(setup)
+    assert setup[3] == []
+
+
+def test_paid_verification_refuses_the_shipped_free_route_input_cap(setup):
+    shipped = json.loads((ROOT / "config/config.json").read_text())
+    setup[0]["analysis"]["max_input_tokens"] = shipped["analysis"]["max_input_tokens"]
+    assert setup[0]["analysis"]["max_input_tokens"] != 200000
     with pytest.raises(paid.PaidVerificationError):
         initialize(setup)
     assert setup[3] == []

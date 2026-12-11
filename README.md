@@ -60,7 +60,7 @@ export SENTRYINSIGHT_MODEL=openrouter/nvidia/nemotron-3.5-super-vl:free
 uv run python main.py
 ```
 
-The default model is set in `config/config.json`; `SENTRYINSIGHT_MODEL` overrides it for one environment. `analysis.max_input_tokens` (200,000, measured with `cl100k_base`) caps the complete prompt without truncating sources, and `analysis.max_tokens` (96,000, with one bounded recovery attempt up to the 131,072 free-route ceiling) caps completions within the three-attempt budget and bounded wall-clock timeouts. Each OpenRouter response logs one `OpenRouter usage:` summary line without prompt or response text.
+The default model is set in `config/config.json`; `SENTRYINSIGHT_MODEL` overrides it for one environment. `analysis.max_input_tokens` (300,000, measured with `cl100k_base`) caps the complete prompt without truncating sources; provider counts run roughly 12% above that estimate, so the cap plus the completion ceiling stays well inside the default model's 1,000,000-token context, and `analysis.max_tokens` (96,000, with one bounded recovery attempt up to the 131,072 free-route ceiling) caps completions within the three-attempt budget and bounded wall-clock timeouts. Each OpenRouter response logs one `OpenRouter usage:` summary line without prompt or response text.
 
 To use a local OpenCode server instead, leave `OPENROUTER_API_KEY` unset:
 

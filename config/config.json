@@ -7,7 +7,7 @@
         "grounding": "advisory",
         "min_findings": 1,
         "max_tokens": 96000,
-        "max_input_tokens": 200000,
+        "max_input_tokens": 300000,
         "triage": {
             "mode": "enabled",
             "min_probability": 0.95,
