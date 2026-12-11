@@ -1587,6 +1587,15 @@
       "at": "2026-12-11T06:48:12.019Z",
       "run_id": "48730998599",
       "stage": "readmitted"
+    },
+    {
+      "admission_key": "run:48730998599",
+      "at": "2026-12-11T06:48:14.415Z",
+      "binding": "none",
+      "event": "schedule",
+      "run_attempt": "1",
+      "run_id": "48730998599",
+      "stage": "admitted"
     }
   ],
   "schema_version": 2,
