@@ -1574,6 +1574,13 @@
       "at": "2026-12-11T06:34:30.853Z",
       "run_id": "48729176760",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:2e5adc4f863b48bcc977e8a207751b68dd9895b0",
+      "at": "2026-12-11T06:34:56.440Z",
+      "outcome": "failed",
+      "run_id": "48729176760",
+      "stage": "unresolved"
     }
   ],
   "schema_version": 2,
