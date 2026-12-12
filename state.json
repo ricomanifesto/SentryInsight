@@ -2015,6 +2015,17 @@
       "at": "2026-12-12T06:44:38.955Z",
       "run_id": "48943097327",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "run:48943097327",
+      "at": "2026-12-12T06:45:03.456Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "4b1d9ad7fb4f868c7d44495df4d33ad3b5a2379ee40553a4b4165c187e02d61b",
+      "revision": "e97bd89542b594fadf533c9aa08c33f742208508",
+      "run_id": "48943097327",
+      "stage": "request_reserved",
+      "token": "b811dd5eb3af129c608019afc7003032"
     }
   ],
   "schema_version": 2,
