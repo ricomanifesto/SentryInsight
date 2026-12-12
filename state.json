@@ -1960,6 +1960,12 @@
       "run_id": "48941423681",
       "source_revision": "0fa4aa2a067a1edde6ae749b4fd3e7a250875714",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:0fa4aa2a067a1edde6ae749b4fd3e7a250875714",
+      "at": "2026-12-12T06:26:02.899Z",
+      "run_id": "48941423681",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
