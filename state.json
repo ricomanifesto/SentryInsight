@@ -1990,6 +1990,16 @@
       "run_id": "48941423681",
       "stage": "request_finished",
       "token": "41717ff13ce73e17834a1d889cc0f0c6"
+    },
+    {
+      "admission_key": "digest:0fa4aa2a067a1edde6ae749b4fd3e7a250875714",
+      "at": "2026-12-12T06:32:35.077Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "e5bac1e16c81dd8200e40a4da2295809a2e8663882696614d928a24d61c74951",
+      "outcome": "published",
+      "release_key": "899e11bd879b0b59e72c7d0d1d978c5cd5d9d941baa86b0ee3c60ead4b781f7f",
+      "run_id": "48941423681",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
