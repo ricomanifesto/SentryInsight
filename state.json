@@ -2000,6 +2000,15 @@
       "release_key": "899e11bd879b0b59e72c7d0d1d978c5cd5d9d941baa86b0ee3c60ead4b781f7f",
       "run_id": "48941423681",
       "stage": "completed"
+    },
+    {
+      "admission_key": "run:48943097327",
+      "at": "2026-12-12T06:44:37.305Z",
+      "binding": "none",
+      "event": "schedule",
+      "run_attempt": "1",
+      "run_id": "48943097327",
+      "stage": "admitted"
     }
   ],
   "schema_version": 2,
