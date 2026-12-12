@@ -6,12 +6,13 @@ SentryInsight publishes structured vulnerability exploitation intelligence at ht
 
 ## Current Report and Machine Feeds
 
-- [Latest Report (Markdown)](https://sentryinsight.ricomanifesto.com/index.md): Canonical Markdown twin for 2026-12-11 (10 findings, 10 CVEs).
+- [Latest Report (Markdown)](https://sentryinsight.ricomanifesto.com/index.md): Canonical Markdown twin for 2026-12-12 (9 findings, 10 CVEs).
 - [Active CVE Findings Feed (JSON)](https://sentryinsight.ricomanifesto.com/current-findings.json): Machine-readable manifest of current report date, finding count, and CVE IDs.
 - [Archive Report Manifest (JSON)](https://sentryinsight.ricomanifesto.com/reports/index.json): Complete index of retained dated reports with Markdown and HTML paths.
 
 ## Recent Archived Reports (Markdown)
 
+- [2026-12-11 Report (Markdown)](https://sentryinsight.ricomanifesto.com/reports/2026-12-11.md): 10 findings, 10 CVEs.
 - [2026-12-10 Report (Markdown)](https://sentryinsight.ricomanifesto.com/reports/2026-12-10.md): 4 findings, 4 CVEs.
 - [2026-12-09 Report (Markdown)](https://sentryinsight.ricomanifesto.com/reports/2026-12-09.md): 5 findings, 5 CVEs.
 - [2026-12-08 Report (Markdown)](https://sentryinsight.ricomanifesto.com/reports/2026-12-08.md): 6 findings, 15 CVEs.
@@ -21,7 +22,6 @@ SentryInsight publishes structured vulnerability exploitation intelligence at ht
 - [2026-12-03 Report (Markdown)](https://sentryinsight.ricomanifesto.com/reports/2026-12-03.md): 3 findings, 0 CVEs.
 - [2026-12-02 Report (Markdown)](https://sentryinsight.ricomanifesto.com/reports/2026-12-02.md): 9 findings, 1 CVE.
 - [2026-12-01 Report (Markdown)](https://sentryinsight.ricomanifesto.com/reports/2026-12-01.md): 7 findings, 7 CVEs.
-- [2026-11-30 Report (Markdown)](https://sentryinsight.ricomanifesto.com/reports/2026-11-30.md): 12 findings, 8 CVEs.
 
 ## Related Portfolio Surfaces
 
