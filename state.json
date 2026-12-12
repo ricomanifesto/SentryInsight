@@ -2039,6 +2039,14 @@
       "run_id": "48943097327",
       "stage": "request_finished",
       "token": "b811dd5eb3af129c608019afc7003032"
+    },
+    {
+      "admission_key": "run:48943097327",
+      "at": "2026-12-12T06:47:47.217Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "48943097327",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
