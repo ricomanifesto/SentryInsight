@@ -1833,6 +1833,17 @@
       "release_key": "5a1e8d245656e1d54672e44cdf16e6c42abd8b45f8c5faaa4e01017009bdc206",
       "release_ref": "da30b7018b3ecb8d7b6aa4e8994a45a20dca7a9f",
       "stage": "serving"
+    },
+    {
+      "at": "2026-12-13T00:50:57.770Z",
+      "kind": "release",
+      "payload_digest": "f64975a281ccac99ddb068c90ec527a1a38bbfe63cc3b2600963a4077e21140c",
+      "proof": "on",
+      "release_key": "b5e9dc596b3a4aab6ad42642f36953202e49764c8f6d91f66e352c29b9a17a9f",
+      "release_ref": "d1f6d1ca9050a573314e087163a53cba9d16db76",
+      "source_revision": "641b59e4e88f6b07c52854904403d318f5807fc1",
+      "stage": "released",
+      "tree_digest": "01d28c75f8b07ad3ad0221b95ccebe702063edbfac78fc0dc35b8be6e6beb1db"
     }
   ],
   "schema_version": 2,
