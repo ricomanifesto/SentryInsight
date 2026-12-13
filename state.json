@@ -298,6 +298,14 @@
       "run_id": "49078098796",
       "stage": "request_finished",
       "token": "ed0db9284ddb83041a4b70ee67ed3a2e"
+    },
+    {
+      "admission_key": "run:49078098796",
+      "at": "2026-12-13T06:48:50.853Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "49078098796",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
