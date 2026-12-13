@@ -274,6 +274,17 @@
       "at": "2026-12-13T06:44:43.447Z",
       "run_id": "49078098796",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "run:49078098796",
+      "at": "2026-12-13T06:45:02.966Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "7f49e4c31087b524d3f568cfb3e6e4f8fafc11d99fe9ee79e74f19b5c5fa30e4",
+      "revision": "641b59e4e88f6b07c52854904403d318f5807fc1",
+      "run_id": "49078098796",
+      "stage": "request_reserved",
+      "token": "ed0db9284ddb83041a4b70ee67ed3a2e"
     }
   ],
   "schema_version": 2,
