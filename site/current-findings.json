@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "report_date": "2026-12-14",
-  "generated_at": "2026-12-14T09:27:54Z",
+  "generated_at": "2026-12-14T12:29:56Z",
   "report_url": "https://sentryinsight.ricomanifesto.com/",
-  "finding_count": 4,
-  "complete_cve_count": 8,
+  "finding_count": 5,
+  "complete_cve_count": 9,
   "cve_ids": [
     "CVE-2026-140097",
     "CVE-2026-142748",
@@ -13,6 +13,7 @@
     "CVE-2026-133311",
     "CVE-2026-133323",
     "CVE-2026-133324",
-    "CVE-2026-105519"
+    "CVE-2026-105519",
+    "CVE-2026-145705"
   ]
 }
