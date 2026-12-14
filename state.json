@@ -2499,6 +2499,126 @@
       "source_revision": "cebcb843b554f5c0645f13f5a69927e87d065ef1",
       "stage": "released",
       "tree_digest": "b0646a1c15ece2f15bb55dfdeeefe1fbabd0f9adf518a4858016715227c8cc6c"
+    },
+    {
+      "at": "2026-12-14T03:34:45.497Z",
+      "proof": {
+        "absent": [
+          {
+            "path": "_publication/build.js",
+            "status": 404
+          },
+          {
+            "path": "vercel.json",
+            "status": 404
+          }
+        ],
+        "checked_at": "2026-12-14T03:34:45.033Z",
+        "failures": [],
+        "listing_digest": "cdd1de69b5a5261b7bdaf7675f381173efa08ab7aa3d43a866c4c4e7c60bab75",
+        "ok": true,
+        "origin": "https://sentryinsight.ricomanifesto.com/",
+        "receipt": {
+          "environment": "production",
+          "git_commit_sha": "02c35ec6cbcfb955cc6d5b0c574ff9bc45a6191d",
+          "git_ref": "vercel-production",
+          "production_host": "sentryinsight.ricomanifesto.com",
+          "release_key": "9dbb9643a374c4ae93a89e964544580fd654c4d789d3b67a566330c67143eac5",
+          "repository": "ricomanifesto/SentryInsight",
+          "schema_version": 1
+        },
+        "samples": [
+          {
+            "headers": {
+              "age": "20",
+              "cache-control": "public, max-age=0, must-revalidate",
+              "content-type": "text/html; charset=utf-8",
+              "etag": "W/\"e77a3e0b085c037d8cd48d9426d36435\""
+            },
+            "ok": true,
+            "path": "index.html",
+            "status": 200,
+            "url": "https://sentryinsight.ricomanifesto.com/"
+          },
+          {
+            "headers": {
+              "age": "20",
+              "cache-control": "public, max-age=0, must-revalidate",
+              "content-type": "application/json; charset=utf-8",
+              "etag": "\"681ca809b9479b82b68df729f52ab338\""
+            },
+            "ok": true,
+            "path": "current-findings.json",
+            "status": 200,
+            "url": "https://sentryinsight.ricomanifesto.com/current-findings.json"
+          },
+          {
+            "headers": {
+              "age": "20",
+              "cache-control": "public, max-age=0, must-revalidate",
+              "content-type": "text/html; charset=utf-8",
+              "etag": "W/\"d2a67d0279308fce483e07eca5674a12\""
+            },
+            "ok": true,
+            "path": "reports/2026-12-13.html",
+            "status": 200,
+            "url": "https://sentryinsight.ricomanifesto.com/reports/2026-12-13.html"
+          },
+          {
+            "headers": {
+              "age": "20",
+              "cache-control": "public, max-age=0, must-revalidate",
+              "content-type": "application/xml; charset=utf-8",
+              "etag": "W/\"53509fc552fce11dbe6b49ad97cfbdc6\""
+            },
+            "ok": true,
+            "path": "sitemap.xml",
+            "status": 200,
+            "url": "https://sentryinsight.ricomanifesto.com/sitemap.xml"
+          },
+          {
+            "headers": {
+              "age": "20",
+              "cache-control": "public, max-age=0, must-revalidate",
+              "content-type": "text/css; charset=utf-8",
+              "etag": "W/\"2e335e5c7ee89a10159488cc37dc6a34\""
+            },
+            "ok": true,
+            "path": "assets/site.css",
+            "status": 200,
+            "url": "https://sentryinsight.ricomanifesto.com/assets/site.css"
+          },
+          {
+            "headers": {
+              "age": "0",
+              "cache-control": "public, max-age=0, must-revalidate",
+              "content-type": "text/plain; charset=utf-8",
+              "etag": "W/\"e2e5116613a086149068881bcb6bf693\""
+            },
+            "ok": true,
+            "path": "_release/served-inventory.txt",
+            "status": 200
+          },
+          {
+            "headers": {
+              "age": "20",
+              "cache-control": "public, max-age=0, must-revalidate",
+              "content-type": "application/json; charset=utf-8",
+              "etag": "\"c2062b4b169b713c5b5f505d8b752473\""
+            },
+            "ok": true,
+            "path": "_release/descriptor.json",
+            "status": 200
+          }
+        ],
+        "served_digest": "8b083d714325e5017393a0f8d47bfd8b0f27c37db7c6452744e414766ceeec21",
+        "served_file_count": 171,
+        "served_release_key": "9dbb9643a374c4ae93a89e964544580fd654c4d789d3b67a566330c67143eac5",
+        "tls": true
+      },
+      "release_key": "9dbb9643a374c4ae93a89e964544580fd654c4d789d3b67a566330c67143eac5",
+      "release_ref": "02c35ec6cbcfb955cc6d5b0c574ff9bc45a6191d",
+      "stage": "serving"
     }
   ],
   "schema_version": 2,
