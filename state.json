@@ -535,6 +535,12 @@
       "run_attempt": "1",
       "run_id": "49231391789",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "run:49231391789",
+      "at": "2026-12-14T07:00:10.666Z",
+      "run_id": "49231391789",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
