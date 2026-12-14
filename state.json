@@ -3143,6 +3143,17 @@
       "release_key": "91da3977eb680de5f9b8eb9f8e2254997bc165fc661c7c94032baef8be42109b",
       "release_ref": "e9234a8fa0b088f3fce58ac932d95765c39dd620",
       "stage": "serving"
+    },
+    {
+      "at": "2026-12-14T21:44:47.244Z",
+      "kind": "release",
+      "payload_digest": "a5683d8018250912457168f8cd3b56c89d9c91a59b98eb6c4f5295431f466f2c",
+      "proof": "on",
+      "release_key": "13d4074b9f251153959413ae894fa05573a324793e1d6cb2258b8af60c457b92",
+      "release_ref": "d6a3bde20a7d808d2e938a65c69cb85a14674b10",
+      "source_revision": "6c995821997719a08b0fd7b96f52bf5d1dcdd004",
+      "stage": "released",
+      "tree_digest": "b9502ff333b17a6d5f9101eebef33eeb96e3c85e8ccc9e2b83da119233efd5c0"
     }
   ],
   "schema_version": 2,
