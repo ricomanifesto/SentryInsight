@@ -1,22 +1,22 @@
 {
   "content_identity": {
-    "generated_at": "2026-12-14T21:35:16Z",
-    "report_date": "2026-12-14"
+    "generated_at": "2026-12-15T00:45:42Z",
+    "report_date": "2026-12-15"
   },
   "descriptor_path": "_release/descriptor.json",
   "expected_origin": "https://sentryinsight.ricomanifesto.com/",
   "expected_repository": "ricomanifesto/SentryInsight",
   "kind": "release",
-  "payload_byte_total": 13334637,
-  "payload_digest": "0be1570e3b9bbb50dbfb3d26a146078751c8a470daed02644a6a917ba7832e2d",
-  "payload_file_count": 168,
+  "payload_byte_total": 13634648,
+  "payload_digest": "1e8764cf840d3b684043d28971677723c95d4d12ae54c5757bf9d9b727673730",
+  "payload_file_count": 170,
   "publication_mode": {
     "mode": "active",
     "proof": "on"
   },
-  "release_key": "cdbf98ef2b6cdaa92b752d42f0fe8f3d25ca9570c3f4e109dbc715dac5b518e7",
+  "release_key": "9701362112efdbe29cd1a8bfa1a4a65f1abb4b0f663115479c2931bd81696341",
   "schema_version": 1,
   "site": "SentryInsight",
-  "source_committed_at": "2026-12-15T00:31:06.000Z",
-  "source_revision": "af3d700b20bf44ef00702e684a52fa46239e44aa"
+  "source_committed_at": "2026-12-15T00:46:19.000Z",
+  "source_revision": "61648a0925e1f52f75680fb755addc03cd29238f"
 }
