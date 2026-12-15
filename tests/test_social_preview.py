@@ -1,4 +1,4 @@
-"""Contract tests for the SentryInsight social preview card."""
+"""Contract tests for SentryInsight brand, icon, and social preview assets."""
 
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ from pathlib import Path
 from scripts.package_pages import STATIC_ASSETS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SOCIAL_PREVIEW_PATH = REPO_ROOT / "assets" / "social-preview.png"
+ASSETS_DIR = REPO_ROOT / "assets"
+SOCIAL_PREVIEW_PATH = ASSETS_DIR / "social-preview.png"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 EXPECTED_WIDTH = 1280
 EXPECTED_HEIGHT = 640
@@ -188,3 +189,65 @@ def test_social_preview_color_regions() -> None:
         f"Expected deep abyssal petrol-teal lower specimen plate, "
         f"got mean RGB=({lower_r:.1f}, {lower_g:.1f}, {lower_b:.1f})"
     )
+
+
+def test_brand_vector_marks_use_editorial_breach_prism_palette() -> None:
+    for filename in ("icon.svg", "logo.svg", "icon-small.svg"):
+        svg_path = ASSETS_DIR / filename
+        assert svg_path.is_file(), f"assets/{filename} is missing"
+        svg_text = svg_path.read_text(encoding="utf-8")
+        assert 'data-mark="editorial-breach-prism"' in svg_text
+        for token in ("#11151b", "#f1eee7", "#e07a5f"):
+            assert token in svg_text, f"assets/{filename} missing palette token {token}"
+        for forbidden in (
+            "#ef4444",
+            "#991b1b",
+            "<linearGradient",
+            "<mask",
+            "<text",
+        ):
+            assert (
+                forbidden not in svg_text
+            ), f"assets/{filename} must not contain {forbidden}"
+
+
+def test_favicon_ico_contains_three_png_frames() -> None:
+    ico_path = ASSETS_DIR / "favicon.ico"
+    assert ico_path.is_file(), "assets/favicon.ico is missing"
+    raw = ico_path.read_bytes()
+    assert raw[:6] == b"\x00\x00\x01\x00\x03\x00", "Expected 3-frame ICO header"
+
+    expected_sizes = [16, 32, 48]
+    for index, expected_size in enumerate(expected_sizes):
+        entry_offset = 6 + index * 16
+        width, height, _, _, _, bit_count, byte_count, data_offset = struct.unpack(
+            "<BBBBHHII", raw[entry_offset : entry_offset + 16]
+        )
+        assert (width, height) == (expected_size, expected_size)
+        assert bit_count == 32
+        frame = raw[data_offset : data_offset + byte_count]
+        frame_w, frame_h, bpp, _ = _decode_png_pixels(frame)
+        assert (frame_w, frame_h, bpp) == (expected_size, expected_size, 4)
+
+
+def test_brand_raster_icons_and_lockups_match_dimensions() -> None:
+    expected_assets = (
+        ("apple-touch-icon.png", 180, 180, 3),
+        ("icon-192.png", 192, 192, 4),
+        ("icon-512.png", 512, 512, 4),
+        ("logo.png", 512, 512, 4),
+        ("logo-lockup-light.png", 880, 176, 4),
+        ("logo-lockup-dark.png", 880, 176, 4),
+    )
+    for filename, expected_w, expected_h, expected_bpp in expected_assets:
+        asset_path = ASSETS_DIR / filename
+        assert asset_path.is_file(), f"assets/{filename} is missing"
+        width, height, bpp, _ = _decode_png_pixels(asset_path.read_bytes())
+        assert (width, height, bpp) == (
+            expected_w,
+            expected_h,
+            expected_bpp,
+        ), (
+            f"Unexpected PNG format for assets/{filename}: "
+            f"{width}x{height} bpp={bpp}"
+        )
