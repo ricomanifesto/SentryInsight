@@ -942,6 +942,14 @@
       "run_id": "49482235460",
       "stage": "request_finished",
       "token": "42cbd81929fee6cb7304f98f57d14c2e"
+    },
+    {
+      "admission_key": "run:49482235460",
+      "at": "2026-12-15T06:52:42.129Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "49482235460",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
