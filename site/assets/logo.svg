@@ -1,14 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="SentryInsight logo">
-  <defs>
-    <linearGradient id="sig" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="512" y2="512">
-      <stop offset="0" stop-color="#ef4444"/>
-      <stop offset="1" stop-color="#b91c1c"/>
-    </linearGradient>
-    <mask id="sishield">
-      <path fill="#ffffff" d="M256 58 C312 86 368 102 420 108 V264 C420 372 354 430 256 462 C158 430 92 372 92 264 V108 C144 102 200 86 256 58 Z"/>
-      <path fill="#000000" d="M152 264 Q256 180 360 264 Q256 348 152 264 Z"/>
-      <circle cx="256" cy="264" r="40" fill="#ffffff"/>
-    </mask>
-  </defs>
-  <rect width="512" height="512" fill="url(#sig)" mask="url(#sishield)"/>
+  <rect width="512" height="512" rx="112" fill="#11151b"/>
+  <g data-mark="editorial-breach-prism">
+    <path fill="#f1eee7" fill-rule="evenodd" d="M241 90A21 21 0 0 1 271 90L422 241A21 21 0 0 1 422 271L271 422A21 21 0 0 1 241 422L90 271A21 21 0 0 1 90 241ZM256 164L164 256L256 348L348 256Z"/>
+    <path fill="#e07a5f" d="M246 205A14 14 0 0 1 266 205L307 246A14 14 0 0 1 307 266L266 307A14 14 0 0 1 246 307L205 266A14 14 0 0 1 205 246Z"/>
+  </g>
 </svg>
