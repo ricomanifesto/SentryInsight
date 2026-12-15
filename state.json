@@ -808,6 +808,12 @@
       "run_id": "49430397324",
       "source_revision": "ba4be3a411a1d20a266c220474f6768cb6771eee",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:ba4be3a411a1d20a266c220474f6768cb6771eee",
+      "at": "2026-12-15T00:41:49.016Z",
+      "run_id": "49430397324",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
