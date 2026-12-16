@@ -219,6 +219,141 @@
     });
   }
 
+  function indexFilterItem(element) {
+    const searchText = (element.dataset.search || element.textContent || "").toLowerCase();
+    const severities = new Set(
+      (element.dataset.severities || "")
+        .split(",")
+        .map((value) => value.trim().toLowerCase())
+        .filter(Boolean),
+    );
+    return { element, searchText, severities };
+  }
+
+  function itemMatchesFilter(item, tokens, severity) {
+    if (severity && !item.severities.has(severity)) return false;
+    return tokens.every((token) => item.searchText.includes(token));
+  }
+
+  function formatArchiveFilterStatus(
+    visibleReports,
+    totalReports,
+    visibleHistory,
+    totalHistory,
+    hasActiveFilter,
+  ) {
+    const reportNoun = totalReports === 1 ? "report" : "reports";
+    if (!hasActiveFilter) {
+      return `Showing all ${totalReports} retained ${reportNoun}.`;
+    }
+    const base = `Showing ${visibleReports} of ${totalReports} retained ${reportNoun}`;
+    if (totalHistory > 0) {
+      return `${base} (${visibleHistory} of ${totalHistory} multi-date CVEs).`;
+    }
+    return `${base}.`;
+  }
+
+  function setupArchiveFilter() {
+    const archiveList = document.getElementById("archive-list");
+    const searchInput = document.getElementById("archive-search");
+    const severitySelect = document.getElementById("archive-severity");
+    if (!archiveList || !searchInput || !severitySelect) return;
+
+    const reportNodes = [...archiveList.querySelectorAll(":scope > li.archive-item")];
+    if (reportNodes.length === 0) return;
+
+    const resetButton = document.getElementById("archive-filter-reset");
+    const statusElement = document.getElementById("archive-filter-status");
+    const emptyElement = document.getElementById("archive-filter-empty");
+    const emptyResetButton = emptyElement?.querySelector("button");
+    const historyNodes = [
+      ...document.querySelectorAll("#cve-history .cve-history-list > li"),
+    ];
+    const historyEmptyElement = document.getElementById("cve-history-filter-empty");
+    const validSeverities = new Set(
+      [...severitySelect.options].map((option) => option.value),
+    );
+    const indexedReports = reportNodes.map(indexFilterItem);
+    const indexedHistory = historyNodes.map(indexFilterItem);
+
+    function syncUrl(rawQuery, severity) {
+      const url = new URL(window.location.href);
+      const trimmed = rawQuery.trim();
+      if (trimmed) url.searchParams.set("q", trimmed);
+      else url.searchParams.delete("q");
+      if (severity) url.searchParams.set("severity", severity);
+      else url.searchParams.delete("severity");
+      const next = `${url.pathname}${url.search}${url.hash}`;
+      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (next !== current) {
+        history.replaceState(null, "", next);
+      }
+    }
+
+    function applyFilter({ updateUrl }) {
+      const rawQuery = searchInput.value || "";
+      const rawSeverity = (severitySelect.value || "").trim().toLowerCase();
+      const severity = validSeverities.has(rawSeverity) ? rawSeverity : "";
+      const tokens = rawQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const hasActiveFilter = tokens.length > 0 || Boolean(severity);
+
+      let visibleReports = 0;
+      for (const item of indexedReports) {
+        const matched = !hasActiveFilter || itemMatchesFilter(item, tokens, severity);
+        item.element.hidden = !matched;
+        if (matched) visibleReports += 1;
+      }
+
+      let visibleHistory = 0;
+      for (const item of indexedHistory) {
+        const matched = !hasActiveFilter || itemMatchesFilter(item, tokens, severity);
+        item.element.hidden = !matched;
+        if (matched) visibleHistory += 1;
+      }
+
+      archiveList.hidden = visibleReports === 0;
+      if (emptyElement) emptyElement.hidden = visibleReports > 0;
+      if (historyEmptyElement) {
+        historyEmptyElement.hidden = !hasActiveFilter || visibleHistory > 0;
+      }
+      if (resetButton) resetButton.disabled = !hasActiveFilter;
+      if (statusElement) {
+        statusElement.textContent = formatArchiveFilterStatus(
+          visibleReports,
+          indexedReports.length,
+          visibleHistory,
+          indexedHistory.length,
+          hasActiveFilter,
+        );
+      }
+      if (updateUrl) syncUrl(rawQuery, severity);
+    }
+
+    function hydrateFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const rawQuery = params.get("q") || "";
+      const rawSeverity = (params.get("severity") || "").trim().toLowerCase();
+      searchInput.value = rawQuery;
+      severitySelect.value = validSeverities.has(rawSeverity) ? rawSeverity : "";
+      applyFilter({ updateUrl: false });
+    }
+
+    function handleReset() {
+      searchInput.value = "";
+      severitySelect.value = "";
+      applyFilter({ updateUrl: true });
+      searchInput.focus();
+    }
+
+    searchInput.addEventListener("input", () => applyFilter({ updateUrl: true }));
+    severitySelect.addEventListener("change", () => applyFilter({ updateUrl: true }));
+    resetButton?.addEventListener("click", handleReset);
+    emptyResetButton?.addEventListener("click", handleReset);
+    window.addEventListener("popstate", hydrateFromUrl);
+    window.addEventListener("pageshow", hydrateFromUrl);
+    hydrateFromUrl();
+  }
+
   const metadata = readMetadata();
   applyTheme(storedTheme() === "dark" ? "dark" : "light");
   themeToggle?.addEventListener("click", () => {
@@ -229,6 +364,7 @@
   sanitizeReportContent();
   enhanceExecutiveSummary();
   setupFindings();
+  setupArchiveFilter();
   receiveCveHandoff(metadata);
   receiveFindingHash();
   window.addEventListener("hashchange", () => {
