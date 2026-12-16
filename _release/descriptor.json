@@ -7,16 +7,16 @@
   "expected_origin": "https://sentryinsight.ricomanifesto.com/",
   "expected_repository": "ricomanifesto/SentryInsight",
   "kind": "release",
-  "payload_byte_total": 13868458,
-  "payload_digest": "80f755d40ec6d5f467738f3c7c13bc8c17feca203ef38f3b22b331e06876d922",
+  "payload_byte_total": 13868627,
+  "payload_digest": "40e2c7e7f3a55769bd32df874247d524e83d5699167ea690525724b2d71a5686",
   "payload_file_count": 172,
   "publication_mode": {
     "mode": "active",
     "proof": "on"
   },
-  "release_key": "03a646daa55bdc4ae155d48883cdecb7b6b683a1c39165dfb854a9c149e7cfc7",
+  "release_key": "3194fed3585eeca62513312f0e8fb48245e35cc001a5322af84f3e3247abffa0",
   "schema_version": 1,
   "site": "SentryInsight",
-  "source_committed_at": "2026-12-16T16:22:45.000Z",
-  "source_revision": "2581f0a4e387548cde5ea7de956475e55cb6f4fa"
+  "source_committed_at": "2026-12-16T17:03:11.000Z",
+  "source_revision": "5242f3cb6139a7c7e2d8307ccdd0f0964f93a735"
 }

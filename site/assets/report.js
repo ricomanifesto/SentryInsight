@@ -48,13 +48,17 @@
 
   async function copyHeadingLink(headingId) {
     const url = `${window.location.origin}${window.location.pathname}#${headingId}`;
-    history.replaceState(null, "", `#${headingId}`);
+    window.history.replaceState(null, "", `#${headingId}`);
     try {
-      await navigator.clipboard.writeText(url);
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(url);
+        showCopyToast("Link copied");
+        return;
+      }
     } catch {
-      // The visible URL and status still make the action useful without clipboard access.
+      // Fall back to announcing the address-bar update when clipboard access fails.
     }
-    showCopyToast("Link copied");
+    showCopyToast("Link updated in address bar");
   }
 
   function setupFinding(heading) {
