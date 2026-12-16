@@ -31,6 +31,8 @@ Contents links and direct finding links open collapsed findings and focus their 
 
 ## How It Works
 
+Trace a source through the [report architecture](docs/architecture.md) and read the [design decisions](docs/decisions.md) behind partial coverage and recovery. To report a vulnerability in SentryInsight, follow the [security policy](SECURITY.md).
+
 Production publishing: [static release guide](publication/README.md).
 Detailed grounding, source review, rollback journal, and triage rules: [grounding and triage reference](docs/grounding-and-triage.md).
 
@@ -46,11 +48,16 @@ Live generation selects source-owned references for Affected Versions instead of
 
 ## Run It Locally
 
-SentryInsight requires Python 3.11 and [`uv`](https://docs.astral.sh/uv/):
+Use Python 3.11, [uv](https://docs.astral.sh/uv/), Node.js 24 with npm, Git and Bash. Run these commands from the repository root to install locked dependencies and Chromium, then validate the checked-in report without model credentials.
 
 ```bash
-uv sync --group dev --frozen
+scripts/setup.sh
+scripts/check.sh
 ```
+
+### Generate a live report
+
+Generation fetches live feeds, calls the configured model service and can replace the report files in your checkout.
 
 For direct OpenRouter access:
 
@@ -69,7 +76,7 @@ opencode serve --port 4096
 uv run python main.py
 ```
 
-Set `OPENCODE_BASE_URL` if the server is not listening on `http://127.0.0.1:4096`. Report generation fetches live feeds and calls the configured model service; local validation does neither.
+Set `OPENCODE_BASE_URL` if the server is not listening on `http://127.0.0.1:4096`.
 
 Set `LOGFIRE_TOKEN` to export bounded per-stage traces (counts, outcomes, failure codes, and triage metrics—never article text, prompts, or model output) to [Pydantic Logfire](https://logfire.pydantic.dev/docs/).
 
@@ -77,15 +84,19 @@ For optional article triage (`analysis.triage`), offline receipt accumulation (`
 
 ## Validation
 
-Install Chromium once, then run the full local gate:
+`scripts/check.sh` checks formatting, lint and types, runs Python and Node tests, validates the report, builds the public package and tests current and archived pages in Chromium. It enforces coverage thresholds for Python `src/` and the Node control plane. The existing `bash scripts/local_validation.sh` command delegates to the same script.
 
-```bash
-npm ci
-npx playwright install chromium
-bash scripts/local_validation.sh
-```
+Validation may download dependencies and tokenizer data. It skips live feeds and model requests. CI also runs `npm audit --audit-level=high`.
 
-The script installs locked Python and Node dependencies, runs linting (`ruff`), formatting (`black`), type checks (`ty`), and `pytest`, verifies the canonical report and packaged Pages files, and exercises the current and archived pages in Chromium (accessibility, responsive layouts, stable CVE links, and light/dark themes).
+From the repository root, use these commands to narrow a failure.
+
+| Command | Scope |
+| --- | --- |
+| `npm test` | Selected control plane tests with coverage |
+| `npm run test:publication` | Publication kit only |
+| `npm run test:browser` | Packaged pages in Chromium, including accessibility, responsive layouts, finding links and themes |
+
+The Python suite runs the publication kit tests as part of the full validation command. The [full control plane suite](backend/report-control-plane/README.md) runs separately with Miniflare.
 
 Report generation reuses Validate's result for the exact checked-out `main` commit when it has already succeeded; otherwise it runs the full gate. After generation, the new report is packaged again before browser checks and screenshots.
 

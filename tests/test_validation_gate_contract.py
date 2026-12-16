@@ -63,7 +63,7 @@ def test_validation_and_generation_use_the_owner_portfolio_primitives_verifier()
         assert workflow.count(f"python3 {verifier} verify-publication-kit") == 1
         assert workflow.count("python3 scripts/fetch_portfolio_primitives.py") == 2
 
-    validation = (REPO_ROOT / "scripts" / "local_validation.sh").read_text()
+    validation = (REPO_ROOT / "scripts" / "check.sh").read_text()
     assert f"{verifier} verify-publication-kit --repo-root ." in validation
     assert validation.index(
         "scripts/package_pages.py --output test-results/pages"
@@ -117,7 +117,7 @@ def test_pull_requests_run_the_full_local_validation_gate():
     assert "actions/setup-node@" in workflow
     assert "npm ci" in workflow
     assert 'require("@playwright/test").chromium.launch()' in workflow
-    assert "bash scripts/local_validation.sh" in workflow
+    assert "scripts/check.sh" in workflow
     assert (
         "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f" in workflow
     )
@@ -185,6 +185,8 @@ def test_pages_workflow_accepts_only_trusted_main_events():
         "github.event.workflow_run.conclusion == 'success' && "
         "github.event.workflow_run.event == 'push' && "
         "github.event.workflow_run.head_branch == 'main' && "
+        "github.ref == 'refs/heads/main' && "
+        "github.event.workflow_run.head_sha == github.sha && "
         "github.event.workflow_run.head_repository.full_name == github.repository)"
     )
 
@@ -229,11 +231,16 @@ def test_browser_jobs_use_version_matched_immutable_official_runtime(workflow_na
     )
     assert smoke in workflow
     assert workflow.index("npm ci") < workflow.index(smoke)
-    assert workflow.index(smoke) < workflow.index("bash scripts/local_validation.sh")
+    gate = (
+        "scripts/check.sh"
+        if workflow_name == "validate"
+        else "bash scripts/local_validation.sh"
+    )
+    assert workflow.index(smoke) < workflow.index(gate)
 
 
 def test_container_runtime_preserves_full_validation_and_publisher_bash_semantics():
-    validation = (REPO_ROOT / "scripts" / "local_validation.sh").read_text()
+    validation = (REPO_ROOT / "scripts" / "check.sh").read_text()
     for gate in (
         "set -euo pipefail",
         "uv sync --group dev --frozen",
@@ -303,3 +310,42 @@ def test_generate_report_workflow_wires_host_preflight_before_container_generati
     assert (
         resume["if"] == "always() && needs.generate-report.outputs.published != 'true'"
     )
+
+
+def test_validation_uses_one_gate_and_audits_the_lockfile():
+    workflow = yaml.load(
+        (REPO_ROOT / ".github/workflows/validate.yml").read_text(),
+        Loader=yaml.BaseLoader,
+    )
+    steps = workflow["jobs"]["validate"]["steps"]
+    assert (
+        next(s["run"] for s in steps if s["name"] == "Run validation")
+        == "scripts/check.sh"
+    )
+    assert any(s.get("run") == "npm audit --audit-level=high" for s in steps)
+    wrapper = (REPO_ROOT / "scripts/local_validation.sh").read_text()
+    assert 'exec "$(dirname "$0")/check.sh"' in wrapper
+    validation = (REPO_ROOT / "scripts/check.sh").read_text()
+    assert "uv lock --check" in validation
+    assert "uv run mypy" in validation
+    assert "node_modules/.bin/eslint" in validation
+    assert "node_modules/.bin/tsc" in validation
+    assert "npm test" in validation
+    assert "--cov=src" in validation
+
+
+def test_pages_checks_out_only_the_exact_trusted_main_revision():
+    deploy = yaml.load(
+        (REPO_ROOT / ".github/workflows/deploy-pages.yml").read_text(),
+        Loader=yaml.BaseLoader,
+    )["jobs"]["deploy"]
+    assert deploy["steps"][0]["with"]["ref"] == "${{ github.sha }}"
+    assert "github.event.workflow_run.head_sha == github.sha" in deploy["if"]
+
+
+def test_all_runner_jobs_have_bounded_runtime():
+    for path in (REPO_ROOT / ".github/workflows").glob("*.yml"):
+        workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+        for name, job in workflow["jobs"].items():
+            if "steps" in job:
+                assert 0 < int(job.get("timeout-minutes", 0)) <= 180, (path, name)

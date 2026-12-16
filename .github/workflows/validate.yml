@@ -12,6 +12,7 @@ jobs:
   validate:
     # Match host Python tool-cache builds to the Noble container's OS libraries.
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     container:
       # Matches the locked Playwright package; browsers and OS libraries are baked in.
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
@@ -133,7 +134,10 @@ jobs:
           node -e 'require("@playwright/test").chromium.launch().then(browser => browser.close()).catch(error => { console.error(error); process.exit(1); })'
 
       - name: Run validation
-        run: bash scripts/local_validation.sh
+        run: scripts/check.sh
+
+      - name: Audit locked Node dependencies
+        run: npm audit --audit-level=high
 
       - name: Upload rendered report evidence
         id: report-evidence

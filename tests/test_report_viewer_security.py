@@ -234,11 +234,13 @@ def test_static_builder_replaces_runtime_markdown_and_bundles_sanitization():
     assert_static_script_boundary(page)
     assert 'src="assets/vendor/dompurify.min.js?' in page
     assert "DOMPurify.sanitize" in SITE_JS.read_text()
-    assert package["dependencies"]["dompurify"] == "3.4.13"
-    assert DOMPURIFY_JS.exists()
+    assert package["dependencies"]["dompurify"] == "3.5.0"
+    assert (
+        DOMPURIFY_JS.read_bytes() == Path("site/vendor/dompurify.min.js").read_bytes()
+    )
     assert (
         hashlib.sha256(DOMPURIFY_JS.read_bytes()).hexdigest()
-        == "9ab3d44d73c3e3947f9ab72e0f0bc15c7f1931d60b365ba261fc85fe59013c56"
+        == "f69a46022ab1f53e969c8ebbca98172c8995785a9b3be72ea4a12d25b1a1bf67"
     )
     assert "MarkdownIt" in builder
     assert "_strip_raw_html(tokens)" in builder

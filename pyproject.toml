@@ -22,10 +22,13 @@ dependencies = [
 [dependency-groups]
 dev = [
     "black",
+    "mypy>=2.4.1",
     "pydantic-evals[logfire]>=2.55.0,<3",
     "pytest",
+    "pytest-cov>=7.1.0",
     "ruff",
     "ty",
+    "vulture>=2.16",
 ]
 
 [tool.uv]
@@ -41,7 +44,56 @@ line-length = 88
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F"]
+select = ["E4", "E7", "E9", "F", "N", "C90", "TID251"]
+# Existing exception names are part of the public failure vocabulary.
+ignore = ["N818"]
+
+[tool.ruff.lint.per-file-ignores]
+"evals/**" = ["TID251"]
+"tests/**" = ["TID251"]
+"scripts/serve_static_artifact.py" = ["N815"]  # HTTP handler method names
+"tests/test_control_plane_findings_export.py" = ["N801"]  # Store_ fixture
+
+[tool.ruff.lint.mccabe]
+# Baseline of classify_failure. Tighten as decision trees are simplified.
+max-complexity = 41
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"tests".msg = "Keep test fixtures out of runtime code."
+"evals".msg = "The runtime must not depend on the evaluation harness."
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+explicit_package_bases = true
+follow_imports = "silent"
+cache_dir = "/dev/null"
+# Supplement the full ty pass with strict checks at ingestion, admission
+# and publication boundaries.
+files = [
+    "src/control_plane/admission.py",
+    "src/core/article_policy.py",
+    "src/core/content_fingerprint.py",
+    "src/core/digest_bundle.py",
+    "src/core/exploitation_signals.py",
+    "src/core/report_findings.py",
+    "src/core/reporting.py",
+    "src/services/public_fetch.py",
+    "scripts/build_static_artifact.py",
+    "scripts/fetch_portfolio_primitives.py",
+    "scripts/fetch_reporting_identity.py",
+    "scripts/package_pages.py",
+    "scripts/serve_static_artifact.py",
+    "scripts/validate_report.py",
+    "scripts/verify_python_https.py",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.report]
+fail_under = 80
+precision = 2
 
 [tool.logfire]
 # Spans are no-ops until main.py configures Logfire; tests and library imports

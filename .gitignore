@@ -59,3 +59,9 @@ agent-instructions.md
 agent_instructions.md
 assistant-instructions.md
 assistant_instructions.md
+
+.agents/
+.jj/
+.coverage
+.coverage.*
+.mypy_cache/

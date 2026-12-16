@@ -3,12 +3,23 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
+    "test": "c8 --all --include 'backend/report-control-plane/src/**/*.js' --reports-dir test-results/coverage --check-coverage --lines 50 --branches 70 --functions 45 node --test --test-concurrency=1 'backend/report-control-plane/tests/{admission-audit-failure,admission-migration,delivery-integrity,export-paging,export-query-plan,staging-config,transport-reader,unit}.test.mjs'",
+    "test:publication": "node --test --test-concurrency=1 publication/test/*.test.js",
+    "format": "prettier --check eslint.config.mjs playwright*.js package.json knip.json",
     "test:browser": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.62.1"
+    "@playwright/test": "1.62.1",
+    "@types/node": "24.19.5",
+    "c8": "12.0.0",
+    "effect": "4.2.1",
+    "eslint": "10.17.0",
+    "jscpd": "5.4.3",
+    "knip": "6.56.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3"
   },
   "dependencies": {
-    "dompurify": "3.4.13"
+    "dompurify": "3.5.0"
   }
 }

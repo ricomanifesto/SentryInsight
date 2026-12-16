@@ -37,7 +37,7 @@ def test_the_serving_release_is_observed_by_a_read_only_workflow():
     assert "permissions:\n  contents: read\n" in text
     assert "write" not in text.split("jobs:")[0]
     assert "head_sha" not in text, "only trusted main code runs with the secret"
-    assert "vars.CONTROL_PLANE_URL != ''" in text
+    assert "github.ref == 'refs/heads/main' && vars.CONTROL_PLANE_URL != ''" in text
     assert "projection observe-serving" in text
     assert '|| echo "::warning::' in text
     for name in ("publish-production.yml", "deploy-pages.yml"):

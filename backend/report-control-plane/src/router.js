@@ -4,7 +4,7 @@
 import { admit, putImmutable, recordAdmissionRefusal, reserveSnapshot } from "./admission.js";
 import { authenticate } from "./auth.js";
 import { ConfigInvalid, LIMITS, PROJECTION_LIMITS, settings as readSettings } from "./config.js";
-import { now, operation, record } from "./db.js";
+import { now, operation } from "./db.js";
 import { manualRetry } from "./delivery.js";
 import { ExportRefused, exportPage, parseExportQuery, retainedSource } from "./export.js";
 import { ProjectionRefused, observe, project, putBlob } from "./projection.js";

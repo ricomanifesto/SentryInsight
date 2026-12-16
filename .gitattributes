@@ -1,0 +1,2 @@
+# scripts/build_site.py copies site/report.js here and checks byte parity.
+assets/report.js linguist-generated=true

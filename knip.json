@@ -1,0 +1,18 @@
+{
+  "entry": [
+    "backend/report-control-plane/src/index.js",
+    "backend/report-control-plane/tests/*.test.mjs",
+    "backend/report-control-plane/local/{serve,export-demo}.mjs",
+    "publication/src/{cli,index,adapter}.ts",
+    "scripts/*.mjs",
+    "site/*.js",
+    "tests/**/*.spec.js"
+  ],
+  "project": [
+    "backend/report-control-plane/{src,local,tests}/**/*.{js,mjs}",
+    "publication/src/**/*.ts",
+    "scripts/**/*.mjs",
+    "site/*.js",
+    "tests/**/*.js"
+  ]
+}
