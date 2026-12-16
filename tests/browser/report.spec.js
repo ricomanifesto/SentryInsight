@@ -14,6 +14,32 @@ function collectPageFailures(page) {
 }
 
 
+async function enableDarkTheme(page) {
+  const theme = page.locator("#theme-toggle");
+  await theme.click();
+  await expect(theme).toHaveAttribute("aria-pressed", "true");
+  await expect(theme).toHaveText("Light theme");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator(".brand-logo-dark")).toBeVisible();
+  await expect(page.locator(".brand-logo-light")).toBeHidden();
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+}
+
+
+async function captureReport(page, path) {
+  // Let layout and theme changes paint before capturing the full report.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    });
+  });
+  // Full reports can exceed 50,000 CSS pixels on a phone. Give only the PNG
+  // capture extra time, within the normal test deadline.
+  await page.screenshot({ path, fullPage: true, timeout: 25_000 });
+}
+
+
 async function readReportMetadata(page) {
   return JSON.parse(await page.locator("#report-metadata").textContent());
 }
@@ -215,10 +241,7 @@ test("receives a CVE handoff at the matching finding and focuses its control", a
   await expect(heading).toHaveAttribute("data-handoff-match", "true");
   await expect(disclosure).toBeFocused();
   await expect(page.locator("#handoff-status")).toContainText(`Opened finding for ${cve}`);
-  await page.screenshot({
-    path: "test-results/screenshots/report-cve-handoff.png",
-    fullPage: true,
-  });
+  await captureReport(page, "test-results/screenshots/report-cve-handoff.png");
   expect(failures).toEqual([]);
 });
 
@@ -264,21 +287,10 @@ test("keeps section maps clean and theme state discoverable", async ({ page }) =
   const theme = page.locator("#theme-toggle");
   await expect(theme).toHaveAttribute("aria-pressed", "false");
   await expect(theme).toHaveText("Dark theme");
-  await page.screenshot({
-    path: "test-results/screenshots/report-desktop-light.png",
-    fullPage: true,
-  });
-  await theme.click();
-  await expect(theme).toHaveAttribute("aria-pressed", "true");
-  await expect(theme).toHaveText("Light theme");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.locator(".brand-logo-dark")).toBeVisible();
-  await expect(page.locator(".brand-logo-light")).toBeHidden();
+  await captureReport(page, "test-results/screenshots/report-desktop-light.png");
+  await enableDarkTheme(page);
 
-  await page.screenshot({
-    path: "test-results/screenshots/report-desktop-dark.png",
-    fullPage: true,
-  });
+  await captureReport(page, "test-results/screenshots/report-desktop-dark.png");
   expect(failures).toEqual([]);
 });
 
@@ -313,10 +325,7 @@ test("provides a mobile section map without horizontal overflow", async ({ page 
   await expect(page.locator('.site-header a[href$=".md"]')).toHaveCount(0);
   await expect(page.locator('.site-footer a[href$=".md"]')).toHaveCount(1);
 
-  await page.screenshot({
-    path: "test-results/screenshots/report-mobile-light.png",
-    fullPage: true,
-  });
+  await captureReport(page, "test-results/screenshots/report-mobile-light.png");
   expect(failures).toEqual([]);
 });
 
@@ -412,7 +421,7 @@ test("renders a tablet dark-mode report without overflow", async ({ page }) => {
   const failures = collectPageFailures(page);
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/index.html");
-  await page.locator("#theme-toggle").click();
+  await enableDarkTheme(page);
 
   await expect(page.locator("details.mobile-toc")).toBeVisible();
   await expect(page.locator(".desktop-toc")).toBeHidden();
@@ -422,10 +431,7 @@ test("renders a tablet dark-mode report without overflow", async ({ page }) => {
     clientWidth: document.documentElement.clientWidth,
   }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
-  await page.screenshot({
-    path: "test-results/screenshots/report-tablet-dark.png",
-    fullPage: true,
-  });
+  await captureReport(page, "test-results/screenshots/report-tablet-dark.png");
   expect(failures).toEqual([]);
 });
 
@@ -434,11 +440,8 @@ test("renders a phone dark-mode report", async ({ page }) => {
   const failures = collectPageFailures(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/index.html");
-  await page.locator("#theme-toggle").click();
-  await page.screenshot({
-    path: "test-results/screenshots/report-mobile-dark.png",
-    fullPage: true,
-  });
+  await enableDarkTheme(page);
+  await captureReport(page, "test-results/screenshots/report-mobile-dark.png");
   expect(failures).toEqual([]);
 });
 
