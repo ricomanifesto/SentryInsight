@@ -167,8 +167,9 @@ test("defaults to light when the operating system prefers dark", async ({ browse
 });
 
 
-test("uses independent accessible finding controls", async ({ page }) => {
+test("uses independent accessible finding controls", async ({ context, page }) => {
   const failures = collectPageFailures(page);
+  await context.grantPermissions(["clipboard-write", "clipboard-read"]);
   const response = await page.goto("/index.html");
   expect(response?.ok()).toBeTruthy();
   const metadata = await readReportMetadata(page);
@@ -206,8 +207,11 @@ test("uses independent accessible finding controls", async ({ page }) => {
   const anchor = firstHeading.locator("a.heading-anchor");
   await expect(anchor).toHaveCount(1);
   await anchor.click();
+  await expect(page).toHaveURL(new RegExp(`#${firstFinding.slug}$`));
   await expect(first).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#copy-toast")).toContainText("Link copied");
+  const copiedUrl = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copiedUrl).toMatch(new RegExp(`/index\\.html#${firstFinding.slug}$`));
 
   const badges = firstHeading.locator(".badge");
   await expect(badges).toHaveCount(3);
@@ -224,6 +228,57 @@ test("uses independent accessible finding controls", async ({ page }) => {
   ).toHaveCount(1);
   expect(failures).toEqual([]);
 });
+
+
+for (const scenario of [
+  {
+    name: "rejected",
+    setup: () => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: () =>
+            Promise.reject(new DOMException("Write permission denied", "NotAllowedError")),
+        },
+      });
+    },
+  },
+  {
+    name: "unavailable",
+    setup: () => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: undefined,
+      });
+    },
+  },
+]) {
+  test(`announces address bar update when clipboard write is ${scenario.name}`, async ({
+    page,
+  }) => {
+    const failures = collectPageFailures(page);
+    await page.addInitScript(scenario.setup);
+    const response = await page.goto("/index.html");
+    expect(response?.ok()).toBeTruthy();
+
+    const metadata = await readReportMetadata(page);
+    const firstFinding = metadata.findings[0];
+    const firstHeading = page.locator(`h3#${firstFinding.slug}`);
+    const firstDisclosure = firstHeading.locator("button.finding-disclosure");
+    const anchor = firstHeading.locator("a.heading-anchor");
+
+    await expect(firstDisclosure).toHaveAttribute("aria-expanded", "true");
+    await anchor.click();
+
+    await expect(page).toHaveURL(new RegExp(`#${firstFinding.slug}$`));
+    await expect(firstDisclosure).toHaveAttribute("aria-expanded", "true");
+    const toast = page.locator("#copy-toast");
+    await expect(toast).toBeVisible();
+    await expect(toast).toHaveText("Link updated in address bar");
+    await expect(toast).not.toContainText("Link copied");
+    expect(failures).toEqual([]);
+  });
+}
 
 
 test("receives a CVE handoff at the matching finding and focuses its control", async ({ page }) => {
