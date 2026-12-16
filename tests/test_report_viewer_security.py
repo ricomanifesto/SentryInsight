@@ -228,7 +228,7 @@ def test_static_script_boundary_rejects_runtime_markdown(runtime_script):
 
 def test_static_builder_replaces_runtime_markdown_and_bundles_sanitization():
     page = REPORT_PAGE.read_text()
-    builder = Path("scripts/build_site.py").read_text()
+    renderer = Path("src/core/report_rendering.py").read_text()
     package = json.loads(Path("package.json").read_text())
 
     assert_static_script_boundary(page)
@@ -242,9 +242,9 @@ def test_static_builder_replaces_runtime_markdown_and_bundles_sanitization():
         hashlib.sha256(DOMPURIFY_JS.read_bytes()).hexdigest()
         == "f69a46022ab1f53e969c8ebbca98172c8995785a9b3be72ea4a12d25b1a1bf67"
     )
-    assert "MarkdownIt" in builder
-    assert "_strip_raw_html(tokens)" in builder
-    assert "Rendered report contains active content" in builder
+    assert "MarkdownIt" in renderer
+    assert "_strip_raw_html(tokens)" in renderer
+    assert "Rendered report contains active content" in renderer
 
 
 def test_report_exposes_method_maintainer_and_computed_shape_to_readers():
