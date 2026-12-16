@@ -1207,6 +1207,16 @@
       "run_id": "49795309294",
       "stage": "request_finished",
       "token": "b4e95b416c84ea56cc771230b75978c9"
+    },
+    {
+      "admission_key": "digest:7019eb148bd26ee9e6ec0a4ca99b883d60f29dd0",
+      "at": "2026-12-16T12:27:53.938Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "0bf3149c8419ea20daf6cdfd495980f6ba5104f5f0e3f23dce5884b40daa3858",
+      "outcome": "published",
+      "release_key": "b5ab2d746532e6a80fc17b6bcc15a5f54457b50b7a42e8e5abe1bb6fb8bdbc5f",
+      "run_id": "49795309294",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
