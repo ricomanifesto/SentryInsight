@@ -1951,3 +1951,191 @@ def test_site_builder_renders_newsletter_footer_cta_without_mutating_dated_archi
         in llms_text
     )
     assert "\u2014" not in llms_text
+
+
+def test_archive_page_emits_deterministic_search_metadata_and_filter_controls(
+    tmp_path,
+):
+    findings_day1 = [
+        (
+            "Veeam Backup RCE (CVE-2026-9002)",
+            ["CVE-2026-9002"],
+            ("critical", "active", "patch"),
+            [SRC_A],
+        ),
+        (
+            "OpenEMR Auth Bypass (CVE-2026-9001)",
+            ["CVE-2026-9001"],
+            ("high", "potential", "mitigate"),
+            [SRC_B],
+        ),
+    ]
+    findings_day2 = [
+        (
+            "Exchange Edge Zero-Day",
+            [],
+            ("unknown", "unknown", "investigate"),
+            [SRC_A],
+        ),
+    ]
+    findings_current = [
+        (
+            "Veeam Backup RCE (CVE-2026-9002)",
+            ["CVE-2026-9002"],
+            ("critical", "active", "patch"),
+            [SRC_A],
+        ),
+    ]
+    site = build_history(
+        tmp_path,
+        history_report("2026-08-20", findings_current),
+        {
+            "2026-08-18": history_report("2026-08-18", findings_day1),
+            "2026-08-19": history_report("2026-08-19", findings_day2),
+        },
+    )
+
+    archive_html = (site / "reports" / "index.html").read_text(encoding="utf-8")
+    manifest = json.loads((site / "reports" / "index.json").read_text(encoding="utf-8"))
+    assert set(manifest["reports"][0].keys()) == {
+        "report_date",
+        "generated_at",
+        "html_path",
+        "markdown_path",
+        "finding_count",
+        "cve_count",
+    }
+
+    assert (
+        '<section class="archive-filter" aria-label="Filter archived reports">'
+        in archive_html
+    )
+    assert 'id="archive-search"' in archive_html
+    assert 'type="search"' in archive_html
+    assert 'autocomplete="off"' in archive_html
+    assert 'id="archive-severity"' in archive_html
+    for value, label in (
+        ("", "All severities"),
+        ("critical", "Critical"),
+        ("high", "High"),
+        ("medium", "Medium"),
+        ("low", "Low"),
+        ("unknown", "Severity unknown"),
+    ):
+        assert f'<option value="{value}">{label}</option>' in archive_html
+    assert 'id="archive-filter-reset"' in archive_html
+    assert (
+        '<p id="archive-filter-status" class="archive-filter-status" '
+        'role="status" aria-live="polite">Showing all 2 retained reports.</p>'
+        in archive_html
+    )
+    assert 'id="archive-filter-empty"' in archive_html
+    assert archive_html.index('class="archive-filter"') < archive_html.index(
+        'id="archive-list"'
+    )
+
+    items = re.findall(
+        r'<li class="archive-item" '
+        r'data-report-date="([^"]+)" '
+        r'data-severities="([^"]*)" '
+        r'data-cves="([^"]*)" '
+        r'data-search="([^"]*)">',
+        archive_html,
+    )
+    assert len(items) == 2
+
+    date_19, sevs_19, cves_19, search_19 = items[0]
+    assert date_19 == "2026-08-19"
+    assert sevs_19 == "unknown"
+    assert cves_19 == ""
+    assert "2026-08-19" in search_19
+    assert "wednesday, august 19, 2026" in search_19
+    assert "exchange edge zero-day" in search_19
+    assert "severity unknown" in search_19
+    assert "investigate" in search_19
+
+    date_18, sevs_18, cves_18, search_18 = items[1]
+    assert date_18 == "2026-08-18"
+    assert sevs_18 == "critical,high"
+    assert cves_18 == "CVE-2026-9001,CVE-2026-9002"
+    assert "2026-08-18" in search_18
+    assert "tuesday, august 18, 2026" in search_18
+    assert "veeam backup rce" in search_18
+    assert "openemr auth bypass" in search_18
+    assert "cve-2026-9001" in search_18
+    assert "cve-2026-9002" in search_18
+    assert "critical" in search_18
+    assert "high" in search_18
+    assert "patch" in search_18
+    assert "mitigate" in search_18
+
+    # Repeated CVE history rows carry filter attributes while keeping id prefix.
+    assert (
+        '<li id="history-cve-2026-9002" data-cve="CVE-2026-9002" '
+        'data-severities="critical"' in archive_html
+    )
+
+
+def test_archive_page_omits_filter_controls_when_zero_archived_reports(tmp_path):
+    site = build_fixture(tmp_path)
+    archive_html = (site / "reports" / "index.html").read_text(encoding="utf-8")
+
+    assert "No archived reports yet." in archive_html
+    assert 'class="archive-filter"' not in archive_html
+    assert 'id="archive-search"' not in archive_html
+    assert 'id="archive-filter-empty"' not in archive_html
+
+
+def test_archive_page_never_serves_stale_html_when_archive_template_or_assets_change(
+    tmp_path, monkeypatch
+):
+    cache_path = tmp_path / "cache" / "site-build-v3.json"
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
+
+    templates = tmp_path / "templates"
+    shutil.copytree(ROOT / "site", templates)
+
+    finding = ("Flaw (CVE-2026-3434)", ["CVE-2026-3434"], HIGH_POTENTIAL, [SRC_A])
+    output = tmp_path / "site"
+    reports = output / "reports"
+    reports.mkdir(parents=True)
+    (reports / "2026-08-14.md").write_text(history_report("2026-08-14", [finding]))
+    report_path = tmp_path / "index.md"
+    report_path.write_text(history_report("2026-08-20", [finding]))
+
+    build_site(report_path=report_path, output_path=output, template_path=templates)
+    initial_archive = (reports / "index.html").read_text(encoding="utf-8")
+
+    archive_template = templates / "archive.html"
+    archive_template.write_text(
+        archive_template.read_text(encoding="utf-8") + "\n<!-- archive-marker -->\n",
+        encoding="utf-8",
+    )
+    build_site(report_path=report_path, output_path=output, template_path=templates)
+    after_template = (reports / "index.html").read_text(encoding="utf-8")
+    assert "<!-- archive-marker -->" in after_template
+    assert after_template != initial_archive
+
+    report_js = templates / "report.js"
+    report_js.write_text(
+        report_js.read_text(encoding="utf-8") + "\n/* archive-js-bump */\n",
+        encoding="utf-8",
+    )
+    build_site(report_path=report_path, output_path=output, template_path=templates)
+    after_js = (reports / "index.html").read_text(encoding="utf-8")
+    assert after_js != after_template
+    assert "/* archive-js-bump */" in (output / "assets" / "report.js").read_text(
+        encoding="utf-8"
+    )
+
+    site_css = templates / "site.css"
+    site_css.write_text(
+        site_css.read_text(encoding="utf-8") + "\n/* archive-css-bump */\n",
+        encoding="utf-8",
+    )
+    build_site(report_path=report_path, output_path=output, template_path=templates)
+    after_css = (reports / "index.html").read_text(encoding="utf-8")
+    assert after_css != after_js
+    assert "/* archive-css-bump */" in (output / "assets" / "site.css").read_text(
+        encoding="utf-8"
+    )

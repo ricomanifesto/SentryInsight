@@ -108,6 +108,9 @@ class ArchiveConflictError(RuntimeError):
 # said; it never claims that anything about the vulnerability itself changed.
 HISTORY_INLINE_DATES = 5
 LABEL_DIMENSIONS = ("severity", "exploitation_status", "action")
+SEVERITY_ORDER = ("critical", "high", "medium", "low", "unknown")
+ARCHIVE_PREVIEW_CVE_LIMIT = 4
+ARCHIVE_PREVIEW_TITLE_LIMIT = 2
 
 
 @dataclass(frozen=True)
@@ -365,6 +368,19 @@ def _archive_history_html(
     items = []
     for cve, entries in repeated:
         anchor = html.escape(cve.lower())
+        obs_severity_set = {item.finding.severity.value.lower() for item in entries}
+        obs_severities = [
+            severity for severity in SEVERITY_ORDER if severity in obs_severity_set
+        ]
+        obs_search = _normalize_search_text(
+            [
+                cve,
+                *(item.finding.title for item in entries),
+                *(item.report_date.isoformat() for item in entries),
+                *(_short_date(item.report_date, reference) for item in entries),
+                *_severity_search_terms(obs_severities),
+            ]
+        )
         links = " · ".join(
             (
                 f'<a href="../index.html#{anchor}">'
@@ -376,7 +392,11 @@ def _archive_history_html(
             for item in entries
         )
         items.append(
-            f'<li id="history-{anchor}"><b>{html.escape(cve)}</b>: '
+            f'<li id="history-{anchor}" '
+            f'data-cve="{html.escape(cve, quote=True)}" '
+            f'data-severities="{html.escape(",".join(obs_severities), quote=True)}" '
+            f'data-search="{html.escape(obs_search, quote=True)}">'
+            f"<b>{html.escape(cve)}</b>: "
             f"{len(entries)} report dates, "
             f"{html.escape(_short_date(entries[0].report_date, reference))} to "
             f"{html.escape(_short_date(entries[-1].report_date, reference))}. {links}</li>"
@@ -387,7 +407,13 @@ def _archive_history_html(
         '<h2 id="cve-history-heading">CVE reporting history</h2>'
         f"<p>{html.escape(' '.join(sentences))}</p>"
         f"<p>{html.escape(listing)}</p>"
-        + (f'<ul class="cve-history-list">{"".join(items)}</ul>' if items else "")
+        + (
+            f'<ul class="cve-history-list">{"".join(items)}</ul>'
+            '<p id="cve-history-filter-empty" class="archive-filter-note" hidden>'
+            "No multi-date CVEs match the current filters.</p>"
+            if items
+            else ""
+        )
         + "</section>"
     )
 
@@ -601,24 +627,172 @@ def _archive_entry(artifact: ReportArtifact) -> ArchiveEntry:
     }
 
 
-def _archive_items(entries: list[ArchiveEntry]) -> str:
+def _normalize_search_text(parts: Sequence[str]) -> str:
+    return " ".join(" ".join(parts).split()).lower()
+
+
+def _artifact_severities(artifact: ReportArtifact) -> list[str]:
+    present = {finding.severity.value.lower() for finding in artifact.findings}
+    return [severity for severity in SEVERITY_ORDER if severity in present]
+
+
+def _artifact_cves(artifact: ReportArtifact) -> list[str]:
+    return sorted(
+        {cve.upper() for finding in artifact.findings for cve in finding.cve_ids}
+    )
+
+
+def _severity_search_terms(severities: Sequence[str]) -> list[str]:
+    terms: list[str] = []
+    for severity in severities:
+        terms.append(severity)
+        label = BADGE_LABELS["severity"][severity]
+        if label.lower() != severity:
+            terms.append(label)
+    return terms
+
+
+def _action_search_terms(actions: Sequence[str]) -> list[str]:
+    terms: list[str] = []
+    for action in actions:
+        terms.append(action)
+        label = BADGE_LABELS["action"][action]
+        if label.lower() != action:
+            terms.append(label)
+    return terms
+
+
+def _archive_search_text(
+    artifact: ReportArtifact, severities: Sequence[str], cves: Sequence[str]
+) -> str:
+    actions = list(
+        dict.fromkeys(finding.action.value.lower() for finding in artifact.findings)
+    )
+    return _normalize_search_text(
+        [
+            artifact.report_date.isoformat(),
+            _date_label(artifact.report_date),
+            *(finding.title for finding in artifact.findings),
+            *cves,
+            *_severity_search_terms(severities),
+            *_action_search_terms(actions),
+        ]
+    )
+
+
+def _archive_item_preview_html(
+    artifact: ReportArtifact, severities: Sequence[str], cves: Sequence[str]
+) -> str:
+    parts: list[str] = []
+    if severities:
+        pills = "".join(
+            f'<span class="archive-severity" data-value="{html.escape(sev, quote=True)}">'
+            f"{html.escape(BADGE_LABELS['severity'][sev])}</span>"
+            for sev in severities
+        )
+        parts.append(f'<p class="archive-severities">{pills}</p>')
+    if cves:
+        shown = cves[:ARCHIVE_PREVIEW_CVE_LIMIT]
+        cve_spans = ", ".join(
+            f'<span class="archive-cve">{html.escape(cve)}</span>' for cve in shown
+        )
+        overflow = len(cves) - len(shown)
+        suffix = f" +{overflow} more" if overflow > 0 else ""
+        parts.append(f'<p class="archive-item-preview">{cve_spans}{suffix}</p>')
+    elif artifact.findings:
+        shown_titles = [
+            _display_title(finding)
+            for finding in artifact.findings[:ARCHIVE_PREVIEW_TITLE_LIMIT]
+        ]
+        preview = " · ".join(html.escape(title) for title in shown_titles)
+        overflow = len(artifact.findings) - len(shown_titles)
+        suffix = f" · +{overflow} more" if overflow > 0 else ""
+        parts.append(f'<p class="archive-item-preview">{preview}{suffix}</p>')
+    return "".join(parts)
+
+
+def _archive_filter_html(report_count: int) -> str:
+    if report_count <= 0:
+        return ""
+    options = ['<option value="">All severities</option>']
+    for severity in SEVERITY_ORDER:
+        label = BADGE_LABELS["severity"][severity]
+        options.append(
+            f'<option value="{html.escape(severity, quote=True)}">'
+            f"{html.escape(label)}</option>"
+        )
+    status_text = (
+        f"Showing all {report_count} retained {_plural(report_count, 'report')}."
+    )
+    rendered = (
+        '<section class="archive-filter" aria-label="Filter archived reports">'
+        '<div class="archive-filter-controls">'
+        '<div class="archive-filter-field archive-filter-field-search">'
+        '<label for="archive-search">Search reports</label>'
+        '<input id="archive-search" name="q" type="search" autocomplete="off" '
+        'placeholder="CVE ID, product, finding, or date">'
+        "</div>"
+        '<div class="archive-filter-field archive-filter-field-severity">'
+        '<label for="archive-severity">Severity</label>'
+        f'<select id="archive-severity" name="severity">{"".join(options)}</select>'
+        "</div>"
+        '<div class="archive-filter-actions">'
+        '<button id="archive-filter-reset" type="button" disabled>Reset filters</button>'
+        "</div>"
+        "</div>"
+        '<p id="archive-filter-status" class="archive-filter-status" '
+        f'role="status" aria-live="polite">{html.escape(status_text)}</p>'
+        "</section>"
+    )
+    _reject_active_content(rendered)
+    return rendered
+
+
+def _archive_filter_empty_html(report_count: int) -> str:
+    if report_count <= 0:
+        return ""
+    rendered = (
+        '<div id="archive-filter-empty" class="archive-empty archive-filter-empty" hidden>'
+        "<p>No archived reports match the current filters.</p>"
+        '<p><button class="archive-filter-empty-reset" type="button">Reset filters</button></p>'
+        "</div>"
+    )
+    _reject_active_content(rendered)
+    return rendered
+
+
+def _archive_items(
+    entries: Sequence[ArchiveEntry], artifacts: Sequence[ReportArtifact]
+) -> str:
     if not entries:
         return '<li class="archive-empty">No archived reports yet.</li>'
     items = []
-    for entry in entries:
+    for entry, artifact in zip(entries, artifacts, strict=True):
         report_date = str(entry["report_date"])
         findings = entry["finding_count"]
-        cves = entry["cve_count"]
+        cves_count = entry["cve_count"]
         finding_label = "finding" if findings == 1 else "findings"
-        cve_label = "CVE" if cves == 1 else "CVEs"
+        cve_label = "CVE" if cves_count == 1 else "CVEs"
+        severities = _artifact_severities(artifact)
+        cves = _artifact_cves(artifact)
+        search_text = _archive_search_text(artifact, severities, cves)
+        preview_html = _archive_item_preview_html(artifact, severities, cves)
         items.append(
-            "<li><article>"
+            f'<li class="archive-item" '
+            f'data-report-date="{html.escape(report_date, quote=True)}" '
+            f'data-severities="{html.escape(",".join(severities), quote=True)}" '
+            f'data-cves="{html.escape(",".join(cves), quote=True)}" '
+            f'data-search="{html.escape(search_text, quote=True)}">'
+            "<article>"
             f'<h2><a href="{html.escape(str(entry["html_path"]))}">Report for {html.escape(report_date)}</a></h2>'
-            f"<p>{findings} {finding_label} · {cves} {cve_label}</p>"
+            f"<p>{findings} {finding_label} · {cves_count} {cve_label}</p>"
+            f"{preview_html}"
             f'<p><a href="{html.escape(str(entry["markdown_path"]))}">Source Markdown</a></p>'
             "</article></li>"
         )
-    return "".join(items)
+    rendered = "".join(items)
+    _reject_active_content(rendered)
+    return rendered
 
 
 def _site_cache_path() -> Path | None:
@@ -1103,7 +1277,9 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
             "ASSET_VERSION": asset_version,
             "REPORT_COUNT": count_label,
             "ARCHIVE_CONTEXT": archive_context,
-            "ARCHIVE_ITEMS": _archive_items(entries),
+            "ARCHIVE_FILTER": _archive_filter_html(count),
+            "ARCHIVE_ITEMS": _archive_items(entries, archived_artifacts),
+            "ARCHIVE_FILTER_EMPTY": _archive_filter_empty_html(count),
             "CVE_HISTORY": history.archive_html if history is not None else "",
             "SOURCE_CONNECTIONS": (
                 connections.archive_html if connections is not None else ""

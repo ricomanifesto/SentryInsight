@@ -329,11 +329,19 @@ def test_archive_page_matches_real_dated_artifacts():
     assert f"{report_count} {report_label} available" in archive_page
     if report_count == 0:
         assert "No archived reports yet" in archive_page
+        assert 'class="archive-filter"' not in archive_page
     else:
         assert "No archived reports yet" not in archive_page
+        assert (
+            '<section class="archive-filter" aria-label="Filter archived reports">'
+            in archive_page
+        )
+        assert 'id="archive-search"' in archive_page
+        assert 'id="archive-severity"' in archive_page
+        assert 'id="archive-filter-reset"' in archive_page
+        assert archive_page.count('class="archive-item"') == report_count
     assert "archiveReports = [" not in archive_page
     assert "archive artifacts tracked" not in archive_page
-    assert "Filter" not in archive_page
 
 
 def test_report_has_clean_desktop_and_mobile_section_maps():
