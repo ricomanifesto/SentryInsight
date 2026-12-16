@@ -34,15 +34,95 @@ const NEW_SHAPE_FIELDS = [
   "source_revision",
 ] as const;
 
-const KEY_STAGES = new Set([
+export const KeyStageSchema = Schema.Literals([
   "admitted",
   "invoked",
   "completed",
+  "unresolved",
   "readmitted",
   "abandoned",
 ]);
-const ACTIVE_STAGES = new Set(["admitted", "invoked", "completed"]);
-const IN_FLIGHT_STAGES = new Set(["admitted", "invoked"]);
+export type KeyStage = typeof KeyStageSchema["Type"];
+
+export const AdmittedKeyRecordSchema = Schema.Struct({
+  stage: Schema.Literal("admitted"),
+  admission_key: Schema.String,
+  run_id: Schema.optional(Schema.String),
+});
+
+export const InvokedKeyRecordSchema = Schema.Struct({
+  stage: Schema.Literal("invoked"),
+  admission_key: Schema.String,
+  run_id: Schema.optional(Schema.String),
+  handle: Schema.optional(Schema.String),
+});
+
+export const CompletedKeyRecordSchema = Schema.Struct({
+  stage: Schema.Literal("completed"),
+  admission_key: Schema.String,
+  run_id: Schema.optional(Schema.String),
+  outcome: Schema.optional(Schema.String),
+});
+
+export const UnresolvedKeyRecordSchema = Schema.Struct({
+  stage: Schema.Literal("unresolved"),
+  admission_key: Schema.String,
+  run_id: Schema.optional(Schema.String),
+  outcome: Schema.optional(Schema.String),
+});
+
+export const ReadmittedKeyRecordSchema = Schema.Struct({
+  stage: Schema.Literal("readmitted"),
+  admission_key: Schema.String,
+  run_id: Schema.optional(Schema.String),
+});
+
+export const AbandonedKeyRecordSchema = Schema.Struct({
+  stage: Schema.Literal("abandoned"),
+  admission_key: Schema.String,
+  run_id: Schema.optional(Schema.String),
+  outcome: Schema.optional(Schema.String),
+});
+
+export const KeyLifecycleRecordSchema = Schema.Union([
+  AdmittedKeyRecordSchema,
+  InvokedKeyRecordSchema,
+  CompletedKeyRecordSchema,
+  UnresolvedKeyRecordSchema,
+  ReadmittedKeyRecordSchema,
+  AbandonedKeyRecordSchema,
+]);
+export type KeyLifecycleRecord = typeof KeyLifecycleRecordSchema["Type"];
+
+const isKeyLifecycleRecord = Schema.is(KeyLifecycleRecordSchema);
+
+const KEY_STAGES: ReadonlySet<KeyStage> = new Set([
+  "admitted",
+  "invoked",
+  "completed",
+  "unresolved",
+  "readmitted",
+  "abandoned",
+]);
+const ACTIVE_STAGES: ReadonlySet<KeyStage> = new Set([
+  "admitted",
+  "invoked",
+  "completed",
+  "unresolved",
+]);
+const IN_FLIGHT_STAGES: ReadonlySet<KeyStage> = new Set([
+  "admitted",
+  "invoked",
+]);
+const UNRESOLVED_STAGES: ReadonlySet<KeyStage> = new Set([
+  "invoked",
+  "unresolved",
+]);
+const IN_FLIGHT_OR_UNRESOLVED: ReadonlySet<KeyStage> = new Set([
+  "admitted",
+  "invoked",
+  "unresolved",
+]);
 
 // Outcomes that settle an invoked generation: the generator finished, so a
 // report was published, retained, found unchanged or refused by validation.
@@ -232,17 +312,15 @@ export function findAdmissionReport(params: {
   return null;
 }
 
+type KeyedStateRecord = StateRecord & KeyLifecycleRecord;
+
 function latestByKey(
   records: ReadonlyArray<StateRecord>,
-): Map<string, StateRecord> {
-  const latest = new Map<string, StateRecord>();
+): Map<string, KeyedStateRecord> {
+  const latest = new Map<string, KeyedStateRecord>();
   for (const r of records) {
-    if (
-      typeof r.admission_key === "string" &&
-      typeof r.stage === "string" &&
-      KEY_STAGES.has(r.stage)
-    ) {
-      latest.set(r.admission_key, r);
+    if (isKeyLifecycleRecord(r) && KEY_STAGES.has(r.stage)) {
+      latest.set(r.admission_key, r as KeyedStateRecord);
     }
   }
   return latest;
@@ -366,9 +444,9 @@ export function createAdmission(options: CreateAdmissionOptions) {
   ): Promise<Record<string, unknown> | null> {
     const { runId, readmit } = params;
     for (const [key, latest] of latestByKey(records)) {
-      if (latest.stage !== "invoked") continue;
+      if (!UNRESOLVED_STAGES.has(latest.stage)) continue;
       const admitted = lastOf(records, key, "admitted") || {};
-      if (latest.handle && !readmit) {
+      if (latest.stage === "invoked" && latest.handle && !readmit) {
         return {
           decision: "reattach",
           admission_key: key,
@@ -378,11 +456,13 @@ export function createAdmission(options: CreateAdmissionOptions) {
           exit_code: 0,
         };
       }
-      const stillInvoked = (current: ReadonlyArray<StateRecord>) =>
-        latestByKey(current).get(key)?.stage === "invoked";
+      const stillUnresolved = (current: ReadonlyArray<StateRecord>) => {
+        const currentStage = latestByKey(current).get(key)?.stage;
+        return currentStage !== undefined && UNRESOLVED_STAGES.has(currentStage);
+      };
       if (await findRecoveredReport(key, admitted)) {
         await store.append((current) =>
-          stillInvoked(current)
+          stillUnresolved(current)
             ? [
                 completedRecord(admitted, {
                   key,
@@ -395,14 +475,21 @@ export function createAdmission(options: CreateAdmissionOptions) {
         continue;
       }
       if (readmit) {
+        const lastInvoked = lastOf(records, key, "invoked");
+        const abandonedHandle =
+          latest.stage === "invoked" && latest.handle
+            ? latest.handle
+            : lastInvoked?.handle;
         await store.append((current) =>
-          stillInvoked(current)
+          stillUnresolved(current)
             ? [
                 {
                   stage: "readmitted",
                   admission_key: key,
                   run_id: runId,
-                  abandoned_handle: latest.handle,
+                  ...(abandonedHandle !== undefined
+                    ? { abandoned_handle: abandonedHandle }
+                    : {}),
                 },
               ]
             : [],
@@ -562,7 +649,7 @@ export function createAdmission(options: CreateAdmissionOptions) {
     const conflict = (current: ReadonlyArray<StateRecord>): string | null => {
       const latest = latestByKey(current);
       const currentStage = latest.get(key)?.stage;
-      if (typeof currentStage === "string" && ACTIVE_STAGES.has(currentStage)) {
+      if (currentStage !== undefined && ACTIVE_STAGES.has(currentStage)) {
         return "skipped-duplicate";
       }
       if (classified.kind !== "release") return null;
@@ -570,8 +657,7 @@ export function createAdmission(options: CreateAdmissionOptions) {
       for (const [other, record] of latest) {
         if (
           other !== key &&
-          typeof record.stage === "string" &&
-          IN_FLIGHT_STAGES.has(record.stage) &&
+          IN_FLIGHT_OR_UNRESOLVED.has(record.stage) &&
           lastOf(current, other, "admitted")?.digest_content_digest === content
         ) {
           return "skipped-duplicate-content";
@@ -625,18 +711,51 @@ export function createAdmission(options: CreateAdmissionOptions) {
       };
     }
 
-    const { value } = await store.append<string>(async (current) => {
+    type ClaimDecision =
+      | { readonly decision: "admitted" }
+      | { readonly decision: "uncertain"; readonly uncertainKey: string }
+      | { readonly decision: string };
+
+    const { value } = await store.append<ClaimDecision>(async (current) => {
       if (hooks.beforeClaim) await hooks.beforeClaim();
+      if (!readmit) {
+        for (const [otherKey, record] of latestByKey(current)) {
+          if (otherKey !== key && UNRESOLVED_STAGES.has(record.stage)) {
+            return {
+              append: [
+                {
+                  stage: "skipped",
+                  decision: "uncertain",
+                  uncertain_key: otherKey,
+                  ...keyed,
+                },
+              ],
+              value: { decision: "uncertain", uncertainKey: otherKey },
+            };
+          }
+        }
+      }
       const decided = conflict(current);
       return decided
         ? {
             append: [{ stage: "skipped", decision: decided, ...keyed }],
-            value: decided,
+            value: { decision: decided },
           }
-        : { append: [claim], value: "admitted" };
+        : { append: [claim], value: { decision: "admitted" } };
     });
-    if (value !== "admitted") {
-      return { decision: value, admission_key: key, exit_code: 0 };
+    if (!value || value.decision !== "admitted") {
+      if (value?.decision === "uncertain" && "uncertainKey" in value) {
+        return {
+          decision: "uncertain",
+          uncertain_key: value.uncertainKey,
+          exit_code: 0,
+        };
+      }
+      return {
+        decision: value?.decision ?? "skipped-duplicate",
+        admission_key: key,
+        exit_code: 0,
+      };
     }
     return {
       decision: "admitted",
@@ -658,7 +777,6 @@ export function createAdmission(options: CreateAdmissionOptions) {
       const latest = latestByKey(current).get(admissionKey);
       if (
         !latest ||
-        typeof latest.stage !== "string" ||
         !IN_FLIGHT_STAGES.has(latest.stage) ||
         latest.run_id !== run
       ) {
@@ -668,7 +786,7 @@ export function createAdmission(options: CreateAdmissionOptions) {
       }
       if (latest.stage === "admitted") {
         for (const [other, record] of latestByKey(current)) {
-          if (other !== admissionKey && record.stage === "invoked") {
+          if (other !== admissionKey && UNRESOLVED_STAGES.has(record.stage)) {
             return {
               append: [
                 {
@@ -689,7 +807,7 @@ export function createAdmission(options: CreateAdmissionOptions) {
           stage: "invoked",
           admission_key: admissionKey,
           run_id: run,
-          handle: handle || undefined,
+          ...(handle ? { handle } : {}),
         },
       ];
     });
@@ -714,9 +832,9 @@ export function createAdmission(options: CreateAdmissionOptions) {
       if (
         !admitted ||
         !latest ||
-        typeof latest.stage !== "string" ||
         !IN_FLIGHT_STAGES.has(latest.stage) ||
-        (latest.stage === "admitted" && latest.run_id !== run)
+        (latest.stage === "admitted" && latest.run_id !== run) ||
+        (latest.stage === "invoked" && !latest.handle && latest.run_id !== run)
       ) {
         throw new AdmissionError({
           message: `${admissionKey} is not in flight`,

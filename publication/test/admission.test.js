@@ -774,3 +774,76 @@ test('repair slots are refused during paid verification', async (t) => {
     requireOwner: (rows, key) => rows.findLastIndex((r) => r.admission_key === key && r.stage === 'admitted') });
   await assert.rejects(replay.reserveRepair(repairIdentity(bound)), /paid verification/);
 });
+
+test('an unresolved settlement closes ownership and blocks duplicate lifecycle transitions until recovered or readmitted', async (t) => {
+  for (const [outcome, recoveryMode] of [['failed', 'recover'], ['cancelled', 'readmit']]) {
+    await t.test(`${outcome} -> ${recoveryMode}`, async (sub) => {
+      const { world, bound } = await respondedWorld(sub);
+      assert.equal(
+        await world.admission().complete({ admissionKey: bound.admissionKey, runId: bound.runId, outcome }),
+        'unresolved',
+      );
+
+      // Post-settlement budget reservations are rejected as no longer owned.
+      await assert.rejects(world.admission().reserveRequest(bound), /not owned/);
+      await assert.rejects(world.admission().reserveRepair(repairIdentity(bound)), /not owned/);
+
+      // Duplicate invoked() and complete() calls are rejected once settled as unresolved.
+      await assert.rejects(
+        world.admission().invoked({ admissionKey: bound.admissionKey, runId: bound.runId }),
+        /not claimed by run/,
+      );
+      await assert.rejects(
+        world.admission().complete({ admissionKey: bound.admissionKey, runId: bound.runId, outcome: 'published' }),
+        /not in flight/,
+      );
+
+      // A new run stays blocked as uncertain until recovery or explicit readmission.
+      const blocked = await world.admission().admit(scheduled(810));
+      assert.equal(blocked.decision, 'uncertain');
+      assert.equal(blocked.uncertain_key, bound.admissionKey);
+
+      if (recoveryMode === 'recover') {
+        world.recovered.add(bound.admissionKey);
+        const next = await world.admission().admit(scheduled(811));
+        assert.equal(next.decision, 'admitted');
+        const records = await world.records();
+        assert.ok(records.some((r) => r.admission_key === bound.admissionKey && r.stage === 'completed' && r.outcome === 'recovered'));
+      } else {
+        const next = await world.admission().admit(scheduled(812, { readmit: true }));
+        assert.equal(next.decision, 'admitted');
+        const records = await world.records();
+        assert.ok(records.some((r) => r.admission_key === bound.admissionKey && r.stage === 'readmitted'));
+      }
+    });
+  }
+});
+
+test('a concurrent invoked or unresolved transition during beforeClaim is caught inside admit CAS', async (t) => {
+  for (const settleUnresolved of [false, true]) {
+    await t.test(settleUnresolved ? 'concurrent unresolved' : 'concurrent invoked', async (sub) => {
+      const world = consumerWorld(sub);
+      const hooks = {};
+      hooks.beforeClaim = async () => {
+        delete hooks.beforeClaim;
+        const raced = await world.admission().admit(scheduled(950));
+        assert.equal(raced.decision, 'admitted');
+        await world.admission().invoked({ admissionKey: raced.admission_key, runId: '950' });
+        if (settleUnresolved) {
+          assert.equal(
+            await world.admission().complete({ admissionKey: raced.admission_key, runId: '950', outcome: 'failed' }),
+            'unresolved',
+          );
+        }
+      };
+
+      const result = await world.admission({ hooks }).admit(scheduled(951));
+      assert.equal(result.decision, 'uncertain');
+      assert.equal(result.uncertain_key, 'run:950');
+      assert.equal(result.exit_code, 0);
+      const records = await world.records();
+      assert.ok(records.every((r) => !(r.admission_key === 'run:951' && r.stage === 'admitted')));
+      assert.ok(records.some((r) => r.admission_key === 'run:951' && r.stage === 'skipped' && r.decision === 'uncertain' && r.uncertain_key === 'run:950'));
+    });
+  }
+});

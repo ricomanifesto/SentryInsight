@@ -41,7 +41,7 @@ def _checkout_target(event_ref, event_sha):
     """Model checkout@v5's default event SHA and the allowed branch expression.
 
     This checks the workflow's input contract, not a replacement Actions runner.
-    All subsequent checkout, rebase and push behavior uses real local Git.
+    All subsequent checkout, fetch and push behavior uses real local Git.
     """
     configured = _step("Checkout code")["with"].get("ref")
     if configured is None:
@@ -204,7 +204,7 @@ def test_checkout_revision_is_recorded_before_generation(world):
     )
 
 
-def test_conflicting_main_report_advance_aborts_rebase_and_preserves_remote(world):
+def test_conflicting_main_report_advance_stops_publication_and_preserves_remote(world):
     source = world.git(world.writer, "rev-parse", "HEAD")
     job = world.checkout(MAIN, source)
     world.write_report(job, "unpublished generated report")
@@ -212,26 +212,25 @@ def test_conflicting_main_report_advance_aborts_rebase_and_preserves_remote(worl
     result, output = world.publish(job, source, source)
     assert result.returncode != 0
     assert "published=true" not in output
+    assert "origin/main moved" in result.stdout
     assert world.git(world.remote, "rev-parse", "main") == advanced
     assert world.git(world.remote, "show", "main:index.md") == "concurrent update"
 
 
-def test_non_conflicting_main_advance_rebases_and_publishes(world):
+def test_non_conflicting_main_advance_stops_publication_and_preserves_remote(world):
     source = world.git(world.writer, "rev-parse", "HEAD")
     job = world.checkout(MAIN, source)
     world.write_report(job, "generated report after concurrent code update")
     advanced = world.advance("src/new-code.py", "concurrent update")
     result, output = world.publish(job, source, source)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "published=true" in output
-    assert world.git(world.remote, "rev-parse", "main^") == advanced
+    assert result.returncode != 0
+    assert "published=true" not in output
+    assert "origin/main moved" in result.stdout
+    assert world.git(world.remote, "rev-parse", "main") == advanced
     assert (
         world.git(world.remote, "show", "main:src/new-code.py") == "concurrent update"
     )
-    assert (
-        world.git(world.remote, "show", "main:index.md")
-        == "generated report after concurrent code update"
-    )
+    assert world.git(world.remote, "show", "main:index.md") == "initial report"
 
 
 def test_generation_keeps_its_shared_lock_event_binding_and_publication_gates():
@@ -247,19 +246,55 @@ def test_generation_keeps_its_shared_lock_event_binding_and_publication_gates():
     assert "steps.source-review-summary.outcome == 'success'" in publish["if"]
     assert publish["env"]["ADMISSION_FEED"] == "${{ steps.admission.outputs.feed_url }}"
     assert "--force" not in publish["run"]
+    assert "git pull --rebase" not in publish["run"]
+    assert "git fetch origin main" in publish["run"]
+    assert "git rev-parse HEAD^" in publish["run"]
+    assert "git rev-parse FETCH_HEAD" in publish["run"]
     assert workflow["jobs"]["resume-publication"]["with"] == {"invocation": "resume"}
 
 
-def test_an_already_applied_report_reports_unpublished_and_preserves_main(world):
+def test_already_applied_report_with_main_advance_stops_publication_and_preserves_main(
+    world,
+):
     source = world.git(world.writer, "rev-parse", "HEAD")
     job = world.checkout(MAIN, source)
     world.write_report(job, "same generated report")
     world.write_report(world.writer, "same generated report")
     advanced = world.advance("src/new-code.py", "concurrent code update")
     result, output = world.publish(job, source, source)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "published=false" in output
+    assert result.returncode != 0
+    assert "published=true" not in output
+    assert "origin/main moved" in result.stdout
     assert world.git(world.remote, "rev-parse", "main") == advanced
+    assert world.git(world.remote, "show", "main:index.md") == "same generated report"
+
+
+@pytest.mark.parametrize(
+    "bad_source",
+    ["", "main", "not-a-sha", "a" * 39, "A" * 40, "g" * 40, "a" * 41],
+)
+def test_invalid_generation_source_sha_fails_closed_before_commit(world, bad_source):
+    source = world.git(world.writer, "rev-parse", "HEAD")
+    job = world.checkout(MAIN, source)
+    world.write_report(job, "report with invalid source sha")
+    result, output = world.publish(job, bad_source, source)
+    assert result.returncode != 0
+    assert "published=true" not in output
+    assert world.git(job, "rev-parse", "HEAD") == source
+    assert world.git(world.remote, "rev-parse", "main") == source
+    assert world.git(world.remote, "show", "main:index.md") == "initial report"
+
+
+def test_report_commit_parent_mismatch_stops_publication_and_preserves_remote(world):
+    source = world.git(world.writer, "rev-parse", "HEAD")
+    job = world.checkout(MAIN, source)
+    world.write_report(job, "report on unexpected parent")
+    different_sha = "0" * 40
+    result, output = world.publish(job, different_sha, source)
+    assert result.returncode != 0
+    assert "published=true" not in output
+    assert world.git(world.remote, "rev-parse", "main") == source
+    assert world.git(world.remote, "show", "main:index.md") == "initial report"
 
 
 def test_generation_binds_budget_diagnostics_and_tracing_to_the_checkout():
@@ -271,10 +306,12 @@ def test_generation_binds_budget_diagnostics_and_tracing_to_the_checkout():
     assert "GITHUB_SHA" not in env
 
 
-def test_push_race_with_non_conflicting_main_advance_rebases_and_retries_push(world):
+def test_push_race_with_non_conflicting_main_advance_stops_publication_without_rebase(
+    world,
+):
     source = world.git(world.writer, "rev-parse", "HEAD")
     job = world.checkout(MAIN, source)
-    world.write_report(job, "generated report surviving push race")
+    world.write_report(job, "generated report losing push race")
     (world.writer / "concurrent-code.py").write_text("concurrent code update")
     advanced = world.commit(world.writer, "Update arriving immediately before push")
     world.git(world.writer, "push", "origin", "HEAD:refs/heads/concurrent-update")
@@ -283,15 +320,63 @@ def test_push_race_with_non_conflicting_main_advance_rebases_and_retries_push(wo
     shim_dir = world.root / "bin"
     shim_dir.mkdir()
     marker = world.root / "raced-once"
+    push_counter = world.root / "push-attempts"
     shim = shim_dir / "git"
     # Advance the remote once immediately before the first push attempt so that
-    # push fails non-fast-forward and the workflow must fetch, rebase and retry.
+    # push fails non-fast-forward and the next fetch detects the moved tip and
+    # stops fail-closed without rebasing or retrying push.
     shim.write_text(
         "#!/bin/sh\n"
-        f'if [ "$1" = push ] && [ "$3" = HEAD:main ] && [ ! -f {shlex.quote(str(marker))} ]; then\n'
-        f"  touch {shlex.quote(str(marker))}\n"
-        f"  {shlex.quote(real_git)} --git-dir={shlex.quote(str(world.remote))} "
+        'if [ "$1" = push ] && [ "$3" = HEAD:main ]; then\n'
+        f"  echo attempt >> {shlex.quote(str(push_counter))}\n"
+        f"  if [ ! -f {shlex.quote(str(marker))} ]; then\n"
+        f"    touch {shlex.quote(str(marker))}\n"
+        f"    {shlex.quote(real_git)} --git-dir={shlex.quote(str(world.remote))} "
         f"update-ref refs/heads/main {shlex.quote(advanced)} || exit 1\n"
+        "  fi\n"
+        "fi\n"
+        f'exec {shlex.quote(real_git)} "$@"\n'
+    )
+    shim.chmod(0o700)
+    world.env["PATH"] = str(shim_dir) + os.pathsep + world.env["PATH"]
+    result, output = world.publish(job, source, source)
+    assert result.returncode != 0
+    assert marker.exists()
+    assert len(push_counter.read_text().splitlines()) == 1
+    assert "published=true" not in output
+    assert "origin/main moved" in result.stdout
+    assert world.git(world.remote, "rev-parse", "main") == advanced
+    assert (
+        world.git(world.remote, "show", "main:concurrent-code.py")
+        == "concurrent code update"
+    )
+    assert world.git(world.remote, "show", "main:index.md") == "initial report"
+
+
+def test_transient_fetch_and_push_failures_recover_when_remote_tip_unchanged(world):
+    source = world.git(world.writer, "rev-parse", "HEAD")
+    job = world.checkout(MAIN, source)
+    world.write_report(
+        job, "generated report recovering from transient transport error"
+    )
+    real_git = shutil.which("git")
+    assert real_git
+    shim_dir = world.root / "bin"
+    shim_dir.mkdir()
+    fetch_failed = world.root / "fetch-failed-once"
+    push_failed = world.root / "push-failed-once"
+    shim = shim_dir / "git"
+    shim.write_text(
+        "#!/bin/sh\n"
+        f'if [ "$1" = fetch ] && [ ! -f {shlex.quote(str(fetch_failed))} ]; then\n'
+        f"  touch {shlex.quote(str(fetch_failed))}\n"
+        '  echo "transient fetch error" >&2\n'
+        "  exit 1\n"
+        "fi\n"
+        f'if [ "$1" = push ] && [ "$3" = HEAD:main ] && [ ! -f {shlex.quote(str(push_failed))} ]; then\n'
+        f"  touch {shlex.quote(str(push_failed))}\n"
+        '  echo "transient push error" >&2\n'
+        "  exit 1\n"
         "fi\n"
         f'exec {shlex.quote(real_git)} "$@"\n'
     )
@@ -299,16 +384,13 @@ def test_push_race_with_non_conflicting_main_advance_rebases_and_retries_push(wo
     world.env["PATH"] = str(shim_dir) + os.pathsep + world.env["PATH"]
     result, output = world.publish(job, source, source)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert marker.exists()
+    assert fetch_failed.exists()
+    assert push_failed.exists()
     assert "published=true" in output
-    assert world.git(world.remote, "rev-parse", "main^") == advanced
-    assert (
-        world.git(world.remote, "show", "main:concurrent-code.py")
-        == "concurrent code update"
-    )
+    assert world.git(world.remote, "rev-parse", "main^") == source
     assert (
         world.git(world.remote, "show", "main:index.md")
-        == "generated report surviving push race"
+        == "generated report recovering from transient transport error"
     )
 
 

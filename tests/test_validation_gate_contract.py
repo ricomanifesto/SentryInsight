@@ -41,7 +41,8 @@ def test_validation_and_generation_use_the_owner_reporting_identity_verifier():
 
 
 def test_validation_and_generation_use_the_owner_portfolio_primitives_verifier():
-    verifier = "contracts/portfolio-primitives-verifier-v1.py"
+    verifier = "contracts/portfolio-primitives-verifier-v2.py"
+    contract = "contracts/portfolio-primitives-v2.json"
     expected_steps = (
         "Fetch canonical portfolio primitives verifier",
         "Check portfolio primitives verifier drift",
@@ -62,9 +63,14 @@ def test_validation_and_generation_use_the_owner_portfolio_primitives_verifier()
         assert workflow.count(f"python3 {verifier} compare") == 2
         assert workflow.count(f"python3 {verifier} verify-publication-kit") == 1
         assert workflow.count("python3 scripts/fetch_portfolio_primitives.py") == 2
+        assert f"--local-artifact {verifier}" in workflow
+        assert f"--local-artifact {contract}" in workflow
+        assert "portfolio-primitives-v1.json" not in workflow
+        assert "portfolio-primitives-verifier-v1.py" not in workflow
 
     validation = (REPO_ROOT / "scripts" / "check.sh").read_text()
     assert f"{verifier} verify-publication-kit --repo-root ." in validation
+    assert "portfolio-primitives-verifier-v1.py" not in validation
     assert validation.index(
         "scripts/package_pages.py --output test-results/pages"
     ) < validation.index(f"{verifier} verify-publication-kit --repo-root .")
@@ -93,11 +99,26 @@ def test_generate_report_workflow_skips_noop_report_pushes():
     assert 'git commit -m "Update exploitation report [automated]" ||' not in workflow
 
 
-def test_generate_report_workflow_rebases_before_report_push():
-    workflow = (REPO_ROOT / ".github" / "workflows" / "generate-report.yml").read_text()
+def test_generate_report_workflow_enforces_source_sha_gate_without_rebasing():
+    document = yaml.load(
+        (REPO_ROOT / ".github" / "workflows" / "generate-report.yml").read_text(),
+        Loader=yaml.BaseLoader,
+    )
+    publish = next(
+        step
+        for step in document["jobs"]["generate-report"]["steps"]
+        if step.get("name") == "Commit and push updated report"
+    )
+    script = publish["run"]
 
-    assert "git pull --rebase origin main" in workflow
-    assert "HEAD:main" in workflow
+    assert "git pull --rebase" not in script
+    assert "git rebase" not in script
+    assert "git fetch origin main" in script
+    assert "git rev-parse FETCH_HEAD" in script
+    assert "git rev-parse HEAD^" in script
+    assert "$GENERATION_SOURCE_SHA" in script
+    assert "git push origin HEAD:main" in script
+    assert "--force" not in script
 
 
 def test_generate_report_workflow_serializes_provider_calls_and_publication():

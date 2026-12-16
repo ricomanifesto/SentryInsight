@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const { inventoryDigest, inventoryOfDir } = require('../kit/canonical');
+const { foldReleaseStatus } = require('../kit/publisher');
 const { LAYOUT } = require('../kit/release');
 const { git } = require('./helpers');
 const { createWorld } = require('./world');
@@ -329,4 +330,127 @@ test('payload digest in the descriptor equals the canonical inventory of the bui
   const descriptor = world.readDescriptor(result.release_ref);
   assert.equal(descriptor.payload_digest, inventoryDigest(inventoryOfDir(built.payloadDir)));
   assert.equal(descriptor.payload_file_count, Object.keys(world.payload).length);
+});
+
+test('foldReleaseStatus applies chronological transitions so verification-failed is not shadowed by an earlier serving record', () => {
+  const commit = 'a'.repeat(40);
+  const otherCommit = 'b'.repeat(40);
+  const rec = (stage, releaseRef = commit) => ({ stage, release_ref: releaseRef });
+
+  assert.equal(foldReleaseStatus([], commit), 'unrecorded');
+  assert.equal(foldReleaseStatus([rec('released'), rec('serving')], commit), 'serving');
+  assert.equal(
+    foldReleaseStatus([rec('released'), rec('serving'), rec('verification-failed')], commit),
+    'verification-failed',
+  );
+  assert.equal(
+    foldReleaseStatus([rec('released'), rec('serving'), rec('verification-failed'), rec('serving')], commit),
+    'serving',
+  );
+  // A recovered released record never clobbers serving, verification-failed, alias-regressed or failed-attested.
+  assert.equal(foldReleaseStatus([rec('serving'), rec('released')], commit), 'serving');
+  assert.equal(foldReleaseStatus([rec('verification-failed'), rec('released')], commit), 'verification-failed');
+  // alias-regressed cannot be cleared by serving or verification-failed on the same commit.
+  assert.equal(
+    foldReleaseStatus([rec('released'), rec('serving'), rec('alias-regressed'), rec('serving')], commit),
+    'alias-regressed',
+  );
+  assert.equal(
+    foldReleaseStatus([rec('released'), rec('serving'), rec('alias-regressed'), rec('verification-failed')], commit),
+    'alias-regressed',
+  );
+  // failed-attested is absorbing and ignores records for other commits or non-release stages.
+  assert.equal(
+    foldReleaseStatus([
+      rec('released'),
+      rec('failed-attested'),
+      rec('serving'),
+      rec('alias-regressed'),
+      rec('serving', otherCommit),
+      { stage: 'delivery', release_ref: commit },
+    ], commit),
+    'failed-attested',
+  );
+});
+
+test('resolve re-evaluates release status inside CAS so a concurrent serving proof blocks failed-attested', async (t) => {
+  const world = createWorld(t);
+  const source = world.commitSource(world.payload, ON);
+  const release = await world.publisher().publish({ sourceRevision: source });
+  assert.equal(release.outcome, 'verification-failed');
+
+  world.deploy();
+  const hooks = {};
+  hooks.beforeResolve = async () => {
+    delete hooks.beforeResolve;
+    const resumed = await world.publisher({ hooks: {} }).resume();
+    assert.equal(resumed.tip.outcome, 'serving');
+  };
+
+  await assert.rejects(
+    world.publisher({ hooks }).resolve({
+      releaseKey: release.release_key,
+      attestation: 'stale operator failure attestation',
+    }),
+    /is serving; only an unproved tip can be attested as failed/,
+  );
+
+  const records = await world.records();
+  assert.equal(stages(records, release.release_key).at(-1), 'serving');
+  assert.ok(!records.some((r) => r.release_key === release.release_key && r.stage === 'failed-attested'));
+});
+
+test('an alias-regressed tip repairs via rollback even when the origin probe fails on retry and never dispatches consumers', async (t) => {
+  const ACTIVE = { mode: 'active', proof: 'on' };
+  for (const [label, failingFetch] of [
+    ['network error', async () => { throw new Error('ECONNRESET'); }],
+    ['HTTP 503', async () => ({ status: 503, headers: new Map(), body: Buffer.from('Service Unavailable') })],
+  ]) {
+    await t.test(label, async (sub) => {
+      const world = createWorld(sub, { publication: ACTIVE });
+      const a = world.commitSource(world.payload, ACTIVE, 'A');
+      const releaseA = await world.publisher().publish({ sourceRevision: a });
+      const commitA = world.remoteTip('vercel-production');
+      await world.publisher().resolve({ releaseKey: releaseA.release_key, attestation: 'provider build failed' });
+
+      const b = world.commitSource({ 'news-data.json': '[{"id":"b"}]\n' }, ACTIVE, 'B');
+      const releaseB = await world.publisher().publish({ sourceRevision: b });
+      world.deploy();
+      // Leave delivery incomplete by failing GRCInsight once, or complete B and clear dispatched.
+      world.hooks.dispatch = (consumer) => {
+        if (consumer.name === 'GRCInsight') throw new Error('temporary dispatch failure');
+      };
+      await world.publisher().resume();
+      delete world.hooks.dispatch;
+      world.dispatched.length = 0;
+
+      // Alias regresses to failed-attested A; first rollback push crashes after recording alias-regressed.
+      world.deploy(commitA);
+      world.hooks.beforeArtifactPush = () => { throw new Error('simulated rollback push failure'); };
+      await assert.rejects(world.publisher().resume(), /simulated rollback push failure/);
+      delete world.hooks.beforeArtifactPush;
+
+      const recordsAfterCrash = await world.records();
+      assert.equal(
+        recordsAfterCrash.filter((r) => r.release_key === releaseB.release_key && r.stage === 'alias-regressed').length,
+        1,
+      );
+      assert.equal(world.remoteTip('vercel-production'), releaseB.release_ref);
+
+      // On retry, origin probe fails (network error / HTTP 503). resume() must still repair via rollback,
+      // never return outcome "serving", and never dispatch consumers for the regressed tip.
+      const repaired = await world.publisher({ fetchUrl: failingFetch }).resume();
+      assert.equal(repaired.tip.outcome, 'alias-regressed');
+      assert.notEqual(world.remoteTip('vercel-production'), releaseB.release_ref);
+      const descriptor = world.readDescriptor(world.remoteTip('vercel-production'));
+      assert.equal(descriptor.kind, 'rollback');
+      assert.equal(descriptor.rollback_of, releaseB.release_key);
+      assert.deepEqual(world.dispatched, []);
+      const finalRecords = await world.records();
+      assert.equal(
+        finalRecords.filter((r) => r.release_key === releaseB.release_key && r.stage === 'alias-regressed').length,
+        1,
+      );
+    });
+  }
 });

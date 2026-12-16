@@ -21,10 +21,10 @@ from src.core.article_policy import is_virtual_event_promotion
 from src.core.public_site import SITES, emitted_origin
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CONTRACT_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-v1.json"
-VERIFIER_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-verifier-v1.py"
-CONTRACT_SHA256 = "1de2780b78f021633dc704646c1a806ff0fe71d8711e87bd589695c351fc017e"
-VERIFIER_SHA256 = "5eee8874f494d602a75dedbcd0036f5f16ecfed3e2b6acdc4e9a5fdc9f8dd3ae"
+CONTRACT_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-v2.json"
+VERIFIER_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-verifier-v2.py"
+CONTRACT_SHA256 = "a9aaad549a341aacda9ef0ad29f15f93c628d056d1b25891f92a73928607d2ab"
+VERIFIER_SHA256 = "f88961a67584244e0a4bc8e9f2cc2ab330de2570222ff9a2c5a07b049ff5d6ac"
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
 
 
@@ -786,8 +786,24 @@ def test_portfolio_primitives_verifier_cli_fetch_compare_and_kit(tmp_path):
 
 
 def test_portfolio_primitives_artifacts_match_pinned_digests():
+    from scripts.fetch_portfolio_primitives import (
+        DEFAULT_VERIFIER,
+        PINNED_ARTIFACTS,
+        SECONDARY_CANONICAL_URLS,
+    )
+
     assert hashlib.sha256(CONTRACT_PATH.read_bytes()).hexdigest() == CONTRACT_SHA256
     assert hashlib.sha256(VERIFIER_PATH.read_bytes()).hexdigest() == VERIFIER_SHA256
+    assert DEFAULT_VERIFIER == VERIFIER_PATH
+    assert PINNED_ARTIFACTS["verifier"] == (VERIFIER_PATH, VERIFIER_SHA256)
+    assert PINNED_ARTIFACTS["contract"] == (CONTRACT_PATH, CONTRACT_SHA256)
+    assert (
+        SECONDARY_CANONICAL_URLS["contract"]
+        == "https://sentrydigest.ricomanifesto.com/contracts/portfolio-primitives-v2.json"
+    )
+    check_public_path("contracts/portfolio-primitives-v2.json")
+    with pytest.raises(StaticArtifactError):
+        check_public_path("contracts/portfolio-primitives-verifier-v2.py")
 
 
 def test_fetch_portfolio_primitives_succeeds_from_primary_url(tmp_path, capsys):

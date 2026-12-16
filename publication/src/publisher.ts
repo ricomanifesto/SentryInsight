@@ -1,4 +1,4 @@
-import { Effect, Schedule } from "effect";
+import { Effect, Schedule, Schema } from "effect";
 
 import { buildArtifactTree, extractPayload } from "./artifact";
 import { inventoryOfDir, sha256 } from "./canonical";
@@ -24,13 +24,77 @@ import {
 } from "./runtime";
 import { StateRecord, createStore } from "./store";
 
-const RELEASE_STAGES = new Set([
+export const ReleaseStageSchema = Schema.Literals([
   "released",
   "serving",
   "verification-failed",
   "failed-attested",
   "alias-regressed",
 ]);
+export type ReleaseStage = typeof ReleaseStageSchema["Type"];
+
+export const ReleaseRecordSchema = Schema.Struct({
+  stage: ReleaseStageSchema,
+  release_ref: Schema.String,
+});
+
+const isReleaseRecord = Schema.is(ReleaseRecordSchema);
+
+export type FoldedReleaseStatus =
+  | "unrecorded"
+  | "released"
+  | "serving"
+  | "verification-failed"
+  | "alias-regressed"
+  | "failed-attested";
+
+export type ReleaseStatus = "none" | "pre-boundary" | FoldedReleaseStatus;
+
+export function foldReleaseStatus(
+  records: ReadonlyArray<StateRecord>,
+  commit: string,
+): FoldedReleaseStatus {
+  let state: FoldedReleaseStatus = "unrecorded";
+  for (const record of records) {
+    if (record.release_ref !== commit || !isReleaseRecord(record)) continue;
+    switch (record.stage) {
+      case "released":
+        if (state === "unrecorded") {
+          state = "released";
+        }
+        break;
+      case "serving":
+        if (
+          state === "unrecorded" ||
+          state === "released" ||
+          state === "verification-failed"
+        ) {
+          state = "serving";
+        }
+        break;
+      case "verification-failed":
+        if (
+          state === "unrecorded" ||
+          state === "released" ||
+          state === "verification-failed" ||
+          state === "serving"
+        ) {
+          state = "verification-failed";
+        }
+        break;
+      case "alias-regressed":
+        if (state !== "failed-attested") {
+          state = "alias-regressed";
+        }
+        break;
+      case "failed-attested":
+        state = "failed-attested";
+        break;
+    }
+  }
+  return state;
+}
+
 const TERMINAL_DELIVERY = new Set([
   "sent",
   "ineligible",
@@ -60,6 +124,7 @@ export interface PublisherHooks {
   afterDispatch?: (consumer: ConsumerConfig) => Promise<void> | void;
   beforeArtifactPush?: () => Promise<void> | void;
   afterArtifactPush?: () => Promise<void> | void;
+  beforeResolve?: () => Promise<void> | void;
 }
 
 export interface CreatePublisherOptions {
@@ -193,18 +258,10 @@ export function createPublisher(options: CreatePublisherOptions) {
   function releaseStatus(
     records: ReadonlyArray<StateRecord>,
     entry: ArtifactHistoryEntry | undefined,
-  ): string {
+  ): ReleaseStatus {
     if (!entry) return "none";
     if (entry.proof === "off") return "pre-boundary";
-    const stages = recordsFor(records, entry.commit)
-      .map((record) => String(record.stage))
-      .filter((stage) => RELEASE_STAGES.has(stage));
-    if (stages.includes("failed-attested")) return "failed-attested";
-    if (stages.includes("alias-regressed")) return "alias-regressed";
-    if (stages.includes("serving")) return "serving";
-    if (stages.includes("verification-failed")) return "verification-failed";
-    if (stages.includes("released")) return "released";
-    return "unrecorded";
+    return foldReleaseStatus(records, entry.commit);
   }
 
   const isTerminal = (status: string) =>
@@ -343,44 +400,46 @@ export function createPublisher(options: CreatePublisherOptions) {
     if (consumers.length === 0) return { status: "no-consumers" };
     if (hooks.beforeDelivery) await hooks.beforeDelivery();
     const { descriptor } = descriptorOf(entry.commit);
-    let { records } = await store.read();
-
-    const supersede: Array<StateRecord> = [];
-    for (const older of ctx.entries.slice(0, -1)) {
-      for (const consumer of consumers) {
-        const statuses = deliveryStatuses(
-          records,
-          older.releaseKey,
-          consumer.name,
-        );
-        const latestStatus = statuses.at(-1);
-        if (latestStatus && !TERMINAL_DELIVERY.has(latestStatus)) {
-          supersede.push({
-            stage: "delivery",
-            release_key: older.releaseKey,
-            consumer: consumer.name,
-            status: "superseded",
-            by: entry.releaseKey,
-          });
+    const supersedeResult = await store.append((current) => {
+      const additions: Array<StateRecord> = [];
+      for (const older of ctx.entries.slice(0, -1)) {
+        for (const consumer of consumers) {
+          const statuses = deliveryStatuses(
+            current,
+            older.releaseKey,
+            consumer.name,
+          );
+          const latestStatus = statuses.at(-1);
+          if (latestStatus && !TERMINAL_DELIVERY.has(latestStatus)) {
+            additions.push({
+              stage: "delivery",
+              release_key: older.releaseKey,
+              consumer: consumer.name,
+              status: "superseded",
+              by: entry.releaseKey,
+            });
+          }
         }
       }
-    }
-    if (supersede.length > 0) records = (await record(supersede)).records;
+      return additions;
+    });
+    let records = supersedeResult.records;
 
     if (descriptor.kind === "rollback") {
-      const additions = consumers
-        .filter(
-          (consumer) =>
-            deliveryStatuses(records, entry.releaseKey, consumer.name).length ===
-            0,
-        )
-        .map((consumer) => ({
-          stage: "delivery",
-          release_key: entry.releaseKey,
-          consumer: consumer.name,
-          status: "not-applicable",
-        }));
-      if (additions.length > 0) await record(additions);
+      await store.append((current) =>
+        consumers
+          .filter(
+            (consumer) =>
+              deliveryStatuses(current, entry.releaseKey, consumer.name).length ===
+              0,
+          )
+          .map((consumer) => ({
+            stage: "delivery",
+            release_key: entry.releaseKey,
+            consumer: consumer.name,
+            status: "not-applicable",
+          })),
+      );
       return { status: "not-applicable" };
     }
     if (descriptor.publication_mode.mode !== "active") {
@@ -416,24 +475,44 @@ export function createPublisher(options: CreatePublisherOptions) {
     const base = { stage: "delivery", release_key: entry.releaseKey };
     let failed = false;
     for (const consumer of consumers) {
-      ({ records } = await store.read());
-      const statuses = deliveryStatuses(records, entry.releaseKey, consumer.name);
-      const latest = statuses.at(-1);
-      if (latest && TERMINAL_DELIVERY.has(latest)) continue;
-      if (
-        latest === undefined &&
-        lastDelivered(records, consumer.name) === identity.digest_content_digest
-      ) {
-        await record([
-          {
-            ...base,
-            consumer: consumer.name,
-            status: "ineligible",
-            digest_content_digest: identity.digest_content_digest,
-          },
-        ]);
+      const precheck = await store.append<"terminal" | "ineligible" | "proceed">(
+        (current) => {
+          const statuses = deliveryStatuses(
+            current,
+            entry.releaseKey,
+            consumer.name,
+          );
+          const latestStatus = statuses.at(-1);
+          if (latestStatus && TERMINAL_DELIVERY.has(latestStatus)) {
+            return { append: [], value: "terminal" };
+          }
+          if (
+            latestStatus === undefined &&
+            lastDelivered(current, consumer.name) ===
+              identity.digest_content_digest
+          ) {
+            return {
+              append: [
+                {
+                  ...base,
+                  consumer: consumer.name,
+                  status: "ineligible",
+                  digest_content_digest: identity.digest_content_digest,
+                },
+              ],
+              value: "ineligible",
+            };
+          }
+          return { append: [], value: "proceed" };
+        },
+      );
+      records = precheck.records;
+      if (precheck.value === "terminal" || precheck.value === "ineligible") {
         continue;
       }
+      const latest = deliveryStatuses(records, entry.releaseKey, consumer.name).at(
+        -1,
+      );
       const blocker = await sendBlocker(entry);
       if (blocker) {
         await record([
@@ -638,34 +717,85 @@ export function createPublisher(options: CreatePublisherOptions) {
     );
   }
 
+  type ServedProbeResult =
+    | { readonly ok: true; readonly releaseKey: unknown }
+    | { readonly ok: false; readonly reason: string };
+
+  type RegressionCheckResult =
+    | { readonly kind: "healthy" }
+    | { readonly kind: "probe-unavailable"; readonly reason: string }
+    | { readonly kind: "regressed"; readonly result: Record<string, unknown> };
+
+  async function probeServedReleaseKey(): Promise<ServedProbeResult> {
+    try {
+      const response = await fetchUrl(
+        `${config.origins[config.site].production}${LAYOUT.descriptor}`,
+      );
+      if (response.status !== 200) {
+        return { ok: false, reason: `HTTP ${response.status}` };
+      }
+      const body = Buffer.isBuffer(response.body)
+        ? response.body
+        : Buffer.from(response.body ?? "");
+      const parsed = JSON.parse(body.toString("utf8")) as unknown;
+      if (typeof parsed !== "object" || parsed === null) {
+        return { ok: false, reason: "descriptor response is not a JSON object" };
+      }
+      return {
+        ok: true,
+        releaseKey: (parsed as { release_key?: unknown }).release_key,
+      };
+    } catch (error) {
+      return { ok: false, reason: errorMessage(error) };
+    }
+  }
+
   async function resumeTip(
     ctx: PublisherContext,
   ): Promise<Record<string, unknown>> {
     const entry = ctx.entries.at(-1);
     if (!entry) return { outcome: "none" };
     if (!recordsFor(ctx.records, entry.commit).some((r) => r.stage === "released")) {
-      await record([
-        {
-          stage: "released",
-          release_key: entry.releaseKey,
-          release_ref: entry.commit,
-          kind: entry.kind,
-          source_revision: entry.sourceRevision,
-          payload_digest: entry.payloadDigest,
-          proof: entry.proof,
-          recovered: true,
-        },
-      ]);
-      ctx.records = (await store.read()).records;
+      const recovered = await store.append((current) =>
+        recordsFor(current, entry.commit).some((r) => r.stage === "released")
+          ? []
+          : [
+              {
+                stage: "released",
+                release_key: entry.releaseKey,
+                release_ref: entry.commit,
+                kind: entry.kind,
+                source_revision: entry.sourceRevision,
+                payload_digest: entry.payloadDigest,
+                proof: entry.proof,
+                recovered: true,
+              },
+            ],
+      );
+      ctx.records = recovered.records;
     }
     const status = releaseStatus(ctx.records, entry);
     if (status === "pre-boundary" || status === "failed-attested") {
       return { outcome: status };
     }
-    if (status === "serving" || status === "alias-regressed") {
+    if (status === "alias-regressed") {
+      const probed = await probeServedReleaseKey();
+      const served = probed.ok ? probed.releaseKey : undefined;
+      const repair = await rollbackRelease(
+        await readContext(),
+        entry,
+        "alias-regressed",
+      );
+      return {
+        outcome: "alias-regressed",
+        ...(served !== undefined ? { served_release_key: served } : {}),
+        repair,
+      };
+    }
+    if (status === "serving") {
       if (ctx.records.some((r) => r.stage === "failed-attested")) {
-        const regressed = await detectRegression(ctx, entry);
-        if (regressed) return regressed;
+        const check = await detectRegression(ctx, entry);
+        if (check.kind === "regressed") return check.result;
       }
       const delivery = await deliver(ctx, entry);
       return { outcome: "serving", delivery };
@@ -679,40 +809,41 @@ export function createPublisher(options: CreatePublisherOptions) {
   async function detectRegression(
     ctx: PublisherContext,
     entry: ArtifactHistoryEntry,
-  ): Promise<Record<string, unknown> | null> {
-    let served: unknown;
-    try {
-      const response = await fetchUrl(
-        `${config.origins[config.site].production}${LAYOUT.descriptor}`,
-      );
-      const body = Buffer.isBuffer(response.body)
-        ? response.body
-        : Buffer.from(response.body ?? "");
-      served = (JSON.parse(body.toString("utf8")) as { release_key?: unknown })
-        .release_key;
-    } catch {
-      return null;
+  ): Promise<RegressionCheckResult> {
+    const probed = await probeServedReleaseKey();
+    if (!probed.ok) {
+      return { kind: "probe-unavailable", reason: probed.reason };
     }
+    const served = probed.releaseKey;
     const attested = new Set(
       ctx.records
         .filter((r) => r.stage === "failed-attested")
         .map((r) => r.release_key),
     );
-    if (served === entry.releaseKey || !attested.has(served)) return null;
-    await record([
-      {
-        stage: "alias-regressed",
-        release_key: entry.releaseKey,
-        release_ref: entry.commit,
-        served_release_key: served,
-      },
-    ]);
+    if (served === entry.releaseKey || !attested.has(served)) {
+      return { kind: "healthy" };
+    }
+    await store.append((current) =>
+      releaseStatus(current, entry) === "alias-regressed"
+        ? []
+        : [
+            {
+              stage: "alias-regressed",
+              release_key: entry.releaseKey,
+              release_ref: entry.commit,
+              served_release_key: served,
+            },
+          ],
+    );
     const repair = await rollbackRelease(
       await readContext(),
       entry,
       "alias-regressed",
     );
-    return { outcome: "alias-regressed", served_release_key: served, repair };
+    return {
+      kind: "regressed",
+      result: { outcome: "alias-regressed", served_release_key: served, repair },
+    };
   }
 
   async function resume() {
@@ -864,11 +995,14 @@ export function createPublisher(options: CreatePublisherOptions) {
           });
         }
         const proved = (entry: ArtifactHistoryEntry) => {
-          const stages = recordsFor(fresh.records, entry.commit).map(
-            (record) => record.stage,
+          const everServed = recordsFor(fresh.records, entry.commit).some(
+            (record) => record.stage === "serving",
           );
+          const currentStatus = releaseStatus(fresh.records, entry);
           return (
-            stages.includes("serving") && !stages.includes("failed-attested")
+            everServed &&
+            currentStatus !== "failed-attested" &&
+            currentStatus !== "verification-failed"
           );
         };
         const target = candidates.findLast(proved);
@@ -913,20 +1047,23 @@ export function createPublisher(options: CreatePublisherOptions) {
         message: `release ${releaseKey} is not the artifact tip`,
       });
     }
-    const status = releaseStatus(ctx.records, top);
-    if (!["released", "verification-failed", "unrecorded"].includes(status)) {
-      throw new PublisherError({
-        message: `release ${releaseKey} is ${status}; only an unproved tip can be attested as failed`,
-      });
-    }
-    await record([
-      {
-        stage: "failed-attested",
-        release_key: releaseKey,
-        release_ref: top.commit,
-        attestation: String(attestation),
-      },
-    ]);
+    await store.append(async (current) => {
+      if (hooks.beforeResolve) await hooks.beforeResolve();
+      const liveStatus = releaseStatus(current, top);
+      if (!["released", "verification-failed", "unrecorded"].includes(liveStatus)) {
+        throw new PublisherError({
+          message: `release ${releaseKey} is ${liveStatus}; only an unproved tip can be attested as failed`,
+        });
+      }
+      return [
+        {
+          stage: "failed-attested",
+          release_key: releaseKey,
+          release_ref: top.commit,
+          attestation: String(attestation),
+        },
+      ];
+    });
     return { outcome: "failed-attested", release_key: releaseKey };
   }
 

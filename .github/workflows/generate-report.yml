@@ -165,41 +165,41 @@ jobs:
 
       - name: Fetch canonical portfolio primitives verifier
         run: |
-          if ! python3 contracts/portfolio-primitives-verifier-v1.py fetch \
+          if ! python3 contracts/portfolio-primitives-verifier-v2.py fetch \
             --artifact verifier \
-            --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v1.py"; then
+            --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v2.py"; then
             python3 scripts/fetch_portfolio_primitives.py \
               --artifact verifier \
-              --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v1.py"
+              --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v2.py"
           fi
 
       - name: Check portfolio primitives verifier drift
         run: |
-          python3 contracts/portfolio-primitives-verifier-v1.py compare \
+          python3 contracts/portfolio-primitives-verifier-v2.py compare \
             --artifact verifier \
-            --local-artifact contracts/portfolio-primitives-verifier-v1.py \
-            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-verifier-v1.py"
+            --local-artifact contracts/portfolio-primitives-verifier-v2.py \
+            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-verifier-v2.py"
 
       - name: Fetch canonical portfolio primitives contract
         run: |
-          if ! python3 contracts/portfolio-primitives-verifier-v1.py fetch \
+          if ! python3 contracts/portfolio-primitives-verifier-v2.py fetch \
             --artifact contract \
-            --canonical-output "$RUNNER_TEMP/portfolio-primitives-v1.json"; then
+            --canonical-output "$RUNNER_TEMP/portfolio-primitives-v2.json"; then
             python3 scripts/fetch_portfolio_primitives.py \
               --artifact contract \
-              --canonical-output "$RUNNER_TEMP/portfolio-primitives-v1.json"
+              --canonical-output "$RUNNER_TEMP/portfolio-primitives-v2.json"
           fi
 
       - name: Check portfolio primitives contract drift
         run: |
-          python3 contracts/portfolio-primitives-verifier-v1.py compare \
+          python3 contracts/portfolio-primitives-verifier-v2.py compare \
             --artifact contract \
-            --local-artifact contracts/portfolio-primitives-v1.json \
-            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-v1.json"
+            --local-artifact contracts/portfolio-primitives-v2.json \
+            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-v2.json"
 
       - name: Verify shared publication kit parity
         run: |
-          python3 contracts/portfolio-primitives-verifier-v1.py verify-publication-kit \
+          python3 contracts/portfolio-primitives-verifier-v2.py verify-publication-kit \
             --repo-root .
 
       - name: Set up uv
@@ -589,6 +589,15 @@ jobs:
           ADMISSION_FEED: ${{ steps.admission.outputs.feed_url }}
           GENERATION_SOURCE_SHA: ${{ steps.source.outputs.revision }}
         run: |
+          if ! [[ "${GENERATION_SOURCE_SHA:-}" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
+            echo "::error::Invalid or missing GENERATION_SOURCE_SHA; stopping publication"
+            exit 1
+          fi
+          head_sha="$(git rev-parse HEAD)"
+          if [ "$head_sha" != "$GENERATION_SOURCE_SHA" ]; then
+            echo "::error::Checked-out HEAD $head_sha does not match generation source $GENERATION_SOURCE_SHA; stopping publication"
+            exit 1
+          fi
           git config --global user.name 'GitHub Actions'
           git config --global user.email 'actions@github.com'
           # Force add the canonical report and generated site files
@@ -604,6 +613,11 @@ jobs:
           # The trailers let a later run recover this exact admission.
           printf 'Update exploitation report [automated]\n\nAdmission-Key: %s\nAdmission-Feed: %s\n' "$ADMISSION_KEY" "${ADMISSION_FEED:-none}" > "$RUNNER_TEMP/report-commit-message.txt"
           git commit -F "$RUNNER_TEMP/report-commit-message.txt"
+          parent_sha="$(git rev-parse HEAD^)"
+          if [ "$parent_sha" != "$GENERATION_SOURCE_SHA" ]; then
+            echo "::error::Report commit parent $parent_sha does not match generation source $GENERATION_SOURCE_SHA; stopping publication"
+            exit 1
+          fi
           export GIT_CONFIG_COUNT=2
           export GIT_CONFIG_KEY_1="http.https://github.com/${GITHUB_REPOSITORY}.git.extraheader"
           GIT_CONFIG_VALUE_1="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
@@ -613,24 +627,26 @@ jobs:
           retry_delay="${PUSH_RETRY_DELAY_SECONDS:-2}"
           attempt=1
           while [ "$attempt" -le "$max_attempts" ]; do
-            if ! git pull --rebase origin main; then
-              if [ -d "$(git rev-parse --git-path rebase-merge)" ] || [ -d "$(git rev-parse --git-path rebase-apply)" ]; then
-                git rebase --abort 2>/dev/null || true
-                echo "::error::Report rebase onto origin/main conflicted; remote preserved"
-                exit 1
-              fi
+            if ! git fetch origin main; then
               if [ "$attempt" -lt "$max_attempts" ]; then
                 sleep "$retry_delay"
                 attempt=$((attempt + 1))
                 continue
               fi
-              echo "::error::Failed to fetch and rebase origin/main after $max_attempts attempts"
+              echo "::error::Failed to fetch origin/main after $max_attempts attempts"
               exit 1
             fi
-            if [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ]; then
-              echo "Report changes already present on origin/main"
-              echo "published=false" >> "$GITHUB_OUTPUT"
-              exit 0
+            remote_tip="$(git rev-parse FETCH_HEAD)"
+            parent_sha="$(git rev-parse HEAD^)"
+            # The report was generated and validated against this checkout.
+            # Refuse any main change during generation, even when a rebase would apply cleanly.
+            if [ "$parent_sha" != "$GENERATION_SOURCE_SHA" ]; then
+              echo "::error::Report commit parent $parent_sha does not match generation source $GENERATION_SOURCE_SHA; stopping publication"
+              exit 1
+            fi
+            if [ "$remote_tip" != "$GENERATION_SOURCE_SHA" ]; then
+              echo "::error::origin/main moved from $GENERATION_SOURCE_SHA to $remote_tip during generation; stopping publication and preserving remote report"
+              exit 1
             fi
             if git push origin HEAD:main; then
               echo "published=true" >> "$GITHUB_OUTPUT"
