@@ -123,16 +123,24 @@ export function manifestBytes(artifact) {
 // Terminal failure of a submitted operation; the execution run is untouched.
 async function fail(db, row, reason, kind, token) {
   const at = now();
-  const result = await db
-    .prepare(
-      `UPDATE operations SET state = 'failed', reason = ?, version = version + 1, updated_at = ?
-       WHERE operation_id = ? AND state = 'submitted' AND version = ? RETURNING operation_id`,
-    )
-    .bind(reason, at, row.operation_id, row.version)
-    .run();
-  const applied = rowsChanged(result) === 1;
-  if (applied) await record(db, { operationId: row.operation_id, kind, token, at });
-  return applied ? kind : "stale";
+  const nonce = randomToken();
+  const [updated] = await db.batch([
+    db
+      .prepare(
+        `UPDATE operations SET state = 'failed', reason = ?, transition_nonce = ?, version = version + 1, updated_at = ?
+         WHERE operation_id = ? AND state = 'submitted' AND version = ? RETURNING operation_id`,
+      )
+      .bind(reason, nonce, at, row.operation_id, row.version),
+    db
+      .prepare(
+        `INSERT INTO events (operation_id, kind, token, detail, at)
+         SELECT ?, ?, ?, NULL, ? WHERE EXISTS (
+           SELECT 1 FROM operations WHERE operation_id = ? AND state = 'failed' AND transition_nonce = ?
+         )`,
+      )
+      .bind(row.operation_id, kind, token, at, row.operation_id, nonce),
+  ]);
+  return rowsChanged(updated) === 1 ? kind : "stale";
 }
 
 function reject(db, row, token) {

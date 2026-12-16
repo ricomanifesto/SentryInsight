@@ -10,7 +10,7 @@
 // by its claim token.
 
 import { LIMITS } from "./config.js";
-import { now, operation, record, rowsChanged } from "./db.js";
+import { event, now, operation, record, rowsChanged } from "./db.js";
 import { fault } from "./faults.js";
 import { HEX64 } from "./identity.js";
 import { submitExecution } from "./execution-client.js";
@@ -61,17 +61,23 @@ function parseMessage(body) {
 
 async function settleClaim(db, operationId, token, assignments, values, kind, tokenValue) {
   const at = now();
-  const result = await db
-    .prepare(
-      `UPDATE operations SET ${assignments}, claim_token = NULL, claim_expires_at = NULL,
-         version = version + 1, updated_at = ?
-       WHERE operation_id = ? AND state = 'submitting' AND claim_token = ? RETURNING operation_id`,
-    )
-    .bind(...values, at, operationId, token)
-    .run();
-  const won = rowsChanged(result) === 1;
-  await record(db, { operationId, kind: won ? kind : "settle_lost", token: tokenValue, at });
-  return won;
+  const nonce = randomToken();
+  const [updated] = await db.batch([
+    db
+      .prepare(
+        `UPDATE operations SET ${assignments}, claim_token = NULL, claim_expires_at = NULL,
+           transition_nonce = ?, version = version + 1, updated_at = ?
+         WHERE operation_id = ? AND state = 'submitting' AND claim_token = ? RETURNING operation_id`,
+      )
+      .bind(...values, nonce, at, operationId, token),
+    db
+      .prepare(
+        `INSERT INTO events (operation_id, kind, token, detail, at)
+         SELECT ?, CASE WHEN EXISTS (SELECT 1 FROM operations WHERE operation_id = ? AND transition_nonce = ?) THEN ? ELSE 'settle_lost' END, ?, NULL, ?`,
+      )
+      .bind(operationId, operationId, nonce, kind, tokenValue, at),
+  ]);
+  return rowsChanged(updated) === 1;
 }
 
 // Returns "ack" or {retry: seconds}.
@@ -135,15 +141,17 @@ export async function handleDelivery(env, settings, body) {
     return "ack";
   }
   // Transient: give the claim back for this generation and let the Queue retry.
-  await db
-    .prepare(
-      `UPDATE operations SET state = 'enqueued', claim_token = NULL, claim_expires_at = NULL,
-         version = version + 1, updated_at = ?
-       WHERE operation_id = ? AND state = 'submitting' AND claim_token = ?`,
-    )
-    .bind(now(), row.operation_id, token)
-    .run();
-  await record(db, { operationId: row.operation_id, kind: "execution_transient", token: outcome.reason, at: now() });
+  const releasedAt = now();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE operations SET state = 'enqueued', claim_token = NULL, claim_expires_at = NULL,
+           version = version + 1, updated_at = ?
+         WHERE operation_id = ? AND state = 'submitting' AND claim_token = ?`,
+      )
+      .bind(releasedAt, row.operation_id, token),
+    event(db, { operationId: row.operation_id, kind: "execution_transient", token: outcome.reason, at: releasedAt }),
+  ]);
   return { retry: settings.QUEUE_RETRY_DELAY_S };
 }
 
@@ -154,29 +162,38 @@ export async function handleDeadLetter(env, settings, body) {
   const row = await operation(db, message.operation_id);
   if (row === null) return;
   const at = now();
-  const result = await db
-    .prepare(
-      `UPDATE operations SET state = 'dead_letter', reason = 'delivery_exhausted', claim_token = NULL,
-         claim_expires_at = NULL, version = version + 1, updated_at = ?
-       WHERE operation_id = ? AND delivery_generation = ?
-         AND (send_attempts >= ? OR delivery_attempts >= ?)
-         AND (state IN ('admitted', 'enqueued') OR (state = 'submitting' AND claim_expires_at < ?)) RETURNING operation_id`,
-    )
-    .bind(at, message.operation_id, message.generation, LIMITS.maxSendAttempts, LIMITS.maxDeliveryAttempts, at)
-    .run();
-  const applied = rowsChanged(result) === 1;
+  const nonce = randomToken();
+  const detail = JSON.stringify({ generation: row.delivery_generation });
   // A DLQ envelope is advisory until durable work corroborates exhaustion.
   // Deduplicate stale/advisory diagnostics per observed current generation;
   // missing operations produce no unbound event.
-  const kind = applied ? "dead_letter" : "stale_dead_letter";
-  const detail = JSON.stringify({ generation: row.delivery_generation });
-  await db.prepare(
-    `INSERT INTO events (operation_id, kind, token, detail, at)
-     SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (
-       SELECT 1 FROM events WHERE operation_id = ? AND kind = ? AND detail = ?
-     )`,
-  ).bind(message.operation_id, kind, applied ? "delivery_exhausted" : null, detail, at,
-    message.operation_id, kind, detail).run();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE operations SET state = 'dead_letter', reason = 'delivery_exhausted', claim_token = NULL,
+           claim_expires_at = NULL, transition_nonce = ?, version = version + 1, updated_at = ?
+         WHERE operation_id = ? AND delivery_generation = ?
+           AND (send_attempts >= ? OR delivery_attempts >= ?)
+           AND (state IN ('admitted', 'enqueued') OR (state = 'submitting' AND claim_expires_at < ?)) RETURNING operation_id`,
+      )
+      .bind(nonce, at, message.operation_id, message.generation, LIMITS.maxSendAttempts, LIMITS.maxDeliveryAttempts, at),
+    db
+      .prepare(
+        `INSERT INTO events (operation_id, kind, token, detail, at)
+         SELECT ?, 'dead_letter', 'delivery_exhausted', ?, ?
+         WHERE EXISTS (SELECT 1 FROM operations WHERE operation_id = ? AND state = 'dead_letter' AND transition_nonce = ?)
+           AND NOT EXISTS (SELECT 1 FROM events WHERE operation_id = ? AND kind = 'dead_letter' AND detail = ?)`,
+      )
+      .bind(message.operation_id, detail, at, message.operation_id, nonce, message.operation_id, detail),
+    db
+      .prepare(
+        `INSERT INTO events (operation_id, kind, token, detail, at)
+         SELECT ?, 'stale_dead_letter', NULL, ?, ?
+         WHERE NOT EXISTS (SELECT 1 FROM operations WHERE operation_id = ? AND state = 'dead_letter' AND transition_nonce = ?)
+           AND NOT EXISTS (SELECT 1 FROM events WHERE operation_id = ? AND kind = 'stale_dead_letter' AND detail = ?)`,
+      )
+      .bind(message.operation_id, detail, at, message.operation_id, nonce, message.operation_id, detail),
+  ]);
 }
 
 export async function consume(batch, env, settings, handler) {
@@ -201,17 +218,26 @@ export async function manualRetry(env, settings, operationId) {
   if (!settings.executionConfigured) return { status: 503, body: { error: "execution_unconfigured" } };
   if (row.retry_rounds >= LIMITS.maxRetryRounds) return { status: 409, body: { error: "retry_exhausted" } };
   const at = now();
-  const update = await db
-    .prepare(
-      `UPDATE operations SET state = 'admitted', delivery_generation = delivery_generation + 1,
-         retry_rounds = retry_rounds + 1, send_attempts = 1, delivery_attempts = 0, next_send_at = ?, reason = NULL,
-         enqueued_at = NULL, version = version + 1, updated_at = ?
-       WHERE operation_id = ? AND state = 'dead_letter' AND version = ? AND retry_rounds < ? RETURNING operation_id`,
-    )
-    .bind(at + backoff(settings, 1), at, operationId, row.version, LIMITS.maxRetryRounds)
-    .run();
-  if (rowsChanged(update) !== 1) return { status: 409, body: { error: "retry_conflict" } };
-  await record(db, { operationId, kind: "manual_retry", detail: { generation: row.delivery_generation + 1 }, at });
-  await sendDelivery(env, await operation(db, operationId));
+  const nonce = randomToken();
+  const [updated] = await db.batch([
+    db
+      .prepare(
+        `UPDATE operations SET state = 'admitted', delivery_generation = delivery_generation + 1,
+           retry_rounds = retry_rounds + 1, send_attempts = 1, delivery_attempts = 0, next_send_at = ?, reason = NULL,
+           enqueued_at = NULL, transition_nonce = ?, version = version + 1, updated_at = ?
+         WHERE operation_id = ? AND state = 'dead_letter' AND version = ? AND retry_rounds < ? RETURNING *`,
+      )
+      .bind(at + backoff(settings, 1), nonce, at, operationId, row.version, LIMITS.maxRetryRounds),
+    db
+      .prepare(
+        `INSERT INTO events (operation_id, kind, token, detail, at)
+         SELECT ?, 'manual_retry', NULL, ?, ? WHERE EXISTS (
+           SELECT 1 FROM operations WHERE operation_id = ? AND state = 'admitted' AND transition_nonce = ?
+         )`,
+      )
+      .bind(operationId, JSON.stringify({ generation: row.delivery_generation + 1 }), at, operationId, nonce),
+  ]);
+  if (rowsChanged(updated) !== 1) return { status: 409, body: { error: "retry_conflict" } };
+  await sendDelivery(env, updated.results[0]);
   return { status: 202, operation: await operation(db, operationId) };
 }

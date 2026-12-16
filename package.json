@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "test": "c8 --all --include 'backend/report-control-plane/src/**/*.js' --reports-dir test-results/coverage --check-coverage --lines 50 --branches 70 --functions 45 node --test --test-concurrency=1 'backend/report-control-plane/tests/{admission-audit-failure,admission-migration,delivery-integrity,export-paging,export-query-plan,staging-config,transport-reader,unit}.test.mjs'",
+    "test": "c8 --all --include 'backend/report-control-plane/src/**/*.js' --reports-dir test-results/coverage --check-coverage --lines 50 --branches 70 --functions 45 node --test --test-concurrency=1 'backend/report-control-plane/tests/{admission-audit-failure,admission-migration,delivery-integrity,export-paging,export-query-plan,query-batching,staging-config,transport-reader,unit}.test.mjs'",
     "test:publication": "node --test --test-concurrency=1 publication/test/*.test.js",
     "format": "prettier --check eslint.config.mjs playwright*.js package.json knip.json",
     "test:browser": "playwright test"

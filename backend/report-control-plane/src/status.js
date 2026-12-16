@@ -1,7 +1,7 @@
 // Sanitized product status: states, versions, ids, digests, counts and fixed
 // reason tokens. No paths, hosts or upstream messages.
 
-import { publicationView, runPublications, targetView } from "./publication.js";
+import { publicationView, runPublications, runPublicationTargets, targetView } from "./publication.js";
 
 export function operationView(row) {
   return {
@@ -35,16 +35,17 @@ export function operationView(row) {
 }
 
 export async function operationStatus(db, row) {
-  const [{ results: publications }, { results: articles }] = await Promise.all([
+  const [{ results: publications }, { results: articles }, { results: targetRows }] = await db.batch([
     // The same run publications as the export: shared by artifact only when
     // the publisher made them, an observation only on its own run.
-    runPublications(db, row.operation_id, "candidate").all(),
-    db.prepare("SELECT count(*) AS n FROM operation_articles WHERE operation_id = ?").bind(row.operation_id).all(),
+    runPublications(db, row.operation_id, "candidate"),
+    db.prepare("SELECT count(*) AS n FROM operation_articles WHERE operation_id = ?").bind(row.operation_id),
+    runPublicationTargets(db, row.operation_id),
   ]);
-  const targets = [];
-  for (const target of new Set(publications.map((p) => p.target))) {
-    targets.push(targetView(await db.prepare("SELECT * FROM targets WHERE target = ?").bind(target).first()));
-  }
+  const targetsByName = new Map(targetRows.map((t) => [t.target, t]));
+  const targets = [...new Set(publications.map((p) => p.target))].map((target) =>
+    targetView(targetsByName.get(target) ?? null),
+  );
   return {
     operation: { ...operationView(row), admitted_articles: articles[0].n },
     publications: publications.map(publicationView),

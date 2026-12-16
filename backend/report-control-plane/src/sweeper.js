@@ -11,25 +11,31 @@ import { pullStatus } from "./completion.js";
 import { repairPublications } from "./publication.js";
 import { parseBundle } from "./request.js";
 import { backoff } from "./timing.js";
-import { sha256Hex } from "./util.js";
+import { randomToken, sha256Hex } from "./util.js";
 
 // Re-send one row's delivery, bounded per generation; exhaustion is recorded.
 async function resend(env, settings, row, at) {
   const db = env.PRODUCT_DB;
   if (row.send_attempts >= LIMITS.maxSendAttempts) {
-    const result = await db
-      .prepare(
-        `UPDATE operations SET state = 'dead_letter', reason = 'send_exhausted', claim_token = NULL,
-           claim_expires_at = NULL, version = version + 1, updated_at = ?
-         WHERE operation_id = ? AND state = ? AND version = ? AND delivery_generation = ? RETURNING operation_id`,
-      )
-      .bind(at, row.operation_id, row.state, row.version, row.delivery_generation)
-      .run();
-    if (rowsChanged(result) === 1) {
-      await record(db, { operationId: row.operation_id, kind: "dead_letter", token: "send_exhausted", at });
-      return "exhausted";
-    }
-    return "stale";
+    const nonce = randomToken();
+    const [updated] = await db.batch([
+      db
+        .prepare(
+          `UPDATE operations SET state = 'dead_letter', reason = 'send_exhausted', claim_token = NULL,
+             claim_expires_at = NULL, transition_nonce = ?, version = version + 1, updated_at = ?
+           WHERE operation_id = ? AND state = ? AND version = ? AND delivery_generation = ? RETURNING operation_id`,
+        )
+        .bind(nonce, at, row.operation_id, row.state, row.version, row.delivery_generation),
+      db
+        .prepare(
+          `INSERT INTO events (operation_id, kind, token, detail, at)
+           SELECT ?, 'dead_letter', 'send_exhausted', NULL, ? WHERE EXISTS (
+             SELECT 1 FROM operations WHERE operation_id = ? AND state = 'dead_letter' AND transition_nonce = ?
+           )`,
+        )
+        .bind(row.operation_id, at, row.operation_id, nonce),
+    ]);
+    return rowsChanged(updated) === 1 ? "exhausted" : "stale";
   }
   const attempt = row.send_attempts + 1;
   const result = await db

@@ -15,7 +15,7 @@
 // does; the Worker reads both change counts and treats any other combination
 // as an invariant violation.
 
-import { allOrNone, now, record, rotatingBatch } from "./db.js";
+import { allOrNone, event, now, record, rotatingBatch } from "./db.js";
 import { fault } from "./faults.js";
 import { publicationId } from "./identity.js";
 import { observePublication, postPublication } from "./publisher-client.js";
@@ -36,6 +36,9 @@ function targetRow(db, target) {
 // A publisher publication is of an artifact, so it belongs to every completed
 // run with that artifact; an observed one belongs to its own run and target
 // only. The export change-log triggers (migration 0004) fan out the same way.
+const RUN_PUBLICATION_WHERE = `(p.authority = 'observed' AND p.operation_id = ?)
+          OR (p.authority = 'publisher' AND p.artifact_sha256 =
+               (SELECT artifact_sha256 FROM operations WHERE operation_id = ? AND state = 'completed'))`;
 const RUN_PUBLICATION_ORDERS = {
   target: "p.target, p.publication_id",
   candidate: "p.candidate_seq, p.publication_id",
@@ -44,10 +47,20 @@ export function runPublications(db, operationId, order = "target") {
   return db
     .prepare(
       `SELECT p.* FROM publications p
-       WHERE (p.authority = 'observed' AND p.operation_id = ?)
-          OR (p.authority = 'publisher' AND p.artifact_sha256 =
-               (SELECT artifact_sha256 FROM operations WHERE operation_id = ? AND state = 'completed'))
+       WHERE ${RUN_PUBLICATION_WHERE}
        ORDER BY ${RUN_PUBLICATION_ORDERS[order]}`,
+    )
+    .bind(operationId, operationId);
+}
+
+export function runPublicationTargets(db, operationId) {
+  return db
+    .prepare(
+      `SELECT t.* FROM targets t
+       WHERE t.target IN (
+         SELECT p.target FROM publications p
+         WHERE ${RUN_PUBLICATION_WHERE}
+       )`,
     )
     .bind(operationId, operationId);
 }
@@ -234,16 +247,19 @@ async function release(db, p, token, reason) {
            AND EXISTS (SELECT 1 FROM targets WHERE target = ? AND coupling_nonce = ?) RETURNING rowid`,
       )
       .bind(reason, at, p.publication_id, token, p.target, nonce),
+    event(db, { subject: p.publication_id, kind: "publish_conflict", token: reason, at }),
   ]);
   return allOrNone(results, 2);
 }
 
 async function refuse(db, p, reason) {
-  await db
-    .prepare(`UPDATE publications SET state = 'refused', reason = ?, updated_at = ? WHERE publication_id = ? AND state IN ${FRESH} RETURNING rowid`)
-    .bind(reason, now(), p.publication_id)
-    .run();
-  await record(db, { operationId: p.operation_id, subject: p.publication_id, kind: "publish_refused", token: reason, at: now() });
+  const at = now();
+  await db.batch([
+    db
+      .prepare(`UPDATE publications SET state = 'refused', reason = ?, updated_at = ? WHERE publication_id = ? AND state IN ${FRESH} RETURNING rowid`)
+      .bind(reason, at, p.publication_id),
+    event(db, { operationId: p.operation_id, subject: p.publication_id, kind: "publish_refused", token: reason, at }),
+  ]);
 }
 
 async function current(db, p) {
@@ -264,16 +280,18 @@ async function effect(env, settings, p, token, expectedRemote) {
   }
   if (outcome.kind === "conflict") {
     await release(db, p, token, outcome.reason);
-    await record(db, { subject: p.publication_id, kind: "publish_conflict", token: outcome.reason, at: now() });
     return { status: 409, body: { error: "publish_conflict", reason: outcome.reason, publication: await current(db, p) } };
   }
   // The effect may or may not have happened: keep the claim, observe later.
-  await db
-    .prepare("UPDATE publications SET state = 'unresolved', updated_at = ? WHERE publication_id = ? AND claim_token = ? AND state = 'claimed'")
-    .bind(now(), p.publication_id, token)
-    .run();
-  await record(db, { subject: p.publication_id, kind: "publish_unresolved", at: now() });
-  return { status: 202, body: { publication: await current(db, p) } };
+  const at = now();
+  const [, , currentRow] = await db.batch([
+    db
+      .prepare("UPDATE publications SET state = 'unresolved', updated_at = ? WHERE publication_id = ? AND claim_token = ? AND state = 'claimed'")
+      .bind(at, p.publication_id, token),
+    event(db, { subject: p.publication_id, kind: "publish_unresolved", at }),
+    db.prepare("SELECT * FROM publications WHERE publication_id = ?").bind(p.publication_id),
+  ]);
+  return { status: 202, body: { publication: publicationView(currentRow.results[0] ?? null) } };
 }
 
 // Observe the publication named by an expired claim; settle a receipt.

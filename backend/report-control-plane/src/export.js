@@ -287,10 +287,19 @@ function runRecord(op, version, articles, artifact, publications, conflicts, sou
 
 export async function exportPage(db, { after, limit }, limits = EXPORT_LIMITS) {
   const { operations, cursor, hasMore } = await touchedOperations(db, after, limit, limits);
+  const perOperation = operations.map((operationId) => runStatements(db, operationId));
+  const batch = await db.batch([
+    ...perOperation.flat(),
+    db.prepare("SELECT created_at FROM operations ORDER BY seq LIMIT 1"),
+  ]);
   const records = [];
   const emitted = new Map();
-  for (const operationId of operations) {
-    const [op, version, articles, artifact, publications, conflicts] = (await db.batch(runStatements(db, operationId))).map((r) => r.results);
+  let offset = 0;
+  for (const statements of perOperation) {
+    const [op, version, articles, artifact, publications, conflicts] = batch
+      .slice(offset, offset + statements.length)
+      .map((r) => r.results);
+    offset += statements.length;
     if (op.length === 0) continue;
     const sourceIds = [];
     for (const row of articles) {
@@ -304,7 +313,7 @@ export async function exportPage(db, { after, limit }, limits = EXPORT_LIMITS) {
     }
     records.push(await runRecord(op[0], version[0]?.v, articles, artifact[0], publications, conflicts, sourceIds));
   }
-  const earliest = await db.prepare("SELECT created_at FROM operations ORDER BY seq LIMIT 1").first();
+  const earliest = batch[offset].results[0];
   const until = iso(earliest?.created_at);
   return {
     schema: SCHEMAS.exportPage,
