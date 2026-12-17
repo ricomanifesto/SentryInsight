@@ -1736,6 +1736,13 @@
       "run_id": "50086281501",
       "stage": "request_reserved",
       "token": "47b7ce4432eb6e7aa0b1d525f41a6600"
+    },
+    {
+      "admission_key": "digest:38bbfba4c1de6fbebaef9ccf303124a164d4eb69",
+      "at": "2026-12-17T15:23:14.560Z",
+      "outcome": "failed",
+      "run_id": "50086281501",
+      "stage": "unresolved"
     }
   ],
   "schema_version": 2,
