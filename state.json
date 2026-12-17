@@ -1825,6 +1825,17 @@
       "at": "2026-12-17T21:21:18.165Z",
       "run_id": "50160272256",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:ecc9131576daced820595b07595fc23e798856b3",
+      "at": "2026-12-17T21:21:38.577Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "2a67a50a9b1a1e09ebf1eb475cf37155301edb60ce7d462d99b6ae40a035bcd5",
+      "revision": "9e76ba9811ebe64f623faf3c2a6c5164759bd27b",
+      "run_id": "50160272256",
+      "stage": "request_reserved",
+      "token": "64fc4f60c9203ad2a5a5fe9c5d92d36d"
     }
   ],
   "schema_version": 2,
