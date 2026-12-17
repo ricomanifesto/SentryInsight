@@ -1743,6 +1743,12 @@
       "outcome": "failed",
       "run_id": "50086281501",
       "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:38bbfba4c1de6fbebaef9ccf303124a164d4eb69",
+      "at": "2026-12-17T18:19:58.432Z",
+      "run_id": "50124421982",
+      "stage": "readmitted"
     }
   ],
   "schema_version": 2,
