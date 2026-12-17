@@ -1819,6 +1819,12 @@
       "run_id": "50160272256",
       "source_revision": "ecc9131576daced820595b07595fc23e798856b3",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:ecc9131576daced820595b07595fc23e798856b3",
+      "at": "2026-12-17T21:21:18.165Z",
+      "run_id": "50160272256",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
