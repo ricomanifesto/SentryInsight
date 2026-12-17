@@ -6418,6 +6418,17 @@
       "release_key": "7307ac02bedd2333c2782f8fafb8af77b8f3391aebc0ff63a44471e24e480d53",
       "release_ref": "69ccc8f45a815bc1027fd39c2f8cd65844ae8065",
       "stage": "serving"
+    },
+    {
+      "at": "2026-12-17T18:37:00.677Z",
+      "kind": "release",
+      "payload_digest": "5fe69cd5879be11c5a81d0b2fb2915bfe8ec35f0adbc491fd24ae0906becd5b0",
+      "proof": "on",
+      "release_key": "6675e9db0ff2609ece7b7b9fe3a362856d0425bd3a0ca7a4cc2e6941d0dfcc2b",
+      "release_ref": "538cebcb32d2ac69d5691bf9bdf687a3b0cd0950",
+      "source_revision": "9e76ba9811ebe64f623faf3c2a6c5164759bd27b",
+      "stage": "released",
+      "tree_digest": "a03a6014c480c80946c0af8a36c4c95871504f1119acd6a63526d27826e776b0"
     }
   ],
   "schema_version": 2,
