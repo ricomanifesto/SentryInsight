@@ -41,8 +41,8 @@ def test_validation_and_generation_use_the_owner_reporting_identity_verifier():
 
 
 def test_validation_and_generation_use_the_owner_portfolio_primitives_verifier():
-    verifier = "contracts/portfolio-primitives-verifier-v2.py"
-    contract = "contracts/portfolio-primitives-v2.json"
+    verifier = "contracts/portfolio-primitives-verifier-v3.py"
+    contract = "contracts/portfolio-primitives-v3.json"
     expected_steps = (
         "Fetch canonical portfolio primitives verifier",
         "Check portfolio primitives verifier drift",

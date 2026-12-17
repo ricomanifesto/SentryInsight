@@ -81,41 +81,41 @@ jobs:
 
       - name: Fetch canonical portfolio primitives verifier
         run: |
-          if ! python3 contracts/portfolio-primitives-verifier-v2.py fetch \
+          if ! python3 contracts/portfolio-primitives-verifier-v3.py fetch \
             --artifact verifier \
-            --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v2.py"; then
+            --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v3.py"; then
             python3 scripts/fetch_portfolio_primitives.py \
               --artifact verifier \
-              --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v2.py"
+              --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v3.py"
           fi
 
       - name: Check portfolio primitives verifier drift
         run: |
-          python3 contracts/portfolio-primitives-verifier-v2.py compare \
+          python3 contracts/portfolio-primitives-verifier-v3.py compare \
             --artifact verifier \
-            --local-artifact contracts/portfolio-primitives-verifier-v2.py \
-            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-verifier-v2.py"
+            --local-artifact contracts/portfolio-primitives-verifier-v3.py \
+            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-verifier-v3.py"
 
       - name: Fetch canonical portfolio primitives contract
         run: |
-          if ! python3 contracts/portfolio-primitives-verifier-v2.py fetch \
+          if ! python3 contracts/portfolio-primitives-verifier-v3.py fetch \
             --artifact contract \
-            --canonical-output "$RUNNER_TEMP/portfolio-primitives-v2.json"; then
+            --canonical-output "$RUNNER_TEMP/portfolio-primitives-v3.json"; then
             python3 scripts/fetch_portfolio_primitives.py \
               --artifact contract \
-              --canonical-output "$RUNNER_TEMP/portfolio-primitives-v2.json"
+              --canonical-output "$RUNNER_TEMP/portfolio-primitives-v3.json"
           fi
 
       - name: Check portfolio primitives contract drift
         run: |
-          python3 contracts/portfolio-primitives-verifier-v2.py compare \
+          python3 contracts/portfolio-primitives-verifier-v3.py compare \
             --artifact contract \
-            --local-artifact contracts/portfolio-primitives-v2.json \
-            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-v2.json"
+            --local-artifact contracts/portfolio-primitives-v3.json \
+            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-v3.json"
 
       - name: Verify shared publication kit parity
         run: |
-          python3 contracts/portfolio-primitives-verifier-v2.py verify-publication-kit \
+          python3 contracts/portfolio-primitives-verifier-v3.py verify-publication-kit \
             --repo-root .
 
       - name: Set up uv

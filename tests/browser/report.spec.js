@@ -230,6 +230,28 @@ test("uses independent accessible finding controls", async ({ context, page }) =
 });
 
 
+test("waits for the clipboard write before announcing a copied link", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: (url) => new Promise((resolve) => {
+          window.pendingCopy = { url, resolve };
+        }),
+      },
+    });
+  });
+  await page.goto("/index.html");
+  await page.locator("a.heading-anchor").first().click();
+  expect(await page.evaluate(() => window.pendingCopy.url)).toBe(page.url());
+
+  const toast = page.locator("#copy-toast");
+  expect(await toast.isVisible()).toBe(false);
+  expect(await toast.textContent()).not.toContain("Link copied");
+  await page.evaluate(() => window.pendingCopy.resolve());
+  await expect(toast).toBeVisible();
+  await expect(toast).toHaveText("Link copied");
+});
+
 for (const scenario of [
   {
     name: "rejected",

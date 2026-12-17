@@ -485,6 +485,26 @@ def test_vendor_advisory_remains_a_link_instead_of_an_embedded_nvd_cve(tmp_path)
     assert 'href="https://vendor.example/security/CVE-2026-1234"' in html
 
 
+def test_prose_links_only_complete_cve_identifiers():
+    from markdown_it import MarkdownIt
+
+    from src.core.report_rendering import _link_cves
+
+    markdown = MarkdownIt("commonmark")
+    tokens = markdown.parse(
+        "(cVe-2026-1234), CVE-2026-123456789. XCVE-2026-1234 CVE-2026-5678X"
+    )
+    _link_cves(tokens)
+    rendered = markdown.renderer.render(tokens, markdown.options, {})
+    assert re.findall(
+        r'href="https://nvd\.nist\.gov/vuln/detail/([^"]+)"', rendered
+    ) == [
+        "CVE-2026-1234",
+        "CVE-2026-123456789",
+    ]
+    assert "XCVE-2026-1234 CVE-2026-5678X" in rendered
+
+
 def test_titles_drop_only_a_cve_suffix_that_repeats_the_chips():
     from scripts.build_site import _display_title
 

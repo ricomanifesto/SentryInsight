@@ -87,6 +87,9 @@ test("filters archive locally by CVE ID, finding keyword, and severity", async (
   expect(sample.targetCve).toMatch(/^CVE-\d{4}-\d{4,}$/);
   expect(sample.cveMatches).toBeGreaterThan(0);
 
+  const requests = [];
+  page.on("request", (request) => requests.push(request.url()));
+
   // Filter by lowercase CVE ID.
   await search.fill(sample.targetCve.toLowerCase());
   await expect(page.locator("#archive-list > li.archive-item:visible")).toHaveCount(
@@ -128,6 +131,7 @@ test("filters archive locally by CVE ID, finding keyword, and severity", async (
     sample.criticalMatches,
   );
   await expect(page).toHaveURL(/\?severity=critical$/);
+  expect(requests).toEqual([]);
   expect(failures).toEqual([]);
 });
 

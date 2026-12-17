@@ -392,6 +392,24 @@ def test_delivery_uploads_every_byte_then_projects_and_verifies_the_operation():
     )
 
 
+def test_observation_only_posts_to_the_publication_projection():
+    recorder = Recorder([(202, {"accepted": True})] * 2)
+    observed_at = "2026-11-08T15:43:08Z"
+    result = client(recorder).observe("reports", COMMIT, "production", observed_at)
+
+    assert result == {"accepted": True}
+    assert [(r.method, r.url.path) for r in recorder.requests] == [
+        ("POST", "/v1/projections/publications")
+    ]
+    assert json.loads(recorder.requests[0].content) == {
+        "schema": projection.OBSERVATION_SCHEMA,
+        "pipeline": "reports",
+        "source_commit": COMMIT,
+        "target": "production",
+        "observed_at": observed_at,
+    }
+
+
 def test_delivery_retries_transient_failures_and_reports_refusals():
     snapshot, files, request = plan("failed")
     recorder = Recorder([(503, {}), (201, {}), (409, {"error": "projection_conflict"})])

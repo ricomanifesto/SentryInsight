@@ -26,7 +26,9 @@ def test_pages_package_contains_only_finished_public_artifacts(tmp_path):
     assert not (output_path / "scripts").exists()
     assert not (output_path / "README.md").exists()
     assert not (output_path / ".github").exists()
-    assert (output_path / "contracts" / "reporting-identity-v1.json").is_file()
+    contract = Path("contracts/reporting-identity-v1.json")
+    assert list((output_path / "contracts").iterdir()) == [output_path / contract]
+    assert (output_path / contract).read_bytes() == (ROOT / contract).read_bytes()
     assert not list(output_path.rglob("*.py"))
     assert not list(output_path.rglob("*.yml"))
     assert not list(output_path.rglob("*.yaml"))

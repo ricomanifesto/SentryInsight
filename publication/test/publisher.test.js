@@ -29,6 +29,34 @@ test('disabled publication validates and builds but writes no branch', async (t)
   await assert.rejects(world.publisher().publish({ sourceRevision: source }), /not well-formed XML/);
 });
 
+function remoteState(world) {
+  return {
+    artifact: world.remoteTip('vercel-production'),
+    state: world.remoteTip('publication-state'),
+    dispatches: world.dispatched.length,
+  };
+}
+
+test('disabled publication leaves an unverified release untouched even if the new build fails', async (t) => {
+  const world = createWorld(t, { publication: DISABLED });
+  const prior = world.commitSource(world.payload, ON);
+  const release = await world.publisher().publish({ sourceRevision: prior });
+  assert.equal(release.outcome, 'verification-failed');
+  const source = world.commitSource({ 'index.html': 'Local preview' }, DISABLED);
+  const before = remoteState(world);
+  assert.ok(before.artifact && before.state);
+
+  world.failBuild = 'validation failed: malformed feed';
+  await assert.rejects(world.publisher().publish({ sourceRevision: source }), /malformed feed/);
+  assert.deepEqual(remoteState(world), before);
+
+  world.failBuild = null;
+  const result = await world.publisher().publish({ sourceRevision: source });
+  assert.equal(result.outcome, 'disabled');
+  assert.match(result.payload_digest, /^[0-9a-f]{64}$/);
+  assert.deepEqual(remoteState(world), before);
+});
+
 test('a pre-boundary release advances the branch with the exact tree and is not proved', async (t) => {
   const world = createWorld(t);
   const source = world.commitSource(world.payload, OFF);
@@ -295,6 +323,13 @@ test('an alias that regresses to an attested failure is repaired by a rollback r
   assert.equal(stages(await world.records(), releaseB.release_key).at(-1), 'serving');
 
   world.deploy(commitA);
+  const disabled = world.commitSource({ 'index.html': 'Preview' }, DISABLED);
+  const before = remoteState(world);
+  const preview = await world.publisher().publish({ sourceRevision: disabled });
+  assert.equal(preview.outcome, 'disabled');
+  assert.deepEqual(remoteState(world), before);
+
+  // Explicit recovery remains available to an operator.
   const repaired = await world.publisher().resume();
   assert.equal(repaired.tip.outcome, 'alias-regressed');
   const descriptor = world.readDescriptor(world.remoteTip('vercel-production'));

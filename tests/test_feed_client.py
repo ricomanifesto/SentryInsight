@@ -183,6 +183,40 @@ def test_enrichment_fetches_concurrently_over_one_client_and_keeps_order(monkeyp
     assert 1 < ConcurrentArticleClient.peak <= fetch_module.ARTICLE_FETCH_CONCURRENCY
 
 
+def test_enrichment_preserves_order_and_each_failed_articles_feed(monkeypatch):
+    count = fetch_module.ARTICLE_FETCH_CONCURRENCY + 3
+    articles = [
+        {
+            "title": f"Story {i}",
+            "link": f"https://example.test/{i}",
+            "content": f"Feed {i}",
+        }
+        for i in range(count)
+    ]
+
+    async def enrich(failures):
+        async def fetch(link, **kwargs):
+            i = int(link.rsplit("/", 1)[-1])
+            if i in failures:
+                raise TimeoutError
+            return f"<article><p>Body {i}</p></article>", False
+
+        monkeypatch.setattr(fetch_module, "fetch_public_text", fetch)
+        client = SentryDigestFeedClient("https://example.test/feed.xml")
+        return await client.enrich_article_content([a.copy() for a in articles])
+
+    for failures in ({1}, set(range(count))):
+        result = asyncio.run(enrich(failures))
+        assert [(a["link"], a["content"], a["content_kind"]) for a in result] == [
+            (
+                (a["link"], f"Feed {i}", "feed")
+                if i in failures
+                else (a["link"], f"Body {i}", "article")
+            )
+            for i, a in enumerate(articles)
+        ]
+
+
 def test_enrichment_offloads_article_extraction_off_event_loop_and_overlaps(
     monkeypatch,
 ):

@@ -46,7 +46,9 @@ and GRCInsight; only `site.json` differs.
    the next run sends only the consumers still missing.
 
 State records live on the `publication-state` branch; nothing operational
-is served. Every run first resumes what the current release still needs.
+is served. An enabled publish first resumes any unfinished release work.
+A disabled publish skips that step, even after a failed verification or a
+regressed alias. Explicit recovery commands remain available.
 Both `publication-state` and `publication-admission` automatically seal
 historical records into content-verified `segments/*.json` chunks
 (`schema_version: 2`) once the active `state.json` tail exceeds 200 records.

@@ -875,18 +875,20 @@ export function createPublisher(options: CreatePublisherOptions) {
 
     const singleAttempt = Effect.tryPromise({
       try: async () => {
-        const tipResult = await resumeTip(await readContext());
-        const ctx = await readContext();
-
+        // Resuming a pending tip can record proof, roll back or notify consumers.
+        // A disabled publish only validates its own source.
         if (publication.mode === "disabled") {
           const built = await stagePayload(sourceRevision, publication);
           return {
             outcome: "disabled",
             release_key: built.releaseKey,
             payload_digest: built.payloadDigest,
-            tip: tipResult,
+            tip: { outcome: "not-resumed" },
           };
         }
+
+        const tipResult = await resumeTip(await readContext());
+        const ctx = await readContext();
         let built: Awaited<ReturnType<typeof stagePayload>>;
         try {
           built = await stagePayload(sourceRevision, publication);

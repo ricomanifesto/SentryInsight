@@ -176,6 +176,15 @@ def test_host_state_cannot_be_supplied_or_forged_in_canonical_output():
         validate_finding_evidence(rendered, unrelated)
 
 
+def test_future_schema_rejected_even_when_report_is_otherwise_valid():
+    catalog = unresolved_catalog()
+    ref = unresolved_refs(catalog)[0]["id"]
+    rendered = resolve_version_references(raw_report(catalog, ref), catalog)
+    assert parse_report_artifact(artifact_text(rendered, catalog)).schema_version == 4
+    with pytest.raises(ReportArtifactError, match="Unsupported schema_version: 6"):
+        parse_report_artifact(artifact_text(rendered, catalog, version=6))
+
+
 def test_schema_four_requires_state_and_keeps_legacy_contract_distinct():
     catalog = unresolved_catalog()
     ref = unresolved_refs(catalog)[0]["id"]
