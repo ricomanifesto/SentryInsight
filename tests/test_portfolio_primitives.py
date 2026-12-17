@@ -22,7 +22,7 @@ from src.core.public_site import SITES, emitted_origin
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-v3.json"
-VERIFIER_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-verifier-v3.py"
+VERIFIER_PATH = REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v3.py"
 CONTRACT_SHA256 = "d41487de26edf54712dddf1575e03cf65fb28c267b929c9c84c888ae35ed7947"
 VERIFIER_SHA256 = "79dd8205da683d40a519032fa943cac68fa3689a5f3c6e79c2e2f9b3fe7ba805"
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
@@ -802,8 +802,12 @@ def test_portfolio_primitives_artifacts_match_pinned_digests():
         == "https://sentrydigest.ricomanifesto.com/contracts/portfolio-primitives-v3.json"
     )
     check_public_path("contracts/portfolio-primitives-v3.json")
-    with pytest.raises(StaticArtifactError):
-        check_public_path("contracts/portfolio-primitives-verifier-v3.py")
+    for path in (
+        "contracts/portfolio-primitives-verifier-v3.py",
+        "contracts/portfolio_primitives_verifier_v3.py",
+    ):
+        with pytest.raises(StaticArtifactError):
+            check_public_path(path)
 
 
 def test_fetch_portfolio_primitives_succeeds_from_primary_url(tmp_path, capsys):

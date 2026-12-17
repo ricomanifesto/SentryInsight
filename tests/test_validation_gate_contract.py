@@ -41,7 +41,7 @@ def test_validation_and_generation_use_the_owner_reporting_identity_verifier():
 
 
 def test_validation_and_generation_use_the_owner_portfolio_primitives_verifier():
-    verifier = "contracts/portfolio-primitives-verifier-v3.py"
+    verifier = "contracts/portfolio_primitives_verifier_v3.py"
     contract = "contracts/portfolio-primitives-v3.json"
     expected_steps = (
         "Fetch canonical portfolio primitives verifier",
@@ -64,6 +64,10 @@ def test_validation_and_generation_use_the_owner_portfolio_primitives_verifier()
         assert workflow.count(f"python3 {verifier} verify-publication-kit") == 1
         assert workflow.count("python3 scripts/fetch_portfolio_primitives.py") == 2
         assert f"--local-artifact {verifier}" in workflow
+        assert (
+            '--canonical-artifact "$RUNNER_TEMP/portfolio-primitives-verifier-v3.py"'
+            in workflow
+        )
         assert f"--local-artifact {contract}" in workflow
         assert "portfolio-primitives-v1.json" not in workflow
         assert "portfolio-primitives-verifier-v1.py" not in workflow

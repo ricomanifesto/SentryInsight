@@ -12,7 +12,7 @@ import sys
 import time
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_VERIFIER = REPO_ROOT / "contracts" / "portfolio-primitives-verifier-v3.py"
+DEFAULT_VERIFIER = REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v3.py"
 UNAVAILABLE_EXIT_CODE = 2
 DRIFT_EXIT_CODE = 3
 
@@ -20,7 +20,7 @@ DRIFT_EXIT_CODE = 3
 # this repository. Fallback refuses any file whose digest differs.
 PINNED_ARTIFACTS: dict[str, tuple[Path, str]] = {
     "verifier": (
-        REPO_ROOT / "contracts" / "portfolio-primitives-verifier-v3.py",
+        REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v3.py",
         "79dd8205da683d40a519032fa943cac68fa3689a5f3c6e79c2e2f9b3fe7ba805",
     ),
     "contract": (
