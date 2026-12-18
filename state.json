@@ -2063,6 +2063,14 @@
       "run_id": "50241553821",
       "stage": "request_finished",
       "token": "4a4364fcf655d5b98de5df4dd3a40968"
+    },
+    {
+      "admission_key": "run:50241553821",
+      "at": "2026-12-18T06:52:53.799Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "50241553821",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
