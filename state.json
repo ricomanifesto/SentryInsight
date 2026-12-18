@@ -1984,6 +1984,12 @@
       "run_id": "50239983095",
       "source_revision": "d1ec55aca8340feaef664e84a339f31746cc89f1",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:d1ec55aca8340feaef664e84a339f31746cc89f1",
+      "at": "2026-12-18T06:27:36.174Z",
+      "run_id": "50239983095",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
