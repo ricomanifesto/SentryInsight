@@ -82,6 +82,10 @@ Set `LOGFIRE_TOKEN` to export bounded per-stage traces (counts, outcomes, failur
 
 For optional article triage (`analysis.triage`), offline receipt accumulation (`scripts/accumulate_triage.py`), paired outcome comparisons (`scripts/compare_paired_outcomes.py`), nonpublishing verification (`scripts/verify_report_generation.py`), and one-run paid verification, see [docs/grounding-and-triage.md](docs/grounding-and-triage.md). For frozen-source evaluation pilots, see [evals/grounding/README.md](evals/grounding/README.md) and [evals/nemotron_verification/README.md](evals/nemotron_verification/README.md).
 
+### Ask about past reports
+
+`uv run python scripts/archive_questions.py early --digest-repo ../SentryDigest --since 2026-12-09` compares, for each CVE, the date of the first published report with a finding that lists it with the date it was added to CISA's Known Exploited Vulnerabilities list, as carried in SentryDigest's signals. It counts eight outcomes, including CVEs reported the same day, reported later, never in a finding or never checked; `--json` adds the record behind each one. It reads the `origin/main` history already in both local clones, refuses a shallow clone, and writes, fetches and publishes nothing.
+
 ## Validation
 
 `scripts/check.sh` checks formatting, lint and types, runs Python and Node tests, validates the report, builds the public package and tests current and archived pages in Chromium. It enforces coverage thresholds for Python `src/` and the Node control plane. The existing `bash scripts/local_validation.sh` command delegates to the same script.
