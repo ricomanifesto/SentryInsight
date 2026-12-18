@@ -2103,6 +2103,19 @@
       "run_id": "50265140195",
       "stage": "request_reserved",
       "token": "6c0a73d35598063d84b45069aac76e8f"
+    },
+    {
+      "admission_key": "digest:4646b2d4a7f4ea421b16f2cef47c27dc18e12798",
+      "at": "2026-12-18T09:26:21.572Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "d26c250fdfc500362bb3ff037b439b64d23f30d4e3bdbb4fa782a49f9a243e57",
+      "retry_after": 0,
+      "revision": "fe5145d3ca6fe4df83841f2deacff76a7e0a5359",
+      "run_id": "50265140195",
+      "stage": "request_finished",
+      "token": "6c0a73d35598063d84b45069aac76e8f"
     }
   ],
   "schema_version": 2,
