@@ -5,6 +5,17 @@
       "at": "2026-12-18T12:20:32.477Z",
       "run_id": "50293843087",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:38d3d6e7ba9d4304ca17faabe980f4989219fadc",
+      "at": "2026-12-18T12:20:45.481Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "c0501f1ae707e6f8d5c9b68da25f1ba5c7a81e39e4c3a6c4b4026636907e00ac",
+      "revision": "563a2530235f2480a7f8976cd28aa93a0b0f63ec",
+      "run_id": "50293843087",
+      "stage": "request_reserved",
+      "token": "c4023ec98f8907799a79181bc5cdc586"
     }
   ],
   "schema_version": 2,
