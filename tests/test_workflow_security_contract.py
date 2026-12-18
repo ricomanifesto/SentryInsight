@@ -175,6 +175,23 @@ def test_generation_keeps_the_pat_only_in_the_guarded_report_push():
         )
 
 
+def test_report_generation_receives_only_the_secrets_it_uses():
+    document = workflow("generate-report")
+    job = document["jobs"]["generate-report"]
+    # Workflow and job settings, including env, also reach the step.
+    shared = {key: value for key, value in job.items() if key != "steps"}
+    visible = [
+        document.get("env", {}),
+        shared,
+        step(job, "Generate exploitation report"),
+    ]
+    # Match any use of the context so indexed or whole-context access also fails.
+    assert sorted(re.findall(r"\bsecrets\b[^\s}]*", str(visible))) == [
+        "secrets.LOGFIRE_TOKEN",
+        "secrets.OPENROUTER_API_KEY",
+    ]
+
+
 def test_pages_concurrency_and_write_permissions_follow_the_trust_guard():
     document = workflow("deploy-pages")
     assert "concurrency" not in document
