@@ -8,11 +8,8 @@ them. Nothing is fetched, checked out or written.
 
 from __future__ import annotations
 
-import os
-import subprocess
-from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -21,6 +18,11 @@ from .exploitation_signals import (
     ExploitationSignalsError,
     ExploitationSignalsSnapshot,
     parse_exploitation_signals,
+)
+from .published_files import (
+    ArchiveRecordError,
+    published_versions,
+    resolve_history,
 )
 from .report_artifact import (
     ExploitationStatus,
@@ -32,10 +34,12 @@ from .report_artifact import (
 REPORT_PATH = "index.md"
 SIGNALS_PATH = "cve-signals.json"
 CONFIRMATION_SOURCE = "cisa_kev"
-
-
-class ArchiveRecordError(ValueError):
-    """Raised when published history cannot support an answer."""
+FIRST_REPORT_FIELDS = (
+    "first_reported_at",
+    "first_reported_commit",
+    "exploitation_status_at_first_report",
+    "days_without_report_before",
+)
 
 
 class EarlyResult(str, Enum):
@@ -47,15 +51,6 @@ class EarlyResult(str, Enum):
     CONFIRMATION_UNKNOWN = "confirmation_unknown"
     MISSED = "missed"
     SOURCE_UNAVAILABLE = "source_unavailable"
-
-
-@dataclass(frozen=True)
-class PublishedVersion:
-    """One committed version of a published file."""
-
-    commit: str
-    published_at: datetime
-    text: str
 
 
 @dataclass(frozen=True)
@@ -88,10 +83,18 @@ class SignalHistory:
 
 
 @dataclass(frozen=True)
-class _FirstReport:
+class FirstReport:
     run: ReportRun
     exploitation_status: ExploitationStatus
     days_without_report_before: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "first_reported_at": self.run.published_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "first_reported_commit": self.run.commit,
+            "exploitation_status_at_first_report": self.exploitation_status.value,
+            "days_without_report_before": self.days_without_report_before,
+        }
 
 
 @dataclass(frozen=True)
@@ -109,7 +112,7 @@ class EarlyRecord:
     cve_id: str
     result: EarlyResult
     lead_days: int | None
-    first_report: _FirstReport | None
+    first_report: FirstReport | None
     confirmation: _Confirmation | None
 
     def to_dict(self) -> dict[str, Any]:
@@ -117,18 +120,7 @@ class EarlyRecord:
         listed_on = check.listed_on if check else None
         return {
             "cve_id": self.cve_id,
-            "first_reported_at": (
-                report.run.published_at.strftime("%Y-%m-%dT%H:%M:%SZ")
-                if report
-                else None
-            ),
-            "first_reported_commit": report.run.commit if report else None,
-            "exploitation_status_at_first_report": (
-                report.exploitation_status.value if report else None
-            ),
-            "days_without_report_before": (
-                report.days_without_report_before if report else None
-            ),
+            **(report.to_dict() if report else dict.fromkeys(FIRST_REPORT_FIELDS)),
             "confirmation_source": CONFIRMATION_SOURCE,
             "confirmed_on": listed_on.isoformat() if listed_on else None,
             "confirmation_checked_at": check.checked_at if check else None,
@@ -138,83 +130,9 @@ class EarlyRecord:
         }
 
 
-def _git_environment() -> dict[str, str]:
-    # Inherited GIT_* values could point at another repository. A missing
-    # object must be an error, never a reason for git to contact a remote.
-    inherited = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    return {**inherited, "GIT_NO_LAZY_FETCH": "1", "GIT_OPTIONAL_LOCKS": "0"}
-
-
-def _git(repo: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", "-C", str(repo), *args],
-        env=_git_environment(),
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise ArchiveRecordError(f"git could not read {repo}: {result.stderr.strip()}")
-    return result.stdout.strip()
-
-
-def resolve_commit(repo: Path, ref: str) -> str:
-    """Resolve a local ref in a complete clone, refusing a shallow one."""
-    if _git(repo, "rev-parse", "--is-shallow-repository") != "false":
-        raise ArchiveRecordError(
-            f"{repo} is a shallow clone, so first dates would be wrong"
-        )
-    return _git(repo, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
-
-
-def published_versions(
-    repo: Path, commit: str, path: str
-) -> Iterator[PublishedVersion]:
-    """Yield each version of ``path`` the branch held, oldest first.
-
-    Only first parents count: a version on a side branch was never published.
-    The commit time is the publication time. Unlike a timestamp inside the
-    file, it stays correct when a later edit adds a CVE to an existing report.
-    """
-    listing = _git(
-        repo,
-        "rev-list",
-        "--first-parent",
-        "--reverse",
-        "--timestamp",
-        commit,
-        "--",
-        path,
-    )
-    with subprocess.Popen(
-        ["git", "-C", str(repo), "cat-file", "--batch"],
-        env=_git_environment(),
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-    ) as reader:
-        assert reader.stdin is not None and reader.stdout is not None
-        for line in listing.splitlines():
-            timestamp, version = line.split()
-            reader.stdin.write(f"{version}:{path}\n".encode())
-            reader.stdin.flush()
-            header = reader.stdout.readline().split()
-            if len(header) != 3 or header[1] != b"blob":
-                if _git(repo, "ls-tree", version, "--", path):
-                    raise ArchiveRecordError(
-                        f"{repo} does not hold {path} at {version} locally"
-                    )
-                continue  # This commit deleted the file.
-            content = reader.stdout.read(int(header[2]))
-            reader.stdout.read(1)
-            yield PublishedVersion(
-                commit=version,
-                published_at=datetime.fromtimestamp(int(timestamp), timezone.utc),
-                text=content.decode("utf-8", errors="replace"),
-            )
-
-
 def read_reports(repo: Path, ref: str) -> ReportHistory:
     """Read every published report version that the artifact parser accepts."""
-    commit = resolve_commit(repo, ref)
+    commit = resolve_history(repo, ref)
     runs: list[ReportRun] = []
     older_format = 0
     unreadable: list[str] = []
@@ -235,7 +153,7 @@ def read_reports(repo: Path, ref: str) -> ReportHistory:
 
 def read_signals(repo: Path, ref: str) -> SignalHistory:
     """Read every published version of the SentryDigest signal file."""
-    commit = resolve_commit(repo, ref)
+    commit = resolve_history(repo, ref)
     versions: list[SignalVersion] = []
     unreadable: list[str] = []
     for version in published_versions(repo, commit, SIGNALS_PATH):
@@ -250,19 +168,22 @@ def read_signals(repo: Path, ref: str) -> SignalHistory:
     return SignalHistory(commit, tuple(versions), tuple(unreadable))
 
 
-def _first_reports(runs: tuple[ReportRun, ...]) -> dict[str, _FirstReport]:
-    first: dict[str, _FirstReport] = {}
-    previous: date | None = None
+def first_reports(runs: tuple[ReportRun, ...]) -> dict[str, FirstReport]:
+    first: dict[str, FirstReport] = {}
+    day: date | None = None
+    gap = 0
     for run in runs:
         today = run.published_at.date()
-        gap = max((today - previous).days - 1, 0) if previous else 0
+        # The gap belongs to the report date, so every run that day carries it.
+        if day is None or today > day:
+            gap = (today - day).days - 1 if day else 0
+            day = today
         for finding in run.artifact.findings:
             for cve_id in finding.cve_ids:
                 # As on the report page, the first finding listing a CVE owns it.
                 first.setdefault(
-                    cve_id, _FirstReport(run, finding.exploitation_status, gap)
+                    cve_id, FirstReport(run, finding.exploitation_status, gap)
                 )
-        previous = today
     return first
 
 
@@ -296,7 +217,7 @@ def _confirmations(versions: list[SignalVersion]) -> dict[str, _Confirmation]:
 
 
 def _classify(
-    report: _FirstReport | None,
+    report: FirstReport | None,
     confirmation: _Confirmation | None,
     archive_start: date,
 ) -> tuple[EarlyResult, int | None]:
@@ -329,7 +250,7 @@ def early_records(
     date is always taken from the whole archive.
     """
     archive_start = reports.runs[0].published_at.date()
-    first = _first_reports(reports.runs)
+    first = first_reports(reports.runs)
     confirmations = _confirmations(
         [item for item in signals.versions if item.published_at.date() >= since]
     )

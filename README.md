@@ -84,7 +84,21 @@ For optional article triage (`analysis.triage`), offline receipt accumulation (`
 
 ### Ask about past reports
 
-`uv run python scripts/archive_questions.py early --digest-repo ../SentryDigest --since 2026-12-09` compares, for each CVE, the date of the first published report with a finding that lists it with the date it was added to CISA's Known Exploited Vulnerabilities list, as carried in SentryDigest's signals. It counts eight outcomes, including CVEs reported the same day, reported later, never in a finding or never checked; `--json` adds the record behind each one. It reads the `origin/main` history already in both local clones, refuses a shallow clone, and writes, fetches and publishes nothing.
+`scripts/archive_questions.py` answers fixed questions from the `origin/main` history already in local clones of this repository and SentryDigest. It writes, fetches and publishes nothing, and `--json` prints every record behind an answer.
+
+```bash
+uv run python scripts/archive_questions.py early --since 2026-12-09 --digest-repo ../SentryDigest
+uv run python scripts/archive_questions.py most-reported --month 2026-11 --digest-repo ../SentryDigest
+uv run python scripts/archive_questions.py rose --month 2026-12 --against 2026-11 --digest-repo ../SentryDigest
+uv run python scripts/archive_questions.py new --month 2026-11
+uv run python scripts/archive_questions.py split --month 2026-11
+```
+
+- `early` compares, for each CVE, the date of the first published report with a finding that lists it with the date it was added to CISA's Known Exploited Vulnerabilities list, as carried in SentryDigest's signals. It counts eight outcomes, including CVEs reported the same day, reported later, never in a finding or never checked.
+- `most-reported` counts the report dates that list each CVE, with the distinct SentryDigest articles naming it beside them. `rose` compares shares of report dates between two months.
+- `new` lists CVEs first listed in this archive that month. `split` counts findings by severity, exploitation status and action.
+
+`early` and `new` read every published run and refuse a shallow clone; the others read the dated reports, which keep the last report of each day. Where a count would mislead, the answer is a named limit instead: `insufficient_coverage`, `partial_month`, `report_format_changed` or `source_mix_changed`. `top-techniques` answers `no_technique_field`, because reports carry techniques only as free text.
 
 ## Validation
 

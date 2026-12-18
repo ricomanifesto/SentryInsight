@@ -8,9 +8,25 @@ from pathlib import Path
 import subprocess
 
 import pytest
+from test_reporting_connections import _make_schema5_report
+from test_version_references import source
 
 from scripts.archive_questions import main
-from src.core.archive_records import early_records, read_reports, read_signals
+from src.core.archive_months import (
+    Month,
+    findings_split,
+    most_reported,
+    new_to_archive,
+    read_dated_issues,
+    read_dated_reports,
+    rose,
+)
+from src.core.archive_records import (
+    early_records,
+    first_reports,
+    read_reports,
+    read_signals,
+)
 from src.core.report_artifact import parse_report_artifact
 
 EARLY = "CVE-2026-10001"
@@ -414,3 +430,351 @@ def test_a_run_changes_no_file_in_either_repository(repositories, capsys):
     before = contents()
     assert ask(*repositories) == 0
     assert contents() == before
+
+
+def test_every_run_on_a_day_after_a_gap_carries_that_gap(tmp_path):
+    reports = history(
+        tmp_path / "r",
+        published("2026-03-01T09:00:00", SAME_DAY),
+        published("2026-03-05T09:00:00", SAME_DAY),
+        published("2026-03-05T18:00:00", EARLY),
+        published("2026-03-06T09:00:00", LATE),
+    )
+    first = first_reports(read_reports(reports, "main").runs)
+    gaps = {cve_id: item.days_without_report_before for cve_id, item in first.items()}
+    assert gaps == {SAME_DAY: 0, EARLY: 3, LATE: 0}
+
+
+# Monthly questions. April has 16 report dates and May 20; June is running.
+APRIL, MAY, JUNE = (Month.parse(f"2026-0{number}") for number in (4, 5, 6))
+STEADY = "CVE-2026-20001"
+RISING = "CVE-2026-20002"
+FADING = "CVE-2026-20003"
+DROPPED = "CVE-2026-20004"
+
+
+def schema5(day, *cves):
+    """The current report format, with its CVEs in one finding."""
+    return _make_schema5_report(
+        report_date=day,
+        articles=[source(f"Advisory about {', '.join(cves)}")],
+        cves=cves,
+    )
+
+
+def issue(*articles):
+    """A digest issue; each article is (id, source, title)."""
+    return json.dumps(
+        {
+            "articles": [
+                {"id": article_id, "source": name, "title": title, "summary": None}
+                for article_id, name, title in articles
+            ]
+        }
+    )
+
+
+def month_days(month, count):
+    return [f"{month}-{day:02}" for day in range(1, count + 1)]
+
+
+@pytest.fixture(scope="module")
+def monthly(tmp_path_factory):
+    root = tmp_path_factory.mktemp("monthly")
+    dated = {}
+    for number, day in enumerate(month_days("2026-04", 16)):
+        cves = [STEADY, FADING] + ([RISING] if number < 4 else [])
+        dated[day] = report(f"{day}T09:00:00", *cves)
+    for number, day in enumerate(month_days("2026-05", 20)):
+        # One report lists the same CVE in two findings.
+        cves = [STEADY, RISING, RISING] if number < 10 else [STEADY]
+        dated[day] = report(f"{day}T09:00:00", *cves)
+    files = {f"reports/{day}.md": text for day, text in dated.items()}
+    files["index.md"] = report(
+        "2026-06-16T09:00:00", (STEADY, "unknown"), ("CVE-2026-20009", "observed")
+    )
+    files["reports/2026-03-05.md"] = report("2026-03-05T09:00:00", STEADY)
+    files.update(
+        {
+            f"reports/{day}.md": report(f"{day}T09:00:00", STEADY)
+            for day in month_days("2026-06", 15)
+        }
+    )
+    reports = history(root / "reports", commit("2026-06-16T09:00:00", files))
+    repeated = ("reporting-1", "Alpha", f"{RISING} exploited")
+    issues = {
+        "2026-04-01": issue(repeated, ("reporting-2", "Beta", f"{RISING} patch")),
+        "2026-05-01": issue(
+            ("reporting-3", "Alpha", f"{RISING} again"),
+            ("reporting-4", "Gamma", f"{RISING} from a new source"),
+        ),
+        "2026-05-02": issue(("reporting-3", "Alpha", f"{RISING} again")),
+        "2026-06-02": issue(("reporting-5", "Alpha", "No identifier")),
+    }
+    digest = history(
+        root / "digest",
+        commit(
+            "2026-06-02T09:00:00",
+            {f"archive/{day}/index.json": text for day, text in issues.items()},
+        ),
+    )
+    return reports, digest
+
+
+def read_months(repositories, *months):
+    reports, digest = repositories
+    return (
+        read_dated_reports(reports, "main", *months),
+        read_dated_issues(digest, "main", *months),
+    )
+
+
+def test_most_reported_counts_dates_and_distinct_articles_once(monthly):
+    answer = most_reported(*read_months(monthly, MAY), MAY)
+    assert answer["status"] == ["answered"]
+    assert [
+        (row["cve_id"], len(row["report_dates"]), row["digest_articles"])
+        for row in answer["cves"]
+    ] == [(STEADY, 20, 0), (RISING, 10, 2)]
+    (coverage,) = answer["reports"]
+    assert (coverage["distinct_cves"], coverage["findings"]) == (2, 40)
+    assert coverage["days_without_report"] == 11
+
+
+def test_rose_compares_shares_and_only_the_sources_both_months_had(monthly):
+    answer = rose(*read_months(monthly, MAY, APRIL), MAY, APRIL)
+    assert answer["status"] == ["answered"]
+    assert answer["digest_comparison"] == {
+        "status": ["source_mix_changed"],
+        "sources_compared": ["Alpha"],
+        "sources_left_out": ["Beta", "Gamma"],
+    }
+    # STEADY is on more dates in May but the same share, so it did not rise.
+    assert answer["cves"] == [
+        {
+            "cve_id": RISING,
+            "report_dates": 10,
+            "report_dates_against": 4,
+            "share": 0.5,
+            "share_against": 0.25,
+            "rise": 0.25,
+            "digest_articles": 1,
+            "digest_articles_against": 1,
+        }
+    ]
+
+
+def test_no_shared_source_gives_the_reason_instead_of_a_count(monthly, tmp_path):
+    reports, _ = monthly
+    digest = history(
+        tmp_path / "d",
+        commit(
+            "2026-06-01T09:00:00",
+            {
+                "archive/2026-04-01/index.json": issue(("a", "Alpha", RISING)),
+                "archive/2026-05-01/index.json": issue(("b", "Beta", RISING)),
+                "archive/2026-06-01/index.json": issue(),
+            },
+        ),
+    )
+    (row,) = rose(*read_months((reports, digest), MAY, APRIL), MAY, APRIL)["cves"]
+    assert row["digest_articles"] == "source_mix_changed"
+    assert row["digest_articles_against"] == "source_mix_changed"
+
+
+def test_a_digest_that_stops_mid_month_is_not_compared(monthly, tmp_path):
+    reports, _ = monthly
+    digest = history(
+        tmp_path / "d",
+        commit(
+            "2026-05-09T09:00:00",
+            {
+                "archive/2026-04-01/index.json": issue(("a", "Alpha", RISING)),
+                "archive/2026-05-09/index.json": issue(("b", "Alpha", RISING)),
+            },
+        ),
+    )
+    answer = rose(*read_months((reports, digest), MAY, APRIL), MAY, APRIL)
+    assert answer["digest_comparison"]["status"] == ["partial_month"]
+    assert answer["cves"][0]["digest_articles"] == "partial_month"
+
+
+@pytest.mark.parametrize(
+    ("month", "against", "status"),
+    [
+        ("2026-05", "2026-03", ["insufficient_coverage"]),
+        ("2026-03", "2026-05", ["insufficient_coverage"]),
+        ("2026-06", "2026-05", ["partial_month"]),
+        ("2026-07", "2026-05", ["insufficient_coverage", "partial_month"]),
+    ],
+)
+def test_rose_refuses_by_name_and_gives_no_ranking(monthly, month, against, status):
+    months = Month.parse(month), Month.parse(against)
+    answer = rose(*read_months(monthly, *months), *months)
+    assert answer["status"] == status
+    assert "cves" not in answer
+
+
+def test_a_running_month_is_judged_by_the_last_date_read(monthly):
+    answer = most_reported(*read_months(monthly, JUNE), JUNE)
+    assert answer["status"] == ["partial_month"]
+    assert len(answer["cves"][0]["report_dates"]) == 16
+    assert answer["reports"][0]["days_without_report"] == 0
+
+
+def test_each_report_format_is_counted_but_two_formats_are_not_compared(
+    tmp_path, capsys
+):
+    old = report("2026-04-01T09:00:00", STEADY).replace(
+        "schema_version: 1\n",
+        "schema_version: 2\ndigest_issue_url: "
+        "https://sentrydigest.ricomanifesto.com/archive/2026-04-01/\n",
+    )
+    old += "- **Reporting**: [Fixture — Advisory](https://example.test/a)\n"
+    files = {
+        f"reports/{day}.md": old.replace("2026-04-01", day)
+        for day in month_days("2026-04", 15)
+    }
+    files.update(
+        {
+            f"reports/{day}.md": schema5(day, STEADY, RISING)
+            for day in month_days("2026-05", 15)
+        }
+    )
+    files["index.md"] = schema5("2026-05-31", STEADY, RISING)
+    repositories = (
+        history(tmp_path / "r", commit("2026-05-31T12:00:00", files)),
+        history(
+            tmp_path / "d",
+            commit("2026-05-31T12:00:00", {"archive/2026-05-31/index.json": issue()}),
+        ),
+    )
+    months = read_months(repositories, MAY, APRIL)
+    for month, expected in ((APRIL, {STEADY: 15}), (MAY, {STEADY: 16, RISING: 16})):
+        answer = most_reported(*months, month)
+        assert answer["status"] == ["answered"]
+        counts = {row["cve_id"]: len(row["report_dates"]) for row in answer["cves"]}
+        assert counts == expected
+    answer = rose(*months, MAY, APRIL)
+    assert answer["status"] == ["report_format_changed"]
+    assert "cves" not in answer
+    assert ask_month("rose", repositories, "--month=2026-05", "--against=2026-04") == 0
+    printed = capsys.readouterr().out
+    assert "Status: report_format_changed\n" in printed
+    assert "0 findings list no CVE; report format 5\n" in printed
+    assert "0 findings list no CVE; report format 2\n" in printed
+    assert RISING not in printed
+
+
+def test_new_reads_every_run_not_only_the_last_of_each_day(tmp_path):
+    reports = read_reports(
+        history(
+            tmp_path / "r",
+            published("2026-04-30T09:00:00", STEADY),
+            published("2026-05-02T08:00:00", STEADY, DROPPED),
+            published("2026-05-02T20:00:00", STEADY),
+            published("2026-06-01T09:00:00", RISING),
+        ),
+        "main",
+    )
+    answer = new_to_archive(reports, MAY)
+    assert answer["status"] == ["answered"]
+    assert [row["cve_id"] for row in answer["cves"]] == [DROPPED]
+    assert new_to_archive(reports, JUNE)["status"] == ["partial_month"]
+    empty = new_to_archive(reports, Month.parse("2026-03"))
+    assert empty["status"] == ["insufficient_coverage"]
+    assert "cves" not in empty
+
+
+def test_split_keeps_equal_values_of_different_labels_apart(monthly):
+    reports, _ = monthly
+    answer = findings_split(read_dated_reports(reports, "main", JUNE), JUNE)
+    assert answer["findings"] == {
+        "severity": {"critical": 0, "high": 17, "medium": 0, "low": 0, "unknown": 0},
+        "exploitation_status": {
+            "active": 15,
+            "observed": 1,
+            "potential": 0,
+            "not_observed": 0,
+            "unknown": 1,
+        },
+        "action": {
+            "patch": 17,
+            "mitigate": 0,
+            "investigate": 0,
+            "monitor": 0,
+            "none": 0,
+        },
+    }
+
+
+def ask_month(question, repositories, *extra, digest=True):
+    reports, issues = repositories
+    sources = [f"--report-repo={reports}", "--report-ref=main"]
+    if digest:
+        sources += [f"--digest-repo={issues}", "--digest-ref=main"]
+    return main([question, *sources, *extra])
+
+
+def test_printed_months_name_what_was_read_and_left_out(monthly, capsys):
+    assert ask_month("rose", monthly, "--month=2026-05", "--against=2026-04") == 0
+    printed = capsys.readouterr().out
+    for repository in monthly:
+        head = git("-C", repository, "rev-parse", "main").decode().strip()
+        assert f"main at {head}" in printed
+    for line in (
+        "Which CVEs rose in 2026-05 against 2026-04?\nStatus: answered",
+        "20 report dates, 2026-05-01 to 2026-05-20; 11 days without one",
+        "Sources left out: Beta, Gamma",
+        "50.0% from  25.0%   (10 of 20, was 4 of 16)",
+        "keep only the last report of each day",
+    ):
+        assert line in printed
+
+
+def test_printed_refusal_names_its_reason(monthly, capsys):
+    assert ask_month("rose", monthly, "--month=2026-05", "--against=2026-03") == 0
+    printed = capsys.readouterr().out
+    assert "Status: insufficient_coverage\n" in printed
+    assert "No counts are given for this question" in printed
+    assert STEADY not in printed
+
+
+def test_remaining_questions_print(monthly, capsys):
+    assert ask_month("most-reported", monthly, "--month=2026-05", "--top=1") == 0
+    assert "1 more not shown" in capsys.readouterr().out
+    assert ask_month("split", monthly, "--month=2026-05", digest=False) == 0
+    assert "  high             40\n" in capsys.readouterr().out
+    assert ask_month("new", monthly, "--month=2026-06", digest=False) == 0
+    assert f"2026-06-16  {STEADY}, CVE-2026-20009" in capsys.readouterr().out
+
+
+def test_techniques_are_refused_not_counted(capsys):
+    assert main(["top-techniques", "--json"]) == 0
+    answer = json.loads(capsys.readouterr().out)
+    assert answer["status"] == ["no_technique_field"]
+    assert answer["read"] == {}
+
+
+def test_unreadable_month_files_are_named(tmp_path, capsys):
+    repositories = (
+        history(
+            tmp_path / "r",
+            commit(
+                "2026-05-31T09:00:00",
+                {
+                    "index.md": report("2026-05-31T09:00:00", STEADY),
+                    "reports/2026-05-02.md": "broken",
+                },
+            ),
+        ),
+        history(
+            tmp_path / "d",
+            commit("2026-05-31T09:00:00", {"archive/2026-05-31/index.json": "{}"}),
+        ),
+    )
+    assert ask_month("most-reported", repositories, "--month=2026-05") == 0
+    printed = capsys.readouterr().out
+    assert "unreadable and not counted: reports/2026-05-02.md" in printed
+    assert "unreadable and not counted: archive/2026-05-31/index.json" in printed
+    assert "digest articles: insufficient_coverage" in printed
