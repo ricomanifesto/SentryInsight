@@ -1959,6 +1959,16 @@
       "run_id": "50216554812",
       "stage": "request_finished",
       "token": "33927e6ac31807a7c540c695f72d84a5"
+    },
+    {
+      "admission_key": "digest:08a4b2af2b14189973038e22354cc5f64a351b4f",
+      "at": "2026-12-18T03:40:58.763Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "2d751e056440544831337f5b3e2a89b9bb7b52f8be082a139b1386077e3dd95a",
+      "outcome": "published",
+      "release_key": "cb25f62f53c143d5cf097050d3d879e7311f0cc3d4d5613f7cd43e41cdcf8c70",
+      "run_id": "50216554812",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
