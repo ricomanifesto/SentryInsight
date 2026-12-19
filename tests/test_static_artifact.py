@@ -169,6 +169,11 @@ def test_artifact_equals_the_existing_pages_package(fixture):
     package_pages(repo_root=fixture.source, output_path=baseline)
 
     assert {path.name for path in result.artifact_dir.iterdir()} == EXPECTED_TOP_LEVEL
+    retained = result.artifact_dir / "reports/2026-12-19T092120Z.html"
+    page = retained.read_text()
+    assert 'id="cve-2026-133146" class="cve-handoff-target"' in page
+    assert '"generated_at":"2026-12-19T09:21:20Z"' in page
+    assert '"report_date":"2026-12-19"' in page
     assert _snapshot(result.artifact_dir) == _snapshot(baseline)
     assert _current_digest(fixture) == result.inventory_digest
     assert not (fixture.output / ".lock").exists()
@@ -249,6 +254,7 @@ def test_untracked_and_private_files_never_enter_the_artifact(fixture):
         "test-results/x.html": "<p>private</p>\n",
         "build-receipt.json": '{"inventory_digest": "0"}\n',
         "reports/2099-01-01.md": report.read_text(),
+        "reports/2099-01-01T091500Z.md": "private",
     }
     for relative_path, content in planted.items():
         target = fixture.source / relative_path
@@ -548,3 +554,64 @@ def test_llms_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path
             _check_content_syntax(
                 case_root, [{"path": "llms.txt", "bytes": len(bad_bytes), "sha256": ""}]
             )
+
+
+def test_only_verified_edition_pairs_have_a_separate_bounded_budget(
+    fixture, monkeypatch
+):
+    from scripts.build_static_artifact import DEFAULT_LIMITS
+
+    result = fixture.build()
+    receipt = json.loads(result.receipt_path.read_text())
+    retained = sum(
+        row["bytes"]
+        for row in receipt["inventory"]
+        if row["path"].startswith("reports/") and "T" in row["path"]
+    )
+    assert receipt["edition_bytes"] == retained > 0
+    limits = {
+        "max_file_bytes": 2 << 20,
+        "max_total_bytes": result.total_bytes - retained,
+        "max_edition_bytes": retained,
+    }
+    monkeypatch.setitem(DEFAULT_LIMITS, "max_total_bytes", limits["max_total_bytes"])
+    assert (
+        read_current_build(fixture.output, verify=True).inventory_digest
+        == result.inventory_digest
+    )
+    assert fixture.build(limits=limits).inventory_digest == result.inventory_digest
+    for delta in (-1, 1):
+        with pytest.raises(StaticArtifactError, match="ceiling"):
+            fixture.build(
+                limits={
+                    **limits,
+                    "max_total_bytes": limits["max_total_bytes"] + delta,
+                    "max_edition_bytes": retained - delta,
+                }
+            )
+    assert _current_digest(fixture) == result.inventory_digest
+
+
+@pytest.mark.parametrize("defect", ["missing", "modified", "unverified", "misnamed"])
+def test_unverified_or_partial_editions_cannot_claim_extra_space(defect):
+    from scripts.build_static_artifact import _verified_edition_bytes
+
+    stem = (
+        "reports/2026-12-19T092120Z"
+        if defect != "misnamed"
+        else "reports/2026-12-19T999999Z"
+    )
+    markdown, page = stem + ".md", stem + ".html"
+    hashes = {markdown: "a" * 64, page: "b" * 64}
+    inventory = [
+        {"path": name, "sha256": digest, "bytes": 10} for name, digest in hashes.items()
+    ]
+    sources = {markdown: hashes[markdown]}
+    if defect == "missing":
+        inventory.pop()
+    if defect == "modified":
+        inventory[1]["sha256"] = "e" * 64
+    if defect == "unverified":
+        sources.clear()
+    with pytest.raises(StaticArtifactError, match="edition"):
+        _verified_edition_bytes(inventory, hashes, sources)

@@ -25,6 +25,9 @@ from scripts.package_pages import package_pages
 from scripts.serve_static_artifact import create_artifact_server
 
 from src.core.public_site import emitted_origin
+from src.core.report_artifact import parse_report_artifact
+from src.core.report_editions import edition_stem, is_edition_source
+from src.core.report_rendering import _render_report_page
 
 PUBLIC_ROOT = emitted_origin("SentryInsight")
 STORE = os.environ.get("STATIC_ARTIFACT_STORE")
@@ -140,13 +143,47 @@ def test_inventory_equals_the_existing_packager_output(current):
 
 
 def test_every_artifact_file_equals_the_committed_projection(current):
-    # The packager writes its own empty .nojekyll (the committed root copy is
-    # not deployed); every other file is committed source or its projection.
-    for relative_path, content in _files(current.artifact_dir).items():
-        if relative_path == ".nojekyll":
-            assert content == b""
+    revision = current.source_revision
+    files = _files(current.artifact_dir)
+    assert files.pop(".nojekyll") == b""
+
+    # Edition pages are package-only projections. Reconstruct each one from
+    # its pinned source, including the current edition's index.md alias.
+    asset = re.search(
+        rb'assets/report\.js\?v=([a-f0-9]+)"', _pinned(revision, "index.html")
+    )
+    assert asset
+    names = subprocess.check_output(
+        ["git", "ls-tree", "--name-only", revision + ":reports"],
+        cwd=str(SOURCE),
+        text=True,
+    ).splitlines()
+    editions = [f"reports/{name}" for name in names if is_edition_source(name)]
+    for source in ["index.md", *editions]:
+        data = _pinned(revision, source)
+        artifact = parse_report_artifact(data.decode())
+        stem = edition_stem(artifact.generated_at)
+        markdown, page = f"reports/{stem}.md", f"reports/{stem}.html"
+        assert source in ("index.md", markdown)
+        if source == "index.md" and markdown in editions:
+            assert data == _pinned(revision, markdown)
             continue
-        assert content == _pinned(current.source_revision, relative_path), relative_path
+        assert files.pop(markdown) == data
+        assert (
+            files.pop(page)
+            == _render_report_page(
+                artifact,
+                template_path=Path(str(SOURCE)) / "site",
+                asset_version=asset[1].decode(),
+                root_prefix="../",
+                markdown_path=f"{stem}.md",
+                canonical_url=f"{PUBLIC_ROOT}{page}",
+                relative_age=False,
+            ).encode()
+        )
+
+    for relative_path, content in files.items():
+        assert content == _pinned(revision, relative_path), relative_path
 
 
 def test_every_file_is_served_with_its_bytes_and_type(current, address):

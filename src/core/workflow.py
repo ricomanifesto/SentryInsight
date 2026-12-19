@@ -602,6 +602,7 @@ async def generate_report(
                     current_source=output_file.read_text(),
                     next_report=artifact,
                     reports_path=staged_reports,
+                    published_reports=current_reports,
                 )
 
             staged_report = staged_root / "index.md"

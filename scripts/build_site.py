@@ -32,6 +32,7 @@ from src.core.report_artifact import (
     Severity,
     parse_report_artifact,
 )
+from src.core.report_editions import edition_stem
 from src.core.reporting import reporting_key
 from src.core.reporting_connections import (
     ReportConnections,
@@ -598,21 +599,51 @@ def _write_immutable(path: Path, content: str) -> None:
 
 
 def archive_previous_report(
-    *, current_source: str, next_report: ReportArtifact, reports_path: Path
+    *,
+    current_source: str,
+    next_report: ReportArtifact,
+    reports_path: Path,
+    published_reports: Path | None = None,
 ) -> None:
-    """Archive the prior current report only when the report date advances."""
+    """Retain each replaced edition, plus the final report of each day."""
     current_report = parse_report_artifact(current_source)
     if next_report.report_date < current_report.report_date:
         raise ArchiveConflictError(
             "Refusing to publish a report older than the current report: "
             f"{next_report.report_date.isoformat()} < {current_report.report_date.isoformat()}"
         )
-    if next_report.report_date == current_report.report_date:
+    current_name = f"{edition_stem(current_report.generated_at)}.md"
+    next_name = f"{edition_stem(next_report.generated_at)}.md"
+    # The transaction promotes just the new edition. Compare against retained
+    # sources in place so retries cannot replace an existing edition.
+    for name, source in (
+        (current_name, current_source),
+        (next_name, next_report.source),
+    ):
+        retained = (published_reports or reports_path) / name
+        if retained.is_symlink() or (
+            retained.exists() and retained.read_text() != source
+        ):
+            raise ArchiveConflictError(f"Conflicting retained edition {name}")
+    if current_name == next_name:
+        # Prose corrections can keep an edition URL. Replacing its findings
+        # or colliding at subsecond precision would silently retarget links.
+        if (
+            current_report.generated_at != next_report.generated_at
+            or current_report.report_date != next_report.report_date
+            or [(f.slug, f.cve_ids) for f in current_report.findings]
+            != [(f.slug, f.cve_ids) for f in next_report.findings]
+        ):
+            raise ArchiveConflictError(f"Conflicting current edition {current_name}")
         return
+    if next_report.generated_at < current_report.generated_at:
+        raise ArchiveConflictError("Refusing to publish an older report edition")
 
     reports_path.mkdir(parents=True, exist_ok=True)
-    archived_path = reports_path / f"{current_report.report_date.isoformat()}.md"
-    _write_immutable(archived_path, current_source)
+    if next_report.report_date > current_report.report_date:
+        archived_path = reports_path / f"{current_report.report_date.isoformat()}.md"
+        _write_immutable(archived_path, current_source)
+    _write_immutable(reports_path / current_name, current_source)
 
 
 def _archive_entry(artifact: ReportArtifact) -> ArchiveEntry:
@@ -1107,8 +1138,8 @@ def _write_site_cache(cache_path: Path | None, entries: dict[str, Any]) -> None:
                 pass
 
 
-def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> None:
-    """Build the latest report plus generated, dated archive projections."""
+def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> str:
+    """Build the current report and daily archive, returning their asset version."""
     artifact = parse_report_artifact(report_path.read_text())
     output_path.mkdir(parents=True, exist_ok=True)
     reports_path = output_path / "reports"
@@ -1318,6 +1349,7 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
     )
     (output_path / "sitemap.xml").write_text(sitemap)
     (output_path / "llms.txt").write_text(_render_llms_txt(artifact, entries))
+    return asset_version
 
 
 def _render_llms_txt(artifact: ReportArtifact, entries: Sequence[ArchiveEntry]) -> str:

@@ -2159,3 +2159,50 @@ def test_archive_page_never_serves_stale_html_when_archive_template_or_assets_ch
     assert "/* archive-css-bump */" in (output / "assets" / "site.css").read_text(
         encoding="utf-8"
     )
+
+
+def test_rotation_refuses_a_conflicting_retained_edition(tmp_path):
+    retained = tmp_path / "2026-08-13T132122Z.md"
+    retained.write_text("other content")
+    with pytest.raises(ArchiveConflictError, match=retained.stem):
+        archive_previous_report(
+            current_source=REPORT,
+            next_report=parse_report_artifact(REPORT.replace("13:21:22", "14:00:00")),
+            reports_path=tmp_path,
+        )
+    assert retained.read_text() == "other content"
+
+
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        REPORT.replace("1234", "8765"),
+        REPORT.replace("Example vulnerability", "Different finding"),
+        REPORT.replace("13:21:22Z", "13:21:22.300Z"),
+        REPORT.replace("report_date: 2026-08-13", "report_date: 2026-08-14"),
+    ],
+)
+def test_edition_identity_cannot_change_under_an_existing_timestamp(
+    tmp_path, replacement
+):
+    with pytest.raises(ArchiveConflictError, match="2026-08-13T132122Z"):
+        archive_previous_report(
+            current_source=REPORT,
+            next_report=parse_report_artifact(replacement),
+            reports_path=tmp_path,
+        )
+    assert not list(tmp_path.iterdir())
+
+
+def test_same_day_rotation_cannot_republish_an_earlier_retained_edition(tmp_path):
+    retained = tmp_path / "2026-08-13T132122Z.md"
+    retained.write_text(REPORT)
+    with pytest.raises(ArchiveConflictError, match="older"):
+        archive_previous_report(
+            current_source=REPORT.replace("13:21:22", "14:21:22"),
+            next_report=parse_report_artifact(REPORT),
+            reports_path=tmp_path / "stage",
+            published_reports=tmp_path,
+        )
+    assert retained.read_text() == REPORT
+    assert not (tmp_path / "stage").exists()

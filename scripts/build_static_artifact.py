@@ -26,13 +26,18 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.core.report_editions import is_edition_source  # noqa: E402
+
 SITE = "SentryInsight"
 DEPLOY_CONFIG: dict[str, int] = {"version": 3}
 # Tripwires against accidental inclusion (node_modules, caches, evidence), not
-# hosting limits. The measured package is about 4 MB.
+# hosting limits. Only source-bound rendered pairs use the edition budget.
 DEFAULT_LIMITS: dict[str, int] = {
     "max_file_bytes": 2 * 1024 * 1024,
     "max_total_bytes": 32 * 1024 * 1024,
+    "max_edition_bytes": 128 * 1024 * 1024,
 }
 PACKAGER = "scripts/package_pages.py"
 SNAPSHOT_FILES = frozenset(
@@ -424,12 +429,43 @@ def _read_pinned_bytes(
     return files
 
 
+def _edition_source(path: str) -> bool:
+    return path.startswith("reports/") and is_edition_source(
+        path.removeprefix("reports/")
+    )
+
+
+def _verified_edition_bytes(
+    inventory: list[dict[str, object]], hashes: dict[str, str], sources: dict[str, str]
+) -> int:
+    """Bind the pinned renderer's output to the staged bytes and pinned Markdown."""
+    outputs = {str(item["path"]): item for item in inventory}
+    pairs: set[str] = set()
+    current = sources.get("index.md")
+    for name in hashes:
+        if not _edition_source(name):
+            continue
+        expected = sources.get(name)
+        if expected is None:
+            expected, current = current, None
+        if expected is None or hashes[name] != expected:
+            raise StaticArtifactError(f"Unverified edition source: {name}")
+        pairs.update((name, name.removesuffix(".md") + ".html"))
+    if pairs != hashes.keys() or any(
+        name not in outputs or outputs[name]["sha256"] != digest
+        for name, digest in hashes.items()
+    ):
+        raise StaticArtifactError("Incomplete or modified edition pair")
+    return sum((int(str(outputs[name]["bytes"])) for name in pairs), 0)
+
+
 def _select_packager_inputs(entries: list[TreeEntry], revision: str) -> list[TreeEntry]:
     selected = [
         entry
         for entry in entries
         if entry.path in SNAPSHOT_FILES
-        or DATED_REPORT.match(entry.path)
+        or DATED_REPORT.fullmatch(entry.path)
+        or _edition_source(entry.path)
         or entry.path.startswith(SNAPSHOT_PREFIXES)
     ]
     present = {entry.path for entry in selected}
@@ -447,7 +483,7 @@ def _stage_artifact(
     object_format: str,
     stage: Path,
     commands: list[dict[str, object]],
-) -> dict[str, object]:
+) -> tuple[dict[str, object], dict[str, str], dict[str, str]]:
     inputs = _select_packager_inputs(_read_tree(git, revision), revision)
     files = _read_pinned_bytes(
         git=git,
@@ -459,7 +495,11 @@ def _stage_artifact(
     snapshot = stage / "source"
     for relative_path, data in files:
         _write_durable(snapshot.joinpath(*relative_path.split("/")), data)
-    environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    environment = {
+        **os.environ,
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "SENTRYINSIGHT_EDITION_HASHES": "1",
+    }
 
     # The repository's report validation gate, before the packager renders it.
     argv = [
@@ -504,13 +544,29 @@ def _stage_artifact(
             f"{completed.returncode}: {' | '.join(detail)}"
         )
     shutil.rmtree(snapshot)
-    return {
-        "packager": PACKAGER,
-        "packager_inputs": [
-            {"path": relative_path, "sha256": _sha256(data)}
-            for relative_path, data in files
-        ],
+    # Older pinned packagers produce no edition hashes and receive no allowance.
+    hashes = {}
+    for line in completed.stdout.splitlines():
+        if line.startswith("edition_hashes="):
+            hashes = json.loads(line.removeprefix("edition_hashes="))
+    if not isinstance(hashes, dict):
+        raise StaticArtifactError("Invalid edition hashes")
+    sources = {
+        name: _sha256(data)
+        for name, data in files
+        if name == "index.md" or _edition_source(name)
     }
+    return (
+        {
+            "packager": PACKAGER,
+            "packager_inputs": [
+                {"path": relative_path, "sha256": _sha256(data)}
+                for relative_path, data in files
+            ],
+        },
+        hashes,
+        sources,
+    )
 
 
 def _check_staged_artifact(
@@ -626,10 +682,22 @@ def read_current_build(store: Path, *, verify: bool = False) -> CurrentBuild:
         artifact_dir=build_dir / "artifact",
         deploy_dir=build_dir / "deploy",
     )
-    if verify and check_public_tree(current.artifact_dir) != current.inventory_digest:
-        raise StaticArtifactError(
-            f"{current.artifact_dir} no longer matches {current.inventory_digest}"
-        )
+    if verify:
+        # Only an exact match for the accepted inventory can reuse its allowance.
+        edition_bytes = pointer.get("edition_bytes", 0)
+        if (
+            type(edition_bytes) is not int
+            or not 0 <= edition_bytes <= DEFAULT_LIMITS["max_edition_bytes"]
+        ):
+            raise StaticArtifactError("Invalid accepted edition byte count")
+        limits = {
+            **DEFAULT_LIMITS,
+            "max_total_bytes": DEFAULT_LIMITS["max_total_bytes"] + edition_bytes,
+        }
+        if check_public_tree(current.artifact_dir, limits) != current.inventory_digest:
+            raise StaticArtifactError(
+                f"{current.artifact_dir} no longer matches {current.inventory_digest}"
+            )
     return current
 
 
@@ -683,7 +751,7 @@ def build_static_artifact(
             )
         )
         stage.mkdir()
-        details = _stage_artifact(
+        details, edition_hashes, sources = _stage_artifact(
             git=git,
             source=source_root,
             revision=revision,
@@ -693,13 +761,23 @@ def build_static_artifact(
         )
         if sorted(path.name for path in stage.iterdir()) != ["artifact"]:
             raise StaticArtifactError("packager left unexpected files in the stage")
-        inventory, total_bytes, digest = _inventory_of(stage / "artifact", limits)
+        # The deploy layout and any reused build must match this exact digest.
+        # Explicit two-limit callers retain the original hard total ceiling.
+        budget = limits.get("max_edition_bytes", 0)
+        combined = {**limits, "max_total_bytes": limits["max_total_bytes"] + budget}
+        inventory, total_bytes, digest = _inventory_of(stage / "artifact", combined)
+        edition_bytes = _verified_edition_bytes(inventory, edition_hashes, sources)
+        if budget and edition_bytes > budget:
+            raise StaticArtifactError("Retained editions exceed their byte ceiling")
+        if total_bytes - edition_bytes > limits["max_total_bytes"]:
+            raise StaticArtifactError("Base artifact total exceeds its byte ceiling")
+        details["edition_bytes"] = edition_bytes
         _check_content_syntax(stage / "artifact", inventory)
         _check_staged_artifact(
             git=git, revision=revision, stage=stage, commands=commands
         )
         _write_deploy_layout(stage / "artifact", stage / "deploy")
-        static_digest = _assert_deploy_layout(stage / "deploy", digest, limits)
+        static_digest = _assert_deploy_layout(stage / "deploy", digest, combined)
         build_relative = f"builds/{digest}"
         build_dir = store / "builds" / digest
 
@@ -709,8 +787,8 @@ def build_static_artifact(
         reused_existing_build = build_dir.exists()
         if reused_existing_build:
             if (
-                _inventory_of(build_dir / "artifact", limits)[2] != digest
-                or _assert_deploy_layout(build_dir / "deploy", digest, limits)
+                _inventory_of(build_dir / "artifact", combined)[2] != digest
+                or _assert_deploy_layout(build_dir / "deploy", digest, combined)
                 != static_digest
             ):
                 raise StaticArtifactError(
@@ -733,6 +811,7 @@ def build_static_artifact(
             "build": build_relative,
             "file_count": len(inventory),
             "total_bytes": total_bytes,
+            "edition_bytes": edition_bytes,
         }
         if "before_pointer_swap" in hooks:
             hooks["before_pointer_swap"]()
