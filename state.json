@@ -199,6 +199,12 @@
       "run_id": "50418090039",
       "source_revision": "ec340c723ba2de095ce0445ccb375a65c992c594",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:ec340c723ba2de095ce0445ccb375a65c992c594",
+      "at": "2026-12-19T00:29:18.120Z",
+      "run_id": "50418090039",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
