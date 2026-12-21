@@ -588,6 +588,19 @@
       "run_id": "50720542157",
       "stage": "request_reserved",
       "token": "b70e654da576349e9a4f4d9bed0ecb01"
+    },
+    {
+      "admission_key": "digest:e91091265912a26a21be2938377b7a0fb0c76a2c",
+      "at": "2026-12-21T03:30:59.168Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "767f253171cf50a640b8e5e143c2241561ab0221774bc462b2722ab7bc384063",
+      "retry_after": 0,
+      "revision": "495f99428dfcca589dd50e1e70253a7028f5c437",
+      "run_id": "50720542157",
+      "stage": "request_finished",
+      "token": "b70e654da576349e9a4f4d9bed0ecb01"
     }
   ],
   "schema_version": 2,
