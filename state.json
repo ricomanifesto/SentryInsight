@@ -893,6 +893,17 @@
       "at": "2026-12-21T18:51:57.985Z",
       "run_id": "50873683270",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "run:50873683270",
+      "at": "2026-12-21T18:52:16.675Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "63823d8166bdc49eb61d1aab31fc0ed2afa006527ac6ea240954e24472454ff0",
+      "revision": "770fc4b14354112f12ecd073782c33a4586496d3",
+      "run_id": "50873683270",
+      "stage": "request_reserved",
+      "token": "5bd48073feb59c2754b040d693dc0a20"
     }
   ],
   "schema_version": 2,
