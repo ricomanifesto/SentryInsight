@@ -705,6 +705,14 @@
       "run_id": "50745502159",
       "stage": "request_finished",
       "token": "3c412d5e59a40ccda3f3dfdf36e3e87e"
+    },
+    {
+      "admission_key": "run:50745502159",
+      "at": "2026-12-21T06:51:16.775Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "50745502159",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
