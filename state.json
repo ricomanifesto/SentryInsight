@@ -9038,6 +9038,17 @@
       "release_key": "b9a99b29c88687119739a38d103b8e772bcd4dfbca0a7e8c35b6cad7a9c582ef",
       "release_ref": "385f51118ef30fa4f1fd74bb17f860817b397394",
       "stage": "serving"
+    },
+    {
+      "at": "2026-12-21T07:05:00.902Z",
+      "kind": "release",
+      "payload_digest": "fb09ea5981394db7689cb81575b07ae47027fb86855d8a0fe0e83e2b6e80a6f6",
+      "proof": "on",
+      "release_key": "de0d54ac75f9563fa2196a95ac2c4ce9dca1b60e9389a78b87f3f369f51e0684",
+      "release_ref": "682800852aabbbecbb896694e3e9758a397cd18a",
+      "source_revision": "425003dc8e535f102b82a4642cebe705b2520391",
+      "stage": "released",
+      "tree_digest": "b7599ce97850f340fb98fde779a29ab4836dd9d2de7a1155901a5b10d124f8eb"
     }
   ],
   "schema_version": 2,
