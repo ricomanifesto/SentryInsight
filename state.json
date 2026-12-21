@@ -9300,6 +9300,17 @@
       "release_key": "ba199c660d45fc4cf6282fd476f6b81fb075aa6bddf200134ff895c369f71ae5",
       "release_ref": "339d063191d21fbe6d76ed1315cc67b6280c8b45",
       "stage": "serving"
+    },
+    {
+      "at": "2026-12-21T12:41:47.990Z",
+      "kind": "release",
+      "payload_digest": "c2b758f2c2d40f8a2eef71767178a107c4492a118a560f04c045c49d06415b08",
+      "proof": "on",
+      "release_key": "5671bc10f077e3917a121ad99d50a1bf8cddb7fb2b2d59e53a820b1cf24c490d",
+      "release_ref": "e37df9e29738132c19dc9a7c799506fbeab819ac",
+      "source_revision": "54ea46ce0f5ba86339c56784224ee343840df330",
+      "stage": "released",
+      "tree_digest": "ed98c83cb241c9e111a2983ff81a4c9fe29c61ac32bca1cd760505a71b7a64ab"
     }
   ],
   "schema_version": 2,
