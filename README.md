@@ -100,6 +100,23 @@ uv run python scripts/archive_questions.py split --month 2026-11
 
 `early` and `new` read every published run and refuse a shallow clone; the others read the dated reports, which keep the last report of each day. Where a count would mislead, the answer is a named limit instead: `insufficient_coverage`, `partial_month`, `report_format_changed` or `source_mix_changed`. `top-techniques` answers `no_technique_field`, because reports carry techniques only as free text.
 
+## Agentic Evaluations
+
+Self-contained offline task packages under `evals/tasks/` test SentryInsight's source-review cohort quarantine, exploitation-status polarity, prompt-injection resistance, and multi-day archive immutability using a zero-dependency standard-library harness (`evals/task_harness.py`) with separate `no-network` verifiers.
+
+- `evals/tasks/exploitation-grounding-cohorts/`: Verifies pre-generation CVE cohort quarantine when a sibling source has an ambiguous version claim, explicit denial (`not_observed`) versus conflicting sources (`unknown`) and speculative question headings, and untrusted RSS prompt-injection resistance.
+- `evals/tasks/multi-day-cve-history/`: Two-step evaluation checking Day-1 `source_coverage` and `current-findings.json` generation, Day-2 cross-date `CVE reporting history` links, `llms.txt` epistemic consistency, and exact byte immutability of the closed Day-1 archived report.
+
+```bash
+python3 -m evals.task_harness lint evals/tasks/exploitation-grounding-cohorts
+python3 -m evals.task_harness oracle evals/tasks/exploitation-grounding-cohorts --output /tmp/cohorts-trial
+python3 -m evals.task_harness regrade evals/tasks/exploitation-grounding-cohorts --trial /tmp/cohorts-trial --output /tmp/cohorts-regrade
+python3 -m evals.task_harness lint evals/tasks/multi-day-cve-history
+python3 -m evals.task_harness oracle evals/tasks/multi-day-cve-history --output /tmp/history-trial
+```
+
+The harness also supports blind A/B preference capture (`pair`, `prefer`, `tune-rubric`) and single-lever assembly ablation checks (`ablation`). Existing frozen-source grounding pilots under `evals/grounding/` and `evals/nemotron_verification/` remain unchanged, and `evals/` is excluded from the published static site package.
+
 ## Validation
 
 `scripts/check.sh` checks formatting, lint and types, runs Python and Node tests, validates the report, builds the public package and tests current and archived pages in Chromium. It enforces coverage thresholds for Python `src/` and the Node control plane. The existing `bash scripts/local_validation.sh` command delegates to the same script.
