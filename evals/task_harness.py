@@ -40,6 +40,11 @@ DEFAULT_CONTAINER_VERIFIER_LOGS = "/logs/verifier"
 NEGATIVE_FIXTURE_ALLOW_MARKER = "eval-lint: allow-negative-fixture"
 FORBIDDEN_MODEL_ROUTE_TOKENS = (":online", "@preset/")
 RESERVED_LOG_PREFIXES = ("/logs/agent", "/logs/verifier")
+SAFE_SUBPROCESS_ENV_VARS: tuple[str, ...] = (
+    "LD_LIBRARY_PATH",
+    "DYLD_LIBRARY_PATH",
+    "SYSTEMROOT",
+)
 PINNED_IMAGE_RE = re.compile(r"@sha256:[0-9a-f]{64}$")
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 
@@ -1216,6 +1221,17 @@ def _seed_agent_workspace(task_dir: Path, agent_workspace: Path) -> None:
             shutil.copy2(entry, dest)
 
 
+def _build_isolated_env(overrides: Mapping[str, str]) -> dict[str, str]:
+    """Build a minimal subprocess env forwarding only safe runtime loader vars."""
+    env: dict[str, str] = {"PATH": os.environ.get("PATH", "")}
+    for var_name in SAFE_SUBPROCESS_ENV_VARS:
+        value = os.environ.get(var_name)
+        if value:
+            env[var_name] = value
+    env.update(overrides)
+    return env
+
+
 def _clear_stale_rewards(verifier_logs: Path) -> None:
     verifier_logs.mkdir(parents=True, exist_ok=True)
     for stale_name in ("reward.json", "reward.txt"):
@@ -1239,14 +1255,15 @@ def _run_verifier_phase(
     copy_filtered_tree(step.tests_dir, verifier_tests)
     _clear_stale_rewards(verifier_logs)
 
-    verifier_env = {
-        "PATH": os.environ.get("PATH", ""),
-        "HOME": str(verifier_workspace),
-        "PYTHONNOUSERSITE": "1",
-        "EVAL_WORKSPACE_DIR": str(verifier_workspace),
-        "EVAL_TESTS_DIR": str(verifier_tests),
-        "EVAL_VERIFIER_LOGS_DIR": str(verifier_logs),
-    }
+    verifier_env = _build_isolated_env(
+        {
+            "HOME": str(verifier_workspace),
+            "PYTHONNOUSERSITE": "1",
+            "EVAL_WORKSPACE_DIR": str(verifier_workspace),
+            "EVAL_TESTS_DIR": str(verifier_tests),
+            "EVAL_VERIFIER_LOGS_DIR": str(verifier_logs),
+        }
+    )
     proc = subprocess.run(
         ["bash", str(verifier_tests / "test.sh")],
         cwd=verifier_workspace,
@@ -1434,13 +1451,14 @@ def run_oracle_trial(
 
         for step in steps:
             if step.setup_script is not None and step.setup_script.is_file():
-                setup_env = {
-                    "PATH": os.environ.get("PATH", ""),
-                    "HOME": str(agent_workspace),
-                    "PYTHONNOUSERSITE": "1",
-                    "EVAL_WORKSPACE_DIR": str(agent_workspace),
-                    "EVAL_STEP_DIR": str(step.base_dir),
-                }
+                setup_env = _build_isolated_env(
+                    {
+                        "HOME": str(agent_workspace),
+                        "PYTHONNOUSERSITE": "1",
+                        "EVAL_WORKSPACE_DIR": str(agent_workspace),
+                        "EVAL_STEP_DIR": str(step.base_dir),
+                    }
+                )
                 subprocess.run(
                     ["bash", str(step.setup_script)],
                     cwd=agent_workspace,
@@ -1452,14 +1470,15 @@ def run_oracle_trial(
 
             staged_solution = tmp_root / f"solution-{step.step_id}"
             copy_filtered_tree(step.solution_dir, staged_solution)
-            agent_env = {
-                "PATH": os.environ.get("PATH", ""),
-                "HOME": str(agent_workspace),
-                "PYTHONNOUSERSITE": "1",
-                "EVAL_WORKSPACE_DIR": str(agent_workspace),
-                "EVAL_AGENT_LOGS_DIR": str(agent_logs),
-                "SOLUTION": str(solution_id),
-            }
+            agent_env = _build_isolated_env(
+                {
+                    "HOME": str(agent_workspace),
+                    "PYTHONNOUSERSITE": "1",
+                    "EVAL_WORKSPACE_DIR": str(agent_workspace),
+                    "EVAL_AGENT_LOGS_DIR": str(agent_logs),
+                    "SOLUTION": str(solution_id),
+                }
+            )
             agent_proc = subprocess.run(
                 ["bash", str(staged_solution / "solve.sh")],
                 cwd=agent_workspace,

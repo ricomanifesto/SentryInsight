@@ -13,6 +13,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 
 from evals.task_harness import (
     DEFAULT_CONTAINER_TESTS,
@@ -437,6 +438,73 @@ class TaskEvalsTests(unittest.TestCase):
         self.assertEqual(len(res_pass.steps), 2)
         self.assertEqual(res_pass.reward, 1.0)
         self.assertTrue(res_pass.passed)
+
+    def test_isolated_subprocesses_forward_loader_path_and_strip_secrets(
+        self,
+    ) -> None:
+        task = _create_minimal_task(self.root, multi_step=True)
+        existing_ld = os.environ.get("LD_LIBRARY_PATH", "")
+        expected_ld = (
+            f"{existing_ld}:/tmp/eval-loader-lib"
+            if existing_ld
+            else "/tmp/eval-loader-lib"
+        )
+        step1 = task / "steps" / "step-1"
+        _write(
+            step1 / "workdir" / "setup.sh",
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            'WS="${EVAL_WORKSPACE_DIR:-/workspace}"\n'
+            'mkdir -p "$WS/output"\n'
+            'printf "ld=%s\\nsecret=%s\\nsysroot=%s\\n" '
+            '"${LD_LIBRARY_PATH:-}" "${TEST_DUMMY_API_TOKEN+set}" '
+            '"${SYSTEMROOT+set}" > "$WS/output/setup-env.txt"\n',
+        )
+        _write(
+            step1 / "solution" / "solve.sh",
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            'WS="${EVAL_WORKSPACE_DIR:-/workspace}"\n'
+            'mkdir -p "$WS/output"\n'
+            'printf "ld=%s\\nsecret=%s\\nsysroot=%s\\n" '
+            '"${LD_LIBRARY_PATH:-}" "${TEST_DUMMY_API_TOKEN+set}" '
+            '"${SYSTEMROOT+set}" > "$WS/output/step1.txt"\n'
+            'cat "$WS/output/setup-env.txt" >> "$WS/output/step1.txt"\n',
+        )
+        _write(
+            step1 / "tests" / "test.sh",
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            'LOGS="${EVAL_VERIFIER_LOGS_DIR:-/logs/verifier}"\n'
+            'mkdir -p "$LOGS"\n'
+            f'if [ "${{LD_LIBRARY_PATH:-}}" = "{expected_ld}" ] '
+            '&& [ -z "${TEST_DUMMY_API_TOKEN+set}" ] '
+            '&& [ -z "${SYSTEMROOT+set}" ]; then\n'
+            '  echo \'{"schema_version": 1, "reward": 1, "blocking_failures": 0, '
+            '"checks_passed": 1, "checks_total": 1, "failures": []}\' '
+            '> "$LOGS/reward.json"\n'
+            "else\n"
+            '  echo \'{"schema_version": 1, "reward": 0, "blocking_failures": 1, '
+            '"checks_passed": 0, "checks_total": 1, "failures": ["env_mismatch"]}\' '
+            '> "$LOGS/reward.json"\n'
+            "fi\n",
+        )
+
+        env_patch = {
+            "LD_LIBRARY_PATH": expected_ld,
+            "TEST_DUMMY_API_TOKEN": "dummy-secret-token",
+            "SYSTEMROOT": "",
+        }
+        out_dir = self.root / "env-isolation-trial"
+        with mock.patch.dict(os.environ, env_patch, clear=False):
+            result = run_oracle_trial(task, out_dir, solution_id="1")
+
+        self.assertTrue(result.passed, result.to_dict())
+        recorded = (
+            out_dir / "steps" / "step-1" / "artifacts" / "output" / "step1.txt"
+        ).read_text(encoding="utf-8")
+        expected_block = f"ld={expected_ld}\nsecret=\nsysroot=\n"
+        self.assertEqual(recorded, expected_block * 2)
 
     def test_negative_control_verifier_selftests_all_pass(self) -> None:
         selftests = [
