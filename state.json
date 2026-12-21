@@ -8776,6 +8776,17 @@
       "release_key": "2dfbe20285132f8fa7c8c3f5de353813daba4f4b984139c343248b4228ddb0eb",
       "release_ref": "b860b18dba89731ab978b8588b62ce53753e9df0",
       "stage": "serving"
+    },
+    {
+      "at": "2026-12-21T03:42:59.241Z",
+      "kind": "release",
+      "payload_digest": "c4916a7cf18d60ea0d6d0904ce0f7fbeac7c4e013dc43adf325517f149c76bc1",
+      "proof": "on",
+      "release_key": "82694fa50ff8fc27dd88cc2d810e89b6547f4bebfd4f0614aa631d694787d61a",
+      "release_ref": "cbc87c9ab4bf16c28516d5a020c0a839120631d3",
+      "source_revision": "7ea75ac8feece51a8ee255ab7d9607efd8d7856f",
+      "stage": "released",
+      "tree_digest": "978c0396c7f4661239c9258133f94ace59ca24f1c0f68c0969be82617dc6011c"
     }
   ],
   "schema_version": 2,
