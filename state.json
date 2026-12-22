@@ -987,6 +987,12 @@
       "run_id": "51131082942",
       "source_revision": "3b4e68a894d77fb1fb7b68fcaeeeb15d0d989fd5",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:3b4e68a894d77fb1fb7b68fcaeeeb15d0d989fd5",
+      "at": "2026-12-22T18:05:49.928Z",
+      "run_id": "51131082942",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
