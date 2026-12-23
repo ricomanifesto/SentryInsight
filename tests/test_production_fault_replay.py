@@ -168,8 +168,9 @@ def test_global_cap_with_no_repair_response_does_not_drop_a_finding(monkeypatch)
         ),
     ],
 )
+@pytest.mark.parametrize("fallback", ["off", None], ids=["single", "default"])
 def test_transient_and_output_ceiling_keep_shared_request_cap_and_last_good(
-    monkeypatch, tmp_path, caplog, phases, budgets, wait, error_class
+    monkeypatch, tmp_path, caplog, phases, budgets, wait, error_class, fallback
 ):
     analyze, workflow = load_modules()
     from src.core import model_client
@@ -224,6 +225,10 @@ def test_transient_and_output_ceiling_keep_shared_request_cap_and_last_good(
     monkeypatch.setattr(asyncio, "sleep", sleep)
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("SENTRYINSIGHT_MODEL", raising=False)
+    if fallback is None:
+        monkeypatch.delenv("SENTRYINSIGHT_FALLBACK_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("SENTRYINSIGHT_FALLBACK_MODEL", fallback)
     monkeypatch.setattr(model_client, "OpenRouterClient", mock_transport)
     monkeypatch.setattr(analyze, "build_model_client", model_client.build_model_client)
     monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
@@ -235,7 +240,18 @@ def test_transient_and_output_ceiling_keep_shared_request_cap_and_last_good(
 
     outcome = asyncio.run(run_pipeline())
     assert tuple(p["max_tokens"] for p in outbound) == budgets
-    assert len({p["model"] for p in outbound}) == 1
+    primary = "nvidia/nemotron-3.5-super-vl:free"
+    # A truncation first pins the output recovery to the original model.
+    if fallback is None and phases[0] == "transient":
+        assert [p["model"] for p in outbound] == [
+            primary,
+            "z-ai/glm-5.3:free",
+            "z-ai/glm-5.3:free",
+        ]
+        assert outbound[1]["reasoning"] == outbound[2]["reasoning"] == {"effort": "low"}
+    else:
+        assert [p["model"] for p in outbound] == [primary] * 3
+        assert all("reasoning" not in p for p in outbound)
     assert outbound[0]["messages"] == outbound[1]["messages"] == outbound[2]["messages"]
     assert all(
         not p["provider"]["allow_fallbacks"]

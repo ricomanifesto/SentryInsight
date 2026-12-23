@@ -69,13 +69,15 @@ uv run python main.py
 
 The default model is set in `config/config.json`; `SENTRYINSIGHT_MODEL` overrides it for one environment. `analysis.max_input_tokens` (300,000, measured with `cl100k_base`) caps the complete prompt without truncating sources; provider counts run roughly 12% above that estimate, so the cap plus the completion ceiling stays well inside the default model's 1,000,000-token context, and `analysis.max_tokens` (96,000, with one bounded recovery attempt up to the 131,072 free-route ceiling) caps completions within the three-attempt budget and bounded wall-clock timeouts. Each OpenRouter response logs one `OpenRouter usage:` summary line without prompt or response text.
 
-### Optional alternate for report generation
+### Backup model for report generation
 
-Leave `SENTRYINSIGHT_FALLBACK_MODEL` unset for the usual single-model retries. To opt in, set it in the environment or as a repository variable for the generation workflow. Both models must be distinct, named `openrouter/<publisher>/<model>:free` routes. Choose an alternate that supports the full input and output budgets. Invalid pairs stop before the report request.
+With the default Super VL primary, direct OpenRouter generation uses `openrouter/z-ai/glm-5.3:free` as a backup. GLM uses low reasoning effort unless you set an explicit reasoning token limit. A custom primary keeps single-model retries by default.
+
+Set `SENTRYINSIGHT_FALLBACK_MODEL` in the environment or as a generation workflow repository variable. An unset or blank value uses the defaults above. Set it to `off` to disable switching or specify a distinct `openrouter/<publisher>/<model>:free` route that supports the full input and output budgets. Both routes must be named free models. Invalid pairs stop before the report request.
 
 The client switches once only when the HTTP status and integer provider error code both say 429 or both say 503, with no conflicting response details. It honors the retry delay, shares the original three-attempt limit and deadline, and enforces zero prices on both models. A rejection on the alternate stops the run. Truncated output can still use the existing recovery on the same model. Lost acknowledgements, model mismatches and validation failures never trigger a switch.
 
-The admission digest binds both routes and the recovery limit. A completed report request records the requested and resolved models. A new run starts with the primary. Clear the variable to disable the alternate for future runs. Triage, paid verification, repair and local OpenCode use their existing routes.
+The admission digest binds both routes, reasoning settings and the recovery limit. A completed report request records the requested and resolved models. A new run starts with the primary. Triage, paid verification, repair and local OpenCode use their existing routes.
 
 To use a local OpenCode server instead, leave `OPENROUTER_API_KEY` unset:
 

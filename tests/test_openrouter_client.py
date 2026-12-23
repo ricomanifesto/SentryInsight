@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import traceback
 import unittest
@@ -135,10 +136,25 @@ def test_default_analysis_sends_expanded_output_allowance_to_same_model(monkeypa
         return httpx.Response(
             200,
             json={
-                # The provider echoes the configured production model.
                 "model": requests[-1]["model"],
+                "object": "chat.completion",
+                "provider": "Nvidia",
+                "usage": {
+                    "cost": 0,
+                    "prompt_tokens": 74796,
+                    "completion_tokens": 14000,
+                },
                 "choices": [
-                    {"finish_reason": "stop", "message": {"content": "Complete report"}}
+                    {
+                        "index": 0,
+                        "finish_reason": "stop",
+                        "native_finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Complete report",
+                            "refusal": None,
+                        },
+                    }
                 ],
             },
         )
@@ -148,6 +164,7 @@ def test_default_analysis_sends_expanded_output_allowance_to_same_model(monkeypa
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("SENTRYINSIGHT_MODEL", raising=False)
+    monkeypatch.delenv("SENTRYINSIGHT_FALLBACK_MODEL", raising=False)
     monkeypatch.setattr(model_client, "OpenRouterClient", client_with_mock_transport)
     monkeypatch.setattr(analyze, "build_model_client", model_client.build_model_client)
 
@@ -1113,15 +1130,20 @@ def test_analyze_rejects_invalid_reasoning_max_tokens_before_provider_call(
 
 PRIMARY = FREE_MODEL.removeprefix("openrouter/")
 ALTERNATE = "example/secondary:free"
+SUPER_VL = "openrouter/nvidia/nemotron-3.5-super-vl:free"
+GLM = "z-ai/glm-5.3:free"
 
 
-def routed_client(monkeypatch, responses, *, alternate=ALTERNATE, **options):
+def routed_client(
+    monkeypatch, responses, *, alternate=f"openrouter/{ALTERNATE}", **options
+):
     from src.core.model_client import build_model_client
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic")
-    monkeypatch.setenv(
-        "SENTRYINSIGHT_FALLBACK_MODEL", f"openrouter/{alternate}" if alternate else ""
-    )
+    if alternate is None:
+        monkeypatch.delenv("SENTRYINSIGHT_FALLBACK_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("SENTRYINSIGHT_FALLBACK_MODEL", alternate)
     client = build_model_client(timeout=120, max_tokens=4000, **options)
     payloads = []
 
@@ -1191,12 +1213,73 @@ def test_free_report_switches_only_inside_existing_budget(
     assert [item["model"] for item in fresh_sends] == [PRIMARY]
 
 
-def test_unset_route_preserves_payload_identity_and_retry(monkeypatch):
-    import hashlib
+@pytest.mark.parametrize("setting", [None, "", "  "])
+def test_default_backup_and_recovery_share_the_resolved_plan(monkeypatch, setting):
+    partial = httpx.Response(
+        200,
+        json={
+            "model": GLM,
+            "choices": [{"finish_reason": "length", "message": {"content": "partial"}}],
+        },
+    )
+    client, sends = routed_client(
+        monkeypatch, [503, partial, None], alternate=setting, recovery_max_tokens=8000
+    )
+    assert run_report(client, SUPER_VL) == "Complete"
+    primary, backup, recovery = sends
+    assert primary["model"] == SUPER_VL.removeprefix("openrouter/")
+    assert "reasoning" not in primary
+    assert backup == {**primary, "model": GLM, "reasoning": {"effort": "low"}}
+    assert recovery == {**backup, "max_tokens": 8000}
+    assert client.last_route_observation().actual_model == GLM
+    identity = {
+        "payload": primary,
+        "alternate_model": GLM,
+        "alternate_reasoning": backup["reasoning"],
+        "recovery_max_tokens": recovery["max_tokens"],
+    }
+    encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
+    assert client.last_request["request_sha256"] == hashlib.sha256(encoded).hexdigest()
+    explicit, _ = routed_client(
+        monkeypatch, [None], alternate=f"openrouter/{GLM}", recovery_max_tokens=8000
+    )
+    assert run_report(explicit, SUPER_VL) == "Complete"
+    assert (
+        client.last_request["request_sha256"] == explicit.last_request["request_sha256"]
+    )
 
-    client, sends = routed_client(monkeypatch, [503, None], alternate="")
-    assert run_report(client) == "Complete"
-    assert [item["model"] for item in sends] == [PRIMARY, PRIMARY]
+
+def test_default_backup_preserves_explicit_reasoning_limit(monkeypatch):
+    client, sends = routed_client(
+        monkeypatch, [429, None], alternate=None, reasoning_max_tokens=1200
+    )
+    assert run_report(client, SUPER_VL) == "Complete"
+    assert sends[1] == {**sends[0], "model": GLM}
+    assert sends[1]["reasoning"] == {"max_tokens": 1200}
+
+
+def test_default_backup_keeps_strict_primary_guard(monkeypatch):
+    failure = httpx.Response(503, json={"error": {"code": 503}, "refusal": "denied"})
+    client, sends = routed_client(monkeypatch, [failure, None], alternate=None)
+    with pytest.raises(OpenRouterError):
+        run_report(client, SUPER_VL)
+    assert len(sends) == 1
+
+
+def test_custom_backup_replaces_default(monkeypatch):
+    client, sends = routed_client(monkeypatch, [429, None])
+    assert run_report(client, SUPER_VL) == "Complete"
+    assert sends[1] == {**sends[0], "model": ALTERNATE}
+
+
+@pytest.mark.parametrize(
+    "model,setting",
+    [(FREE_MODEL, ""), ("openrouter/example/paid", None), (SUPER_VL, " off ")],
+)
+def test_single_route_preserves_payload_identity_and_retry(monkeypatch, model, setting):
+    client, sends = routed_client(monkeypatch, [503, None], alternate=setting)
+    assert run_report(client, model) == "Complete"
+    assert [item["model"] for item in sends] == [model.removeprefix("openrouter/")] * 2
     original = json.dumps(sends[0], sort_keys=True, separators=(",", ":")).encode()
     assert client.last_request["request_sha256"] == hashlib.sha256(original).hexdigest()
 
@@ -1214,7 +1297,9 @@ def test_unset_route_preserves_payload_identity_and_retry(monkeypatch):
 )
 def test_invalid_free_plan_fails_before_sending(monkeypatch, alternate):
     with pytest.raises(ValueError, match="free"):
-        client, _ = routed_client(monkeypatch, [None], alternate=alternate)
+        client, _ = routed_client(
+            monkeypatch, [None], alternate=f"openrouter/{alternate}"
+        )
         run_report(client)
 
 
@@ -1277,7 +1362,9 @@ def test_changed_alternate_cannot_resume_a_reserved_plan(monkeypatch):
     monkeypatch.setattr(asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError))
     with pytest.raises(asyncio.CancelledError):
         run_report(first)
-    restarted, sends = routed_client(monkeypatch, [None], alternate="other/model:free")
+    restarted, sends = routed_client(
+        monkeypatch, [None], alternate="openrouter/other/model:free"
+    )
     restarted.attempt_budget = first.attempt_budget
     with pytest.raises(AttemptBudgetError):
         run_report(restarted)

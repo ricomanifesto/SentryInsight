@@ -5,6 +5,7 @@ import re
 from typing import Any, Dict
 
 DEFAULT_MODEL = "openrouter/nvidia/nemotron-3.5-super-vl:free"
+DEFAULT_FALLBACK_MODEL = "openrouter/z-ai/glm-5.3:free"
 MODEL_ENV_VAR = "SENTRYINSIGHT_MODEL"
 
 _MODEL_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*/[a-z0-9._:/-]+$")

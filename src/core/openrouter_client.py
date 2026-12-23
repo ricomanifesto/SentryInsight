@@ -17,6 +17,7 @@ from typing import Any, Callable
 import httpx
 
 from .attempt_budget import AttemptBudget, MemoryAttemptBudget
+from .model_config import DEFAULT_FALLBACK_MODEL, DEFAULT_MODEL
 from .model_route_provenance import ModelRouteObservation, ModelRoutePurpose
 from .opencode_client import ModelSelection
 from .retry_policy import MAX_ATTEMPTS, MAX_RETRY_DELAY, retry_decision
@@ -110,10 +111,16 @@ class OpenRouterOutputLimitExceeded(OpenRouterError):
     """Provider returned partial output after reaching the output limit."""
 
 
-def _free_alternate(primary: str, configured: str) -> str | None:
+def _free_alternate(primary: str, configured: str | None) -> str | None:
     """Require two different named free routes before reserving any sends."""
-    if not configured:
+    # Only the report builder supplies a setting. A blank workflow variable
+    # inherits the production pair once the actual primary is known.
+    if configured is None or configured.lower() == "off":
         return None
+    if not configured:
+        if f"openrouter/{primary}" != DEFAULT_MODEL:
+            return None
+        configured = DEFAULT_FALLBACK_MODEL
     alternate = configured.removeprefix("openrouter/")
     if (
         alternate == configured
@@ -225,7 +232,7 @@ class OpenRouterClient:
         transport: httpx.AsyncBaseTransport | None = None,
         max_attempts: int = MAX_ATTEMPTS,
         attempt_budget: AttemptBudget | None = None,
-        fallback_model: str = "",
+        fallback_model: str | None = None,
         on_request: Callable[[dict], None] | None = None,
     ) -> None:
         if type(max_attempts) is not int or not 1 <= max_attempts <= MAX_ATTEMPTS:
@@ -267,7 +274,7 @@ class OpenRouterClient:
         self.transport = transport
         self.max_attempts = max_attempts
         self.verification = active_verification()
-        self.fallback_model = "" if self.verification else fallback_model
+        self.fallback_model = None if self.verification else fallback_model
         if self.verification:
             self.verification.assert_key(api_key)
         self.attempt_budget = (
@@ -390,6 +397,7 @@ class OpenRouterClient:
         # Reserve one logical request. Both routes share the exact same prompt,
         # price guards and output limits. Preserve single-route receipt identity.
         identity = payload
+        alternate_reasoning: dict[str, Any] | None = current_reasoning
         if alternate:
             identity = {
                 "payload": payload,
@@ -400,6 +408,12 @@ class OpenRouterClient:
                     else None
                 ),
             }
+            if (
+                f"openrouter/{alternate}" == DEFAULT_FALLBACK_MODEL
+                and current_reasoning is None
+            ):
+                alternate_reasoning = {"effort": "low"}
+                identity["alternate_reasoning"] = alternate_reasoning
         request_sha256 = hashlib.sha256(
             json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
@@ -678,7 +692,14 @@ class OpenRouterClient:
                     and error.http_status in {429, 503}
                     and error.provider_code == error.http_status
                 ):
-                    payload = {**payload, "model": alternate}
+                    current_reasoning = alternate_reasoning
+                    payload = self._payload(
+                        system_prompt,
+                        user_prompt,
+                        alternate,
+                        max_tokens=current_max_tokens,
+                        reasoning=current_reasoning,
+                    )
 
     def _log_usage(self) -> None:
         """One bounded line per response: token counts, latency and cap headroom.
