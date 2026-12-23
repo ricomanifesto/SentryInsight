@@ -1529,6 +1529,12 @@
       "run_id": "51440327571",
       "source_revision": "b04002fb16b66593b58886be564a9afa6d925408",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:b04002fb16b66593b58886be564a9afa6d925408",
+      "at": "2026-12-23T21:19:11.318Z",
+      "run_id": "51440327571",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
