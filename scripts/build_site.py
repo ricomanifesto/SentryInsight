@@ -1561,12 +1561,22 @@ def _render_llms_txt(artifact: ReportArtifact, entries: Sequence[ArchiveEntry]) 
                 "Email briefings combining active exploitation, governance shifts, and security radar."
             ),
             (
+                "- [Security & GRC Notes LLM Context Index]"
+                "(https://newsletter.ricomanifesto.com/llms.txt): "
+                "Machine-readable context index for Security & GRC Notes."
+            ),
+            (
                 f"- [SentryDigest RSS Feed]({digest_origin}feed.xml): "
                 "Daily cybersecurity reporting feed supplying SentryInsight inputs."
             ),
             (
                 f"- [GRCInsight Latest Report (Markdown)]({grc_origin}index.md): "
                 "Governance, risk, and compliance intelligence report in Markdown."
+            ),
+            (
+                f"- [GRCInsight Control-Area Trends (JSON)]({grc_origin}control-trends.json): "
+                "30-day control-area source velocity, prior-window comparisons, "
+                "and UTC coverage gaps from GRCInsight."
             ),
             (
                 "- [SentrySearch LLM Context Index](https://sentrysearch.ricomanifesto.com/llms.txt): "

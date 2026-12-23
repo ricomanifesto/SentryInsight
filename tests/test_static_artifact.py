@@ -540,6 +540,8 @@ def test_llms_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path
     llms_text = llms_path.read_text(encoding="utf-8")
     assert "https://sentryinsight.ricomanifesto.com/index.md" in llms_text
     assert "https://sentryinsight.ricomanifesto.com/reports/trends.json" in llms_text
+    assert "https://newsletter.ricomanifesto.com/llms.txt" in llms_text
+    assert "https://grcinsight.ricomanifesto.com/control-trends.json" in llms_text
     assert "\u2014" not in llms_text
 
     trends_path = result.artifact_dir / "reports" / "trends.json"

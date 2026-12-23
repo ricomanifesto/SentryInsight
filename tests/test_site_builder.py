@@ -1616,19 +1616,40 @@ def test_site_builder_generates_deterministic_llms_txt_and_alternate_links(tmp_p
         "https://sentryinsight.ricomanifesto.com/reports/index.json",
         "https://sentryinsight.ricomanifesto.com/reports/trends.json",
         "https://newsletter.ricomanifesto.com/",
+        "https://newsletter.ricomanifesto.com/llms.txt",
         "https://sentrydigest.ricomanifesto.com/feed.xml",
         "https://grcinsight.ricomanifesto.com/index.md",
+        "https://grcinsight.ricomanifesto.com/control-trends.json",
         "https://sentrysearch.ricomanifesto.com/llms.txt",
         "https://ricomanifesto.com/llms.txt",
     ):
         assert required_url in llms_text, required_url
-    assert "https://newsletter.ricomanifesto.com/llms.txt" not in llms_text
-    assert "https://grcinsight.ricomanifesto.com/control-trends.json" not in llms_text
-    assert (
+    newsletter_line = (
         "- [Security & GRC Notes](https://newsletter.ricomanifesto.com/): "
         "Email briefings combining active exploitation, governance shifts, and security radar."
-        in llms_text
     )
+    newsletter_llms_line = (
+        "- [Security & GRC Notes LLM Context Index]"
+        "(https://newsletter.ricomanifesto.com/llms.txt): "
+        "Machine-readable context index for Security & GRC Notes."
+    )
+    grc_report_line = (
+        "- [GRCInsight Latest Report (Markdown)](https://grcinsight.ricomanifesto.com/index.md): "
+        "Governance, risk, and compliance intelligence report in Markdown."
+    )
+    grc_trends_line = (
+        "- [GRCInsight Control-Area Trends (JSON)]"
+        "(https://grcinsight.ricomanifesto.com/control-trends.json): "
+        "30-day control-area source velocity, prior-window comparisons, "
+        "and UTC coverage gaps from GRCInsight."
+    )
+    assert f"{newsletter_line}\n{newsletter_llms_line}" in llms_text
+    assert f"{grc_report_line}\n{grc_trends_line}" in llms_text
+
+    repo_llms_text = (ROOT / "llms.txt").read_text(encoding="utf-8")
+    assert "\u2014" not in repo_llms_text
+    assert f"{newsletter_line}\n{newsletter_llms_line}" in repo_llms_text
+    assert f"{grc_report_line}\n{grc_trends_line}" in repo_llms_text
 
     archived_md_urls = re.findall(
         r"https://sentryinsight\.ricomanifesto\.com/reports/(\d{4}-\d{2}-\d{2})\.md",
