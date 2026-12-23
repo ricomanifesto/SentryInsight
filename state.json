@@ -1309,6 +1309,12 @@
       "run_id": "51301380643",
       "source_revision": "51309c6d077f71cabec061055dc65ae09e08be86",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:51309c6d077f71cabec061055dc65ae09e08be86",
+      "at": "2026-12-23T09:47:23.374Z",
+      "run_id": "51301380643",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
