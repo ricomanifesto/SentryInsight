@@ -1,20 +1,21 @@
 {
   "schema_version": 1,
   "report_date": "2026-12-23",
-  "generated_at": "2026-12-23T09:52:52Z",
+  "generated_at": "2026-12-23T12:27:04Z",
   "report_url": "https://sentryinsight.ricomanifesto.com/",
-  "finding_count": 12,
-  "complete_cve_count": 10,
+  "finding_count": 7,
+  "complete_cve_count": 11,
   "cve_ids": [
-    "CVE-2026-145459",
     "CVE-2026-138442",
-    "CVE-2026-114015",
-    "CVE-2026-145443",
-    "CVE-2026-20700",
-    "CVE-2026-86950",
-    "CVE-2025-20701",
+    "CVE-2026-6875",
+    "CVE-2026-145459",
     "CVE-2026-113805",
     "CVE-2026-113806",
-    "CVE-2026-113807"
+    "CVE-2026-113807",
+    "CVE-2024-4879",
+    "CVE-2024-5178",
+    "CVE-2024-5217",
+    "CVE-2025-20701",
+    "CVE-2026-20700"
   ]
 }
