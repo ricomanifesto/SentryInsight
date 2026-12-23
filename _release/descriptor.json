@@ -14,9 +14,9 @@
     "mode": "active",
     "proof": "on"
   },
-  "release_key": "b6c5502ef9c623f73d8d16dff40aae9ef967511e3c424826a2bda2e602748109",
+  "release_key": "c7fd4080e3e9080ab7d8dc0ee6e99f43f9cf490baaf1ae47e31d10eb64e0210b",
   "schema_version": 1,
   "site": "SentryInsight",
-  "source_committed_at": "2026-12-23T00:37:18.000Z",
-  "source_revision": "29afefa22cda0e5fa09d286f1570ce5f82cf4777"
+  "source_committed_at": "2026-12-23T02:40:20.000Z",
+  "source_revision": "d999263eaf0e2cca11164a2e434b7c61df5505c1"
 }
