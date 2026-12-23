@@ -1207,6 +1207,12 @@
       "run_id": "51265227527",
       "source_revision": "14d87f40389dd9c680932dc417a06015dcb31b15",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:14d87f40389dd9c680932dc417a06015dcb31b15",
+      "at": "2026-12-23T06:24:22.663Z",
+      "run_id": "51265227527",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
