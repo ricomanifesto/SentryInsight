@@ -70,9 +70,18 @@ def _check_receipt(receipt: Any) -> dict[str, Any]:
             f"Unsupported triage receipt schema_version: {version!r}"
         )
     try:
-        return triage.validate_receipt(receipt)
+        validated = triage.validate_receipt(receipt)
     except triage.TriageReceiptError as exc:
         raise TriageAccumulatorError("Triage receipt failed validation") from exc
+    dispositions = validated["dispositions"]
+    if triage.CO_MENTION_RESCUED not in dispositions:
+        # Pre-rescue schema-1 receipts omit co_mention_rescued (implicit 0).
+        if any(
+            record["disposition"] == triage.CO_MENTION_RESCUED
+            for record in validated["records"]
+        ):
+            raise TriageAccumulatorError("Triage receipt failed validation")
+    return validated
 
 
 def _is_would_drop(seen: Mapping[str, int]) -> bool:

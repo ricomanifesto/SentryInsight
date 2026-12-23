@@ -141,6 +141,9 @@ TRIAGE_COUNT_FIELDS = (
     "article_count",
     "kept_count",
     "would_drop_count",
+    "rescued_co_mention_count",
+    "rescued_by_cve_count",
+    "rescued_by_entity_count",
     "input_tokens",
     "usage_missing",
     "elapsed_ms",
@@ -164,7 +167,12 @@ def triage_attributes(summary: Any) -> dict[str, Any]:
             attributes[f"triage.{name}"] = value
     dispositions = summary.get("dispositions")
     if isinstance(dispositions, Mapping):
-        for name in ("uncertain_kept", "insufficient_evidence_kept", "legacy_full"):
+        for name in (
+            "uncertain_kept",
+            "insufficient_evidence_kept",
+            "co_mention_rescued",
+            "legacy_full",
+        ):
             if type(value := dispositions.get(name)) is int:
                 attributes[f"triage.{name}"] = value
     cost = summary.get("cost")

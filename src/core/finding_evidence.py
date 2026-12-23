@@ -10,8 +10,10 @@ source confirmations are not guaranteed to be recognized in every phrasing.
 from dataclasses import dataclass, replace
 import copy
 from functools import cached_property, lru_cache
+import ipaddress
 import re
 from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from ..services.source_tables import SourceTable, source_tables
 
@@ -107,6 +109,8 @@ from .reporting import (
     ReportingGroundingError,
     ReportingSource,
     normalize_reporting_url,
+    reporting_fragment,
+    reporting_key,
 )
 
 if TYPE_CHECKING:
@@ -1372,3 +1376,422 @@ def _validate_finding_evidence(
                 expected=False,
                 observed=True,
             )
+
+
+STANCE_CORROBORATED_INDEPENDENT = "corroborated_independent"
+STANCE_SINGLE_OR_ECHO_SOURCE = "single_or_echo_source"
+STANCE_CONFLICTING_CLAIMS = "conflicting_claims"
+_URL_IN_TEXT_RE = re.compile(r"https?://[^\s<>)\"']+", re.IGNORECASE)
+_ACTOR_ATTRIBUTION_RE = re.compile(
+    r"\b(?:by\s+(?:an?\s+)?)?(?:unknown|unidentified|unattributed|unnamed)\s+"
+    r"(?:threat\s+)?(?:actors?|attackers?|groups?|adversaries|operators?|hackers?)\b",
+    re.I,
+)
+_DOUBLE_NEGATIVE_EPISTEMIC_RE = re.compile(
+    r"\b(?:not|never|no\s+longer)\s+(?:yet\s+)?(?:unconfirmed|unverified|unknown|unclear)\b",
+    re.I,
+)
+_MITIGATION_ONLY_NEGATION_RE = re.compile(
+    r"\bno\s+(?:confirmed\s+|known\s+|available\s+)?(?:evidence\s+of\s+)?(?:an?\s+)?"
+    r"exploit\s+(?:mitigations?|workarounds?|patch(?:es)?|fix(?:es)?|guidance|rules?|signatures?|detections?)\b",
+    re.I,
+)
+_EXPLOIT_NOUN_PATTERN = (
+    r"(?:in-the-wild\s+)?(?:exploitation(?:\s+attempts?)?|exploits|in-the-wild\s+attacks?)"
+    r"(?!\s+(?:mitigations?|workarounds?|patch(?:es)?|fix(?:es)?|guidance|rules?|signatures?|detections?)\b)"
+)
+_STANCE_DENIAL_RE = re.compile(
+    rf"\b(?:no\s+(?:confirmed|observed|detected|verified|known)\s+(?:in-the-wild\s+|active\s+)?{_EXPLOIT_NOUN_PATTERN}"
+    rf"|{_EXPLOIT_NOUN_PATTERN}\s+(?:of\s+[^.;,]{{1,80}}?\s+)?(?:has|have|is|was|were)\s+not\s+(?:yet\s+|been\s+)*(?:observed|detected|confirmed)"
+    rf"|not\s+(?:yet\s+)?(?:observed|detected|confirmed)\s+(?:in-the-wild\s+|active\s+)?{_EXPLOIT_NOUN_PATTERN})\b",
+    re.I,
+)
+_STANCE_UNCONFIRMED_RE = re.compile(
+    rf"\b(?:{_EXPLOIT_NOUN_PATTERN}\s+(?:of\s+[^.;,]{{1,80}}?\s+)?(?:status\s+)?(?:is|are|was|were|remains?|stay(?:s)?)\s+(?:still\s+)?(?:unconfirmed|unverified|unknown|unclear)"
+    rf"|(?:unconfirmed|unverified)\s+(?:reports?\s+of\s+)?(?:active\s+|in-the-wild\s+)?{_EXPLOIT_NOUN_PATTERN}"
+    rf"|(?:it\s+is\s+)?(?:unknown|unclear|unconfirmed|unverified)\s+whether\s+[^.;,]{{1,120}}?\b(?:exploit\w*|weaponiz\w*|in-the-wild\s+attacks?))\b",
+    re.I,
+)
+_MULTI_LABEL_PUBLIC_SUFFIXES = frozenset(
+    {
+        "co.uk",
+        "org.uk",
+        "gov.uk",
+        "ac.uk",
+        "me.uk",
+        "net.uk",
+        "com.au",
+        "net.au",
+        "org.au",
+        "gov.au",
+        "edu.au",
+        "co.jp",
+        "or.jp",
+        "ne.jp",
+        "go.jp",
+        "ac.jp",
+        "co.nz",
+        "org.nz",
+        "govt.nz",
+        "co.in",
+        "org.in",
+        "gov.in",
+        "com.br",
+        "org.br",
+        "gov.br",
+        "com.sg",
+        "gov.sg",
+        "co.kr",
+        "or.kr",
+        "go.kr",
+        "co.za",
+        "gov.za",
+        "com.cn",
+        "gov.cn",
+        "com.hk",
+        "com.tw",
+        "com.mx",
+        "co.il",
+        "gov.il",
+        "gc.ca",
+    }
+)
+_TRACKING_QUERY_KEYS = frozenset({"fbclid", "gclid", "ref"})
+
+
+@dataclass(frozen=True)
+class SourceStanceQuote:
+    """Verbatim source stance statement bound to its stable reporting fragment."""
+
+    source_key: str
+    reporting_fragment: str
+    publisher: str
+    host: str
+    stance: Literal["affirmative", "not_observed", "unconfirmed"]
+    quote: str
+
+
+@dataclass(frozen=True)
+class FindingSourceStance:
+    """Deterministic corroboration and conflict classification over cited sources."""
+
+    classification: Literal[
+        "corroborated_independent",
+        "single_or_echo_source",
+        "conflicting_claims",
+    ]
+    distinct_publisher_hosts: tuple[str, ...]
+    independent_source_count: int
+    shared_upstream_urls: tuple[str, ...]
+    affirmative_claims: tuple[SourceStanceQuote, ...] = ()
+    contradicting_claims: tuple[SourceStanceQuote, ...] = ()
+
+
+@dataclass(frozen=True)
+class _EvaluatedSource:
+    source_key: str
+    reporting_fragment: str
+    publisher: str
+    url: str
+    echo_url: str
+    host: str
+    publisher_domain: str
+    upstream_urls: frozenset[str]
+    normalized_body: str
+    has_affirmative: bool
+
+
+def _normalized_host(url: str) -> str:
+    return (urlsplit(url).hostname or "").lower().removeprefix("www.")
+
+
+def _registrable_domain(host: str) -> str:
+    cleaned = host.lower().strip(".")
+    if not cleaned:
+        return ""
+    try:
+        ipaddress.ip_address(cleaned.strip("[]"))
+    except ValueError:
+        pass
+    else:
+        return cleaned
+    parts = [part for part in cleaned.split(".") if part]
+    if len(parts) <= 2:
+        return ".".join(parts)
+    if ".".join(parts[-2:]) in _MULTI_LABEL_PUBLIC_SUFFIXES:
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:])
+
+
+def _echo_canonical_url(normalized_url: str) -> str:
+    """Canonicalize an already-normalized URL solely for echo-equivalence matching."""
+    parsed = urlsplit(normalized_url)
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        if isinstance(address, ipaddress.IPv6Address):
+            host = f"[{address.compressed}]"
+    port = parsed.port
+    if port and port not in (80, 443):
+        host = f"{host}:{port}"
+    path = (parsed.path or "/").rstrip("/") or "/"
+    kept_params = sorted(
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if not (
+            key.lower().startswith("utm_")
+            or key.lower().startswith("mc_")
+            or key.lower() in _TRACKING_QUERY_KEYS
+        )
+    )
+    query = f"?{urlencode(kept_params, doseq=True)}" if kept_params else ""
+    return f"https://{host}{path}{query}"
+
+
+def _extract_source_upstream_urls(
+    source: Any, own_echo_url: str, body: str
+) -> frozenset[str]:
+    candidates: list[str] = []
+    for field_name in ("links", "source_links", "upstream_urls", "cited_urls"):
+        raw = _value(source, field_name, ())
+        if isinstance(raw, (list, tuple, set, frozenset)):
+            candidates.extend(str(item) for item in raw if isinstance(item, str))
+    single_upstream = _value(source, "upstream_url", "")
+    if isinstance(single_upstream, str) and single_upstream.strip():
+        candidates.append(single_upstream)
+    for match in _URL_IN_TEXT_RE.finditer(body):
+        candidates.append(match.group(0).rstrip(".,;:!?"))
+
+    normalized: set[str] = set()
+    for candidate in candidates:
+        try:
+            url = normalize_reporting_url(candidate)
+        except ReportingGroundingError:
+            continue
+        echo_url = _echo_canonical_url(url)
+        if echo_url != own_echo_url:
+            normalized.add(echo_url)
+    return frozenset(normalized)
+
+
+def _source_stance_sentences(body: str, cves: Sequence[str]) -> list[tuple[str, bool]]:
+    if cves:
+        return _scoped_sentences({"content": body}, cves)
+    return [(sentence, False) for sentence, _ in source_evidence(body).sentences]
+
+
+def _classify_stance_clause(
+    clause_text: str, statement_status: str, attributed: bool
+) -> Literal["affirmative", "not_observed", "unconfirmed"] | None:
+    cleaned = " ".join(_ACTOR_ATTRIBUTION_RE.sub(" ", clause_text).split())
+    if _MITIGATION_ONLY_NEGATION_RE.search(cleaned):
+        return None
+    if statement_status == "not_observed" or _STANCE_DENIAL_RE.search(cleaned):
+        return "not_observed"
+    if not _DOUBLE_NEGATIVE_EPISTEMIC_RE.search(
+        cleaned
+    ) and _STANCE_UNCONFIRMED_RE.search(cleaned):
+        return "unconfirmed"
+    if attributed:
+        if statement_status == "active":
+            return "affirmative"
+        if cleaned != clause_text and any(
+            item.status == "active" for item in _statements(cleaned)
+        ):
+            return "affirmative"
+    return None
+
+
+def _independent_cluster_count(sources: Sequence[_EvaluatedSource]) -> int:
+    if not sources:
+        return 0
+    parent = list(range(len(sources)))
+
+    def find(node: int) -> int:
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    def union(left: int, right: int) -> None:
+        root_left = find(left)
+        root_right = find(right)
+        if root_left != root_right:
+            parent[root_right] = root_left
+
+    for left_index in range(len(sources)):
+        left = sources[left_index]
+        for right_index in range(left_index + 1, len(sources)):
+            right = sources[right_index]
+            same_domain = bool(
+                left.publisher_domain
+                and left.publisher_domain == right.publisher_domain
+            )
+            direct_echo = (
+                left.echo_url in right.upstream_urls
+                or right.echo_url in left.upstream_urls
+            )
+            shared_upstream = bool(left.upstream_urls & right.upstream_urls)
+            identical_body = bool(
+                left.normalized_body and left.normalized_body == right.normalized_body
+            )
+            if same_domain or direct_echo or shared_upstream or identical_body:
+                union(left_index, right_index)
+    return len({find(index) for index in range(len(sources))})
+
+
+def classify_finding_source_stances(
+    sources: Sequence[Any],
+    cves: Sequence[str] = (),
+) -> FindingSourceStance:
+    """Classify a finding's cited sources as corroborated, echo/single, or conflicting."""
+    unique_cves = tuple(dict.fromkeys(cve.strip().upper() for cve in cves if cve))
+    evaluated_by_key: dict[str, _EvaluatedSource] = {}
+    affirmative_claims: list[SourceStanceQuote] = []
+    contradicting_claims: list[SourceStanceQuote] = []
+    seen_affirmative: set[tuple[str, str]] = set()
+    seen_contradicting: set[tuple[str, str]] = set()
+
+    for source in sources:
+        raw_url = _value(source, "url", "") or _value(source, "link", "")
+        url = normalize_reporting_url(raw_url)
+        source_key = str(_value(source, "key", "") or reporting_key(url))
+        if source_key in evaluated_by_key:
+            continue
+        fragment = f"#{reporting_fragment(url)}"
+        host = _normalized_host(url)
+        publisher_domain = _registrable_domain(host)
+        echo_url = _echo_canonical_url(url)
+        publisher = str(
+            _value(source, "publisher", "") or _value(source, "source", "") or host
+        )
+        body = str(_value(source, "content", "") or _value(source, "summary", ""))
+        normalized_body = " ".join(body.split()).casefold()
+        upstream_urls = _extract_source_upstream_urls(source, echo_url, body)
+
+        source_has_affirmative = False
+        for sentence, direct in _source_stance_sentences(body, unique_cves):
+            for statement in _statements(sentence):
+                attributed = (
+                    bool(set(unique_cves) & set(statement.cves))
+                    if unique_cves
+                    else True
+                )
+                if unique_cves and direct and not attributed:
+                    continue
+                stance = _classify_stance_clause(
+                    statement.text, statement.status, attributed
+                )
+                if stance in ("not_observed", "unconfirmed"):
+                    quote_key = (source_key, sentence)
+                    if quote_key not in seen_contradicting:
+                        seen_contradicting.add(quote_key)
+                        contradicting_claims.append(
+                            SourceStanceQuote(
+                                source_key=source_key,
+                                reporting_fragment=fragment,
+                                publisher=publisher,
+                                host=host,
+                                stance=stance,
+                                quote=sentence,
+                            )
+                        )
+                elif stance == "affirmative":
+                    source_has_affirmative = True
+                    quote_key = (source_key, sentence)
+                    if quote_key not in seen_affirmative:
+                        seen_affirmative.add(quote_key)
+                        affirmative_claims.append(
+                            SourceStanceQuote(
+                                source_key=source_key,
+                                reporting_fragment=fragment,
+                                publisher=publisher,
+                                host=host,
+                                stance="affirmative",
+                                quote=sentence,
+                            )
+                        )
+
+        evaluated_by_key[source_key] = _EvaluatedSource(
+            source_key=source_key,
+            reporting_fragment=fragment,
+            publisher=publisher,
+            url=url,
+            echo_url=echo_url,
+            host=host,
+            publisher_domain=publisher_domain,
+            upstream_urls=upstream_urls,
+            normalized_body=normalized_body,
+            has_affirmative=source_has_affirmative,
+        )
+
+    evaluated = tuple(evaluated_by_key[key] for key in sorted(evaluated_by_key))
+    distinct_hosts = tuple(sorted({item.host for item in evaluated if item.host}))
+
+    # Identify any echo-canonical upstream URL shared across 2+ cited sources,
+    # including when one cited source directly echoes another cited source's URL.
+    cited_echo_urls = {item.echo_url for item in evaluated}
+    upstream_ref_counts: dict[str, int] = {}
+    for item in evaluated:
+        referenced = set(item.upstream_urls)
+        if item.echo_url in cited_echo_urls and any(
+            item.echo_url in other.upstream_urls
+            for other in evaluated
+            if other.source_key != item.source_key
+        ):
+            referenced.add(item.echo_url)
+        for upstream in referenced:
+            upstream_ref_counts[upstream] = upstream_ref_counts.get(upstream, 0) + 1
+    shared_upstream_urls = tuple(
+        sorted(url for url, count in upstream_ref_counts.items() if count >= 2)
+    )
+
+    affirmative_sources = tuple(item for item in evaluated if item.has_affirmative)
+    cluster_basis = affirmative_sources if affirmative_sources else evaluated
+    independent_source_count = _independent_cluster_count(cluster_basis)
+
+    affirmative_sorted = tuple(
+        sorted(
+            affirmative_claims,
+            key=lambda item: (item.reporting_fragment, item.source_key, item.quote),
+        )
+    )
+    contradicting_sorted = tuple(
+        sorted(
+            contradicting_claims,
+            key=lambda item: (item.reporting_fragment, item.source_key, item.quote),
+        )
+    )
+
+    if affirmative_sorted and contradicting_sorted:
+        classification: Literal[
+            "corroborated_independent",
+            "single_or_echo_source",
+            "conflicting_claims",
+        ] = STANCE_CONFLICTING_CLAIMS
+    elif (
+        len(
+            {
+                item.publisher_domain
+                for item in affirmative_sources
+                if item.publisher_domain
+            }
+        )
+        >= 2
+        and independent_source_count >= 2
+    ):
+        classification = STANCE_CORROBORATED_INDEPENDENT
+    else:
+        classification = STANCE_SINGLE_OR_ECHO_SOURCE
+
+    return FindingSourceStance(
+        classification=classification,
+        distinct_publisher_hosts=distinct_hosts,
+        independent_source_count=independent_source_count,
+        shared_upstream_urls=shared_upstream_urls,
+        affirmative_claims=affirmative_sorted,
+        contradicting_claims=contradicting_sorted,
+    )

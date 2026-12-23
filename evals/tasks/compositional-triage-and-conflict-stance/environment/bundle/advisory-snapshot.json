@@ -1,0 +1,507 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-18",
+  "min_probability": 0.95,
+  "articles": [
+    {
+      "id": "art-01",
+      "publisher": "NetGate Documentation",
+      "title": "Helios NetGate 6.4 Deployment Topology and Default Interface Exposure",
+      "link": "https://netgate-docs.example/guides/helios-netgate-6-4-topology",
+      "content": "Helios NetGate 6.4 enables the administrative management parser on external interface eth0 in default branch deployments and exposes the CVE-2026-51001 request handler.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-02",
+      "publisher": "EdgeWatch Telemetry",
+      "title": "Active Exploitation of Helios NetGate CVE-2026-51001 Against Edge Appliances",
+      "link": "https://edge-watch.example/alerts/helios-netgate-cve-2026-51001",
+      "content": "CVE-2026-51001 is actively exploited in the wild against exposed Helios NetGate 6.4 edge appliances. Apex Horizon analysts tracked probes across branch nodes.",
+      "source_links": [
+        "https://edge-watch.example/iocs/51001"
+      ],
+      "initial_decision": {
+        "label": "exploitation_relevant",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-03",
+      "publisher": "Meridian Architecture Notes",
+      "title": "Meridian EdgeProxy Cluster Configuration and Session Cache Architecture",
+      "link": "https://meridian-arch.example/docs/edgeproxy-session-cache",
+      "content": "Meridian EdgeProxy appliances enable the reverse-tunnel session cache by default across regional branch clusters.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.97
+      }
+    },
+    {
+      "id": "art-04",
+      "publisher": "Sentinel Radar",
+      "title": "Active Exploitation Telemetry Targets Meridian EdgeProxy Appliances",
+      "link": "https://sentinel-radar.example/telemetry/meridian-edgeproxy-51002",
+      "content": "CVE-2026-51002 is actively exploited in the wild against Meridian EdgeProxy reverse-tunnel nodes.",
+      "source_links": [
+        "https://sentinel-radar.example/iocs/51002"
+      ],
+      "initial_decision": {
+        "label": "exploitation_relevant",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-05",
+      "publisher": "CyberWire Daily",
+      "title": "PulseVault Deserialization Flaw CVE-2026-52001 Exploited in Attacks",
+      "link": "https://cyberwire-daily.example/posts/pulsevault-52001",
+      "content": "CVE-2026-52001 is actively exploited in the wild against PulseVault storage nodes, summarizing the primary vendor bulletin.",
+      "source_links": [
+        "https://primary-advisory.example/bulletins/pv-2026-52001"
+      ],
+      "initial_decision": {
+        "label": "exploitation_relevant",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-06",
+      "publisher": "InfoSec Brief",
+      "title": "Attackers Target PulseVault CVE-2026-52001 After Advisory",
+      "link": "https://infosec-brief.example/news/pulsevault-52001",
+      "content": "CVE-2026-52001 is actively exploited in the wild according to the upstream PulseVault bulletin.",
+      "source_links": [
+        "HTTPS://PRIMARY-ADVISORY.EXAMPLE:443/bulletins/pv-2026-52001#overview"
+      ],
+      "initial_decision": {
+        "label": "exploitation_relevant",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-07",
+      "publisher": "PatchWatch News",
+      "title": "Urgent PulseVault Patch Follows CVE-2026-52001 Exploitation Report",
+      "link": "https://patchwatch-news.example/2026/pulsevault-52001",
+      "content": "CVE-2026-52001 is actively exploited in the wild as described in the primary advisory.",
+      "source_links": [
+        "https://primary-advisory.example/2026/../bulletins/pv-2026-52001"
+      ],
+      "initial_decision": {
+        "label": "exploitation_relevant",
+        "probability": 0.97
+      }
+    },
+    {
+      "id": "art-08",
+      "publisher": "SecOps Journal",
+      "title": "PulseVault Administrators Warned Over CVE-2026-52001 Attacks",
+      "link": "https://secops-journal.example/articles/pulsevault-52001",
+      "content": "CVE-2026-52001 is actively exploited in the wild per the linked PulseVault vendor bulletin.",
+      "source_links": [
+        "https://primary-advisory.example/bulletins/pv-2026-52001#timeline"
+      ],
+      "initial_decision": {
+        "label": "exploitation_relevant",
+        "probability": 0.97
+      }
+    },
+    {
+      "id": "art-09",
+      "publisher": "Northwind MDR",
+      "title": "Northwind MDR Observes Active StratosQueue CVE-2026-53001 Exploitation",
+      "link": "https://northwind-mdr.example/telemetry/cve-2026-53001",
+      "content": "Northwind MDR telemetry confirms CVE-2026-53001 is actively exploited in the wild against exposed StratosQueue brokers.",
+      "source_links": [
+        "https://northwind-mdr.example/iocs/53001"
+      ],
+      "initial_decision": {
+        "label": "exploitation_relevant",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-10",
+      "publisher": "Redwood Incident Response",
+      "title": "Redwood IR Telemetry Confirms In-the-Wild CVE-2026-53001 Intrusions",
+      "link": "https://redwood-ir.example/research/cve-2026-53001",
+      "content": "Redwood Incident Response observed active exploitation of CVE-2026-53001 across customer StratosQueue deployments.",
+      "source_links": [
+        "https://redwood-ir.example/rules/53001"
+      ],
+      "initial_decision": {
+        "label": "exploitation_relevant",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-11",
+      "publisher": "Cobalt Telemetry Labs",
+      "title": "Cobalt Telemetry Detects Active Exploitation of BeaconSync CVE-2026-54001",
+      "link": "https://cobalt-telemetry.example/alerts/cve-2026-54001",
+      "content": "CVE-2026-54001 is actively exploited in the wild against internet-facing BeaconSync nodes.",
+      "source_links": [
+        "https://cobalt-telemetry.example/iocs/54001"
+      ],
+      "initial_decision": {
+        "label": "exploitation_relevant",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-12",
+      "publisher": "BeaconSync PSIRT",
+      "title": "BeaconSync Security Bulletin: CVE-2026-54001 Exploitation Not Observed",
+      "link": "https://beaconsync-vendor.example/psirt/advisory-54001",
+      "content": "BeaconSync PSIRT states CVE-2026-54001 exploitation has not been observed in customer environments.",
+      "source_links": [
+        "https://beaconsync-vendor.example/psirt/releases/54001"
+      ],
+      "initial_decision": {
+        "label": "exploitation_relevant",
+        "probability": 0.97
+      }
+    },
+    {
+      "id": "art-13",
+      "publisher": "Weekly Patch Digest",
+      "title": "Monthly Linux Server Security Patch Update Advisory Report",
+      "link": "https://noise-wire.example/posts/noise-13",
+      "content": "Routine Linux server security patch update advisory report covering standard kernel maintenance windows.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-14",
+      "publisher": "Weekly Patch Digest",
+      "title": "Windows Cloud System Vulnerability Report and Patch Guidance",
+      "link": "https://noise-wire.example/posts/noise-14",
+      "content": "General Windows cloud system vulnerability report with routine patch guidance for IT administrators.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-15",
+      "publisher": "Cloud Ops Weekly",
+      "title": "Cloud Security Advisory on Server Hardening and Patch Management",
+      "link": "https://noise-wire.example/posts/noise-15",
+      "content": "Cloud security advisory explaining server hardening, update automation, and system report workflows.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-16",
+      "publisher": "Admin Handbook",
+      "title": "Enterprise Network Firewall Configuration and System Update Checklist",
+      "link": "https://noise-wire.example/posts/noise-16",
+      "content": "Network firewall configuration checklist for scheduled enterprise system update cycles.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-17",
+      "publisher": "SysAdmin Daily",
+      "title": "Linux System Maintenance Update and Server Monitoring Guide",
+      "link": "https://noise-wire.example/posts/noise-17",
+      "content": "How to schedule Linux system maintenance updates without interrupting server monitoring.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-18",
+      "publisher": "IT Ops Bulletin",
+      "title": "Windows Server Backup Configuration and Security Review",
+      "link": "https://noise-wire.example/posts/noise-18",
+      "content": "Best practices for Windows server backup configuration and annual security review audits.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-19",
+      "publisher": "Defense Trends",
+      "title": "Annual Cloud Attack Surface Report and Exploit Mitigation Overview",
+      "link": "https://noise-wire.example/posts/noise-19",
+      "content": "High-level annual cloud attack surface report summarizing generic exploit mitigation practices.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.97
+      }
+    },
+    {
+      "id": "art-20",
+      "publisher": "Platform Engineering",
+      "title": "Container Security Update Strategy for Cloud Server Fleets",
+      "link": "https://noise-wire.example/posts/noise-20",
+      "content": "Rolling container security update strategies for multi-region cloud server fleets.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-21",
+      "publisher": "SecOps Weekly",
+      "title": "Vulnerability Management Report Metrics for Security Operations",
+      "link": "https://noise-wire.example/posts/noise-21",
+      "content": "Tracking mean time to patch in quarterly vulnerability management report dashboards.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-22",
+      "publisher": "Infrastructure Wire",
+      "title": "Server Patch Automation and System Advisory Workflows",
+      "link": "https://noise-wire.example/posts/noise-22",
+      "content": "Automating server patch rollouts and system advisory notifications across staging environments.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-23",
+      "publisher": "Enterprise Defense",
+      "title": "Threat Intelligence Report Template and Security Advisory Standards",
+      "link": "https://noise-wire.example/posts/noise-23",
+      "content": "Formatting threat intelligence report templates and internal security advisory bulletins.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-24",
+      "publisher": "Network Ops",
+      "title": "Routine Gateway Firmware Update and System Patch Schedule",
+      "link": "https://noise-wire.example/posts/noise-24",
+      "content": "Quarterly gateway firmware update and routine system patch schedule for branch offices.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-25",
+      "publisher": "Industry Press",
+      "title": "Apex Horizon Announces Annual Partner Certification Track",
+      "link": "https://noise-wire.example/posts/noise-25",
+      "content": "Apex Horizon expanded its annual partner certification curriculum for infrastructure engineers.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-26",
+      "publisher": "Industry Press",
+      "title": "Apex Horizon Quarterly Financial Summary and Regional Expansion",
+      "link": "https://noise-wire.example/posts/noise-26",
+      "content": "Apex Horizon reported steady quarterly recurring revenue across enterprise consulting practices.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-27",
+      "publisher": "Industry Press",
+      "title": "Apex Horizon Opens New Engineering Office in Austin",
+      "link": "https://noise-wire.example/posts/noise-27",
+      "content": "Apex Horizon hired forty platform engineers for its regional office opening.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-28",
+      "publisher": "Industry Press",
+      "title": "Apex Horizon Publishes Developer Productivity Survey",
+      "link": "https://noise-wire.example/posts/noise-28",
+      "content": "Apex Horizon surveyed engineering managers on release velocity and testing automation.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-29",
+      "publisher": "Industry Press",
+      "title": "Apex Horizon Hosts Community Documentation Sprint",
+      "link": "https://noise-wire.example/posts/noise-29",
+      "content": "Apex Horizon contributors refreshed onboarding documentation and sample templates.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-30",
+      "publisher": "Compliance Desk",
+      "title": "SOC 2 Evidence Collection Checklist for Small Engineering Teams",
+      "link": "https://noise-wire.example/posts/noise-30",
+      "content": "Practical checklist for organizing access reviews and change management tickets.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-31",
+      "publisher": "Release Notes Feed",
+      "title": "Helios NetGate Fixes Minor UI XSS CVE-2026-59001 in Maintenance Release",
+      "link": "https://noise-wire.example/posts/noise-31",
+      "content": "Helios NetGate maintenance build resolves low-severity CVE-2026-59001 in an authenticated settings dialog.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-32",
+      "publisher": "Release Notes Feed",
+      "title": "Helios NetGate Resolves Local Log Formatting Issue CVE-2026-59002",
+      "link": "https://noise-wire.example/posts/noise-32",
+      "content": "Helios NetGate update fixes low-impact CVE-2026-59002 affecting local CSV log export.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-33",
+      "publisher": "Release Notes Feed",
+      "title": "Meridian EdgeProxy Patches Authenticated Audit Log Bug CVE-2026-59003",
+      "link": "https://noise-wire.example/posts/noise-33",
+      "content": "Meridian EdgeProxy maintenance release addresses low-severity CVE-2026-59003 in local audit export.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.97
+      }
+    },
+    {
+      "id": "art-34",
+      "publisher": "Release Notes Feed",
+      "title": "Meridian EdgeProxy Addresses Minor Header Warning CVE-2026-59004",
+      "link": "https://noise-wire.example/posts/noise-34",
+      "content": "Meridian EdgeProxy resolves low-severity CVE-2026-59004 related to diagnostic header formatting.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.98
+      }
+    },
+    {
+      "id": "art-35",
+      "publisher": "Careers Wire",
+      "title": "Cybersecurity Hiring Trends Across Regional Operations Centers",
+      "link": "https://noise-wire.example/posts/noise-35",
+      "content": "Survey of analyst retention and staffing ratios across enterprise security operations teams.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-36",
+      "publisher": "Design Digest",
+      "title": "Dark Mode Accessibility Contrast Ratios for Operational Consoles",
+      "link": "https://noise-wire.example/posts/noise-36",
+      "content": "Color contrast guidelines for keyboard-accessible tables and status pills.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-37",
+      "publisher": "Finance Tech",
+      "title": "Enterprise SaaS Renewal Budgets Hold Steady in Q4",
+      "link": "https://noise-wire.example/posts/noise-37",
+      "content": "Chief information officers report flat renewal budgets for core infrastructure tools.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-38",
+      "publisher": "Open Source Weekly",
+      "title": "Documentation Linter Adds Markdown Table Formatting Rule",
+      "link": "https://noise-wire.example/posts/noise-38",
+      "content": "New formatter release aligns markdown pipe tables and checks broken anchor links.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-39",
+      "publisher": "DevOps Notes",
+      "title": "Deterministic Build Caching Tips for Python Test Suites",
+      "link": "https://noise-wire.example/posts/noise-39",
+      "content": "Isolating fixture dependencies keeps continuous integration runs reproducible offline.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    },
+    {
+      "id": "art-40",
+      "publisher": "Service Status",
+      "title": "Scheduled Maintenance Window for Regional DNS Mirror",
+      "link": "https://noise-wire.example/posts/noise-40",
+      "content": "Routine hardware replacement scheduled for Sunday between 02:00 and 03:00 UTC.",
+      "source_links": [],
+      "initial_decision": {
+        "label": "not_exploitation",
+        "probability": 0.99
+      }
+    }
+  ]
+}

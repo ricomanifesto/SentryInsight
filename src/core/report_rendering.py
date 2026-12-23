@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import timezone
 import html
@@ -14,8 +14,15 @@ from urllib.parse import quote, urlencode, urlsplit
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
+from .finding_evidence import (
+    FindingSourceStance,
+    STANCE_CONFLICTING_CLAIMS,
+    STANCE_CORROBORATED_INDEPENDENT,
+    SourceStanceQuote,
+)
 from .public_site import emitted_origin, rewrite_public_urls
 from .report_artifact import Finding, ReportArtifact, slugify
+from .reporting import ReportingGroundingError, normalize_reporting_url
 from .reporting_connections import ReportConnections
 from .source_coverage import coverage_html, coverage_notice_html, split_source_coverage
 from .version_state import VersionEvidenceStatus
@@ -433,6 +440,113 @@ def _cve_handoff_html(
     )
 
 
+STANCE_LABELS = {
+    "corroborated_independent": "Independent corroboration",
+    "single_or_echo_source": "Single or echo source",
+    "conflicting_claims": "Conflicting source claims",
+}
+REPORTING_FRAGMENT_PATTERN = re.compile(r"^#reporting-[0-9a-f]{12}$")
+
+
+def _validated_digest_issue_url(digest_issue_url: str | None) -> str | None:
+    if digest_issue_url is None:
+        return None
+    if not isinstance(digest_issue_url, str) or not digest_issue_url.strip():
+        raise SiteBuildError("Invalid digest_issue_url for stance rendering")
+    try:
+        return normalize_reporting_url(digest_issue_url)
+    except ReportingGroundingError as exc:
+        raise SiteBuildError("Invalid digest_issue_url for stance rendering") from exc
+
+
+def _stance_quote_items_html(
+    claims: Sequence[SourceStanceQuote], normalized_digest_url: str | None
+) -> str:
+    items: list[str] = []
+    for claim in claims:
+        fragment = claim.reporting_fragment
+        if not isinstance(fragment, str) or not REPORTING_FRAGMENT_PATTERN.fullmatch(
+            fragment
+        ):
+            raise SiteBuildError("Invalid reporting_fragment for stance rendering")
+        href = (
+            f"{normalized_digest_url}{fragment}" if normalized_digest_url else fragment
+        )
+        items.append(
+            '<li class="stance-claim-item">'
+            f'<span class="stance-claim-publisher">{html.escape(claim.publisher)}</span>'
+            '<span aria-hidden="true"> · </span>'
+            f'<a class="stance-claim-fragment" href="{html.escape(href)}">'
+            f"{html.escape(fragment)}</a>"
+            f'<blockquote class="stance-claim-quote">{html.escape(claim.quote)}</blockquote>'
+            "</li>"
+        )
+    return "".join(items)
+
+
+def finding_stance_html(
+    stance: FindingSourceStance,
+    *,
+    digest_issue_url: str | None = None,
+) -> str:
+    """Render an additive, XSS-safe corroboration or conflict-stance block."""
+    classification = stance.classification
+    if not isinstance(classification, str) or classification not in STANCE_LABELS:
+        raise SiteBuildError("Invalid stance classification for rendering")
+    if (
+        type(stance.independent_source_count) is not int
+        or stance.independent_source_count < 0
+    ):
+        raise SiteBuildError("Invalid independent_source_count for stance rendering")
+    normalized_digest_url = _validated_digest_issue_url(digest_issue_url)
+    label = STANCE_LABELS[classification]
+    if classification == STANCE_CONFLICTING_CLAIMS:
+        affirmative = _stance_quote_items_html(
+            stance.affirmative_claims, normalized_digest_url
+        )
+        contradicting = _stance_quote_items_html(
+            stance.contradicting_claims, normalized_digest_url
+        )
+        body = (
+            '<div class="stance-conflict-comparison">'
+            '<div class="stance-column stance-affirmative">'
+            "<strong>Affirming exploitation</strong>"
+            f"<ul>{affirmative}</ul>"
+            "</div>"
+            '<div class="stance-column stance-contradicting">'
+            "<strong>Not observed / unconfirmed</strong>"
+            f"<ul>{contradicting}</ul>"
+            "</div>"
+            "</div>"
+        )
+    elif classification == STANCE_CORROBORATED_INDEPENDENT:
+        count = stance.independent_source_count
+        body = (
+            '<p class="stance-summary">'
+            f"{count} independent publisher hosts report compatible exploitation "
+            "observations with no shared upstream advisory."
+            "</p>"
+        )
+    else:
+        if stance.shared_upstream_urls:
+            summary = (
+                "Cited articles echo a shared upstream advisory rather than "
+                "independent observations."
+            )
+        else:
+            summary = "Single-source reporting; independent corroboration not yet established."
+        body = f'<p class="stance-summary">{summary}</p>'
+    rendered = (
+        f'<div class="finding-source-stance" data-stance="{html.escape(classification)}" '
+        'role="region" aria-label="Source corroboration and stance">'
+        f'<strong class="stance-heading">{html.escape(label)}</strong>'
+        f"{body}"
+        "</div>"
+    )
+    _reject_active_content(rendered)
+    return rendered
+
+
 def _finding_reporting_html(
     finding: Finding,
     digest_issue_url: str | None,
@@ -440,6 +554,7 @@ def _finding_reporting_html(
     *,
     canonical_url: str = PUBLIC_ROOT,
     report_title: str = "SentryInsight Exploitation Report",
+    stance: FindingSourceStance | None = None,
 ) -> str:
     version_notice = (
         '<p class="vendor-guidance"><strong>Affected versions unresolved.</strong> '
@@ -464,8 +579,13 @@ def _finding_reporting_html(
     handoff = _cve_handoff_html(
         finding, canonical_url=canonical_url, report_title=report_title
     )
+    stance_html = (
+        finding_stance_html(stance, digest_issue_url=digest_issue_url)
+        if stance is not None
+        else ""
+    )
     if not finding.reporting or not digest_issue_url:
-        return version_notice + vendor + handoff + history
+        return version_notice + vendor + stance_html + handoff + history
     items = []
     for reference in finding.reporting:
         label = f"{reference.publisher} — {reference.title}"
@@ -486,6 +606,7 @@ def _finding_reporting_html(
         + "</ul>"
         + version_notice
         + vendor
+        + stance_html
         + handoff
         + history
         + "</aside>\n"
@@ -500,6 +621,7 @@ def _enhance_finding_tokens(
     *,
     canonical_url: str = PUBLIC_ROOT,
     report_title: str = "SentryInsight Exploitation Report",
+    finding_stances: Mapping[str, FindingSourceStance] | None = None,
 ) -> list[Token]:
     """Build disclosure controls and classification into the initial HTML."""
     enhanced: list[Token] = []
@@ -554,6 +676,11 @@ def _enhance_finding_tokens(
                                 (finding_notes or {}).get(finding.slug, ""),
                                 canonical_url=canonical_url,
                                 report_title=report_title,
+                                stance=(
+                                    finding_stances.get(finding.slug)
+                                    if finding_stances is not None
+                                    else None
+                                ),
                             ),
                             block=True,
                         ),
@@ -603,6 +730,7 @@ def _render_markdown(
     canonical_url: str = PUBLIC_ROOT,
     report_title: str | None = None,
     connections: _ConnectionsView | None = None,
+    finding_stances: Mapping[str, FindingSourceStance] | None = None,
 ) -> tuple[str, list[tuple[int, str, str]], str]:
     resolved_title = (
         report_title
@@ -652,6 +780,7 @@ def _render_markdown(
         finding_notes,
         canonical_url=canonical_url,
         report_title=resolved_title,
+        finding_stances=finding_stances,
     )
 
     rendered = markdown.renderer.render(tokens, markdown.options, {})
@@ -822,6 +951,7 @@ def _render_report_page(
     relative_age: bool,
     history: _HistoryView | None = None,
     connections: _ConnectionsView | None = None,
+    finding_stances: Mapping[str, FindingSourceStance] | None = None,
 ) -> str:
     digest_issue_url = artifact.digest_issue_url or emitted_origin("SentryDigest")
     # Page-level material closes the report instead of preceding it, in order:
@@ -853,6 +983,7 @@ def _render_report_page(
         canonical_url=canonical_url,
         report_title=page_title,
         connections=connections,
+        finding_stances=finding_stances,
     )
     finding_count, complete_cve_count, report_shape = _report_shape(artifact)
     metadata: dict[str, object] = {
