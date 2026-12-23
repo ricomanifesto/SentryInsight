@@ -1614,6 +1614,7 @@ def test_site_builder_generates_deterministic_llms_txt_and_alternate_links(tmp_p
         "https://sentryinsight.ricomanifesto.com/index.md",
         "https://sentryinsight.ricomanifesto.com/current-findings.json",
         "https://sentryinsight.ricomanifesto.com/reports/index.json",
+        "https://sentryinsight.ricomanifesto.com/reports/trends.json",
         "https://newsletter.ricomanifesto.com/",
         "https://sentrydigest.ricomanifesto.com/feed.xml",
         "https://grcinsight.ricomanifesto.com/index.md",
@@ -1621,6 +1622,8 @@ def test_site_builder_generates_deterministic_llms_txt_and_alternate_links(tmp_p
         "https://ricomanifesto.com/llms.txt",
     ):
         assert required_url in llms_text, required_url
+    assert "https://newsletter.ricomanifesto.com/llms.txt" not in llms_text
+    assert "https://grcinsight.ricomanifesto.com/control-trends.json" not in llms_text
     assert (
         "- [Security & GRC Notes](https://newsletter.ricomanifesto.com/): "
         "Email briefings combining active exploitation, governance shifts, and security radar."
@@ -1641,9 +1644,14 @@ def test_site_builder_generates_deterministic_llms_txt_and_alternate_links(tmp_p
     archive_html = (site / "reports" / "index.html").read_text(encoding="utf-8")
 
     llms_alt = '<link rel="alternate" type="text/plain" href="/llms.txt" title="LLM Context Index">'
+    trends_alt = (
+        '<link rel="alternate" type="application/json" href="/reports/trends.json" '
+        'title="SentryInsight 30-Day Exploitation Trends (JSON)">'
+    )
     assert llms_alt in root_html
     assert llms_alt in dated_html
     assert llms_alt in archive_html
+    assert trends_alt in archive_html
     assert '<link rel="alternate" type="text/markdown" href="/index.md"' in root_html
     assert (
         '<link rel="alternate" type="text/markdown" href="/reports/2026-08-12.md"'
@@ -1665,6 +1673,74 @@ def test_site_builder_generates_deterministic_llms_txt_and_alternate_links(tmp_p
         output_path=site,
         template_path=ROOT / "site",
     ) == ["llms.txt"]
+
+
+def test_site_builder_emits_and_checks_archive_trends_json_and_summary(tmp_path):
+    finding_a = (
+        "Gateway RCE (CVE-2026-1234)",
+        ["CVE-2026-1234"],
+        HIGH_POTENTIAL,
+        [SRC_A],
+    )
+    finding_b = (
+        "Portal Auth Bypass (CVE-2026-5678)",
+        ["CVE-2026-5678"],
+        HIGH_POTENTIAL,
+        [SRC_B],
+    )
+    site = build_history(
+        tmp_path,
+        history_report("2026-08-20", [finding_a, finding_b]),
+        {
+            "2026-07-01": history_report("2026-07-01", [finding_a]),
+            "2026-08-19": history_report("2026-08-19", [finding_a]),
+        },
+    )
+
+    trends_path = site / "reports" / "trends.json"
+    assert trends_path.is_file()
+    trends = json.loads(trends_path.read_text(encoding="utf-8"))
+    assert type(trends["schema_version"]) is int
+    assert trends["schema_version"] == 1
+    assert trends["as_of_report_date"] == "2026-08-20"
+    assert trends["corpus_report_dates"] == 3
+    assert trends["current_window"]["report_date_count"] == 2
+    assert trends["current_window"]["newly_observed_cve_count"] == 1
+    assert trends["prior_window_comparison"]["comparison_state"] == "unmeasured"
+    assert (
+        trends["prior_window_comparison"]["unmeasured_reason"]
+        == "archive_starts_within_prior_window"
+    )
+    assert trends["recurring_cves"] == [
+        {
+            "cve_id": "CVE-2026-1234",
+            "window_report_dates": 2,
+            "total_archive_dates": 3,
+            "first_reported_date": "2026-07-01",
+            "latest_reported_date": "2026-08-20",
+            "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-1234",
+        }
+    ]
+
+    archive_html = (site / "reports" / "index.html").read_text(encoding="utf-8")
+    assert 'id="archive-trends-30d"' in archive_html
+    assert 'href="trends.json"' in archive_html
+    assert 'href="../index.html#cve-2026-1234"' in archive_html
+
+    assert (
+        check_site(
+            report_path=tmp_path / "index.md",
+            output_path=site,
+            template_path=ROOT / "site",
+        )
+        == []
+    )
+    trends_path.write_text('{"schema_version": 1}\n', encoding="utf-8")
+    assert check_site(
+        report_path=tmp_path / "index.md",
+        output_path=site,
+        template_path=ROOT / "site",
+    ) == ["reports/trends.json"]
 
 
 def test_site_builder_renders_sentrysearch_cve_handoff_links_and_tap_target_css(

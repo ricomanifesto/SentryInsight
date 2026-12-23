@@ -342,6 +342,15 @@ def test_archive_page_matches_real_dated_artifacts():
         assert archive_page.count('class="archive-item"') == report_count
     assert "archiveReports = [" not in archive_page
     assert "archive artifacts tracked" not in archive_page
+    assert (
+        '<link rel="alternate" type="application/json" href="/reports/trends.json" '
+        'title="SentryInsight 30-Day Exploitation Trends (JSON)">' in archive_page
+    )
+    assert 'id="archive-trends-30d"' in archive_page
+    trends = json.loads(Path("reports/trends.json").read_text())
+    assert type(trends["schema_version"]) is int
+    assert trends["schema_version"] == 1
+    assert trends["window_days"] == 30
 
 
 def test_report_has_clean_desktop_and_mobile_section_maps():

@@ -22,6 +22,7 @@ from typing import Any, TypedDict
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
+from src.core.archive_trends import build_archive_trends
 from src.core.public_site import emitted_origin, rewrite_public_urls
 from src.core.report_artifact import (
     Action,
@@ -75,6 +76,7 @@ SITE_CACHE_ENV_VAR = "SENTRYINSIGHT_SITE_CACHE_PATH"
 DEFAULT_SITE_CACHE_PATH = REPO_ROOT / ".cache" / "site-build-v3.json"
 CACHE_CODE_DEPENDENCIES = (
     Path(__file__),
+    REPO_ROOT / "src" / "core" / "archive_trends.py",
     REPO_ROOT / "src" / "core" / "report_rendering.py",
     REPO_ROOT / "src" / "core" / "report_artifact.py",
     REPO_ROOT / "src" / "core" / "source_coverage.py",
@@ -742,6 +744,134 @@ def _archive_item_preview_html(
     return "".join(parts)
 
 
+def _archive_trends_html(current: ReportArtifact, trends: dict[str, Any]) -> str:
+    """Render the compact 30-day archive trends summary on /reports/."""
+    reference = current.report_date
+    window_days = int(trends["window_days"])
+    earliest = date.fromisoformat(str(trends["earliest_report_date"]))
+    window = trends["current_window"]
+    prior = trends["prior_window_comparison"]
+    report_dates = int(window["report_date_count"])
+    missing_count = int(window["missing_date_count"])
+    distinct_cves = int(window["distinct_cve_count"])
+    distinct_rate = window["distinct_cves_per_report_date"]
+    newly_observed = window["newly_observed_cve_count"]
+
+    coverage_value = f"{report_dates} of {window_days} UTC dates"
+    coverage_note = (
+        f"History begins {_edition_label(earliest)}; "
+        f"{missing_count} missing {_plural(missing_count, 'date')} in window."
+    )
+
+    if newly_observed is None:
+        new_value = "Unmeasured"
+        new_note = "Archive starts inside the current window; no pre-window baseline."
+    else:
+        new_count = int(newly_observed)
+        new_value = str(new_count)
+        new_note = (
+            f"{_plural(new_count, 'CVE')} first seen in this {window_days}-day window."
+        )
+
+    comparison_state = str(prior["comparison_state"])
+    if comparison_state == "unmeasured":
+        reason = str(prior["unmeasured_reason"] or "")
+        prior_value = "Unmeasured"
+        prior_note = (
+            "Archive begins inside the prior 30-day window."
+            if reason == "archive_starts_within_prior_window"
+            else "No dated reports exist in the prior 30-day window."
+        )
+    else:
+        delta = int(prior["distinct_cve_delta"])
+        rate_delta = float(prior["distinct_cves_per_report_date_delta"])
+        prior_dates = int(prior["report_date_count"])
+        prior_missing = int(prior["missing_date_count"])
+        prior_value = f"{delta:+d} CVEs ({rate_delta:+.2f}/date)"
+        if comparison_state == "partial_date_coverage":
+            prior_note = (
+                f"Partial coverage: {prior_dates} prior report "
+                f"{_plural(prior_dates, 'date')} ({prior_missing} missing)."
+            )
+        else:
+            prior_note = f"Compared with {prior_dates} prior report dates."
+
+    recurring_items: list[str] = []
+    for row in trends["recurring_cves"]:
+        cve_id = str(row["cve_id"])
+        latest_iso = str(row["latest_reported_date"])
+        latest_date = date.fromisoformat(latest_iso)
+        anchor = html.escape(cve_id.lower(), quote=True)
+        href = (
+            f"../index.html#{anchor}"
+            if latest_date == reference
+            else f"{latest_iso}.html#{anchor}"
+        )
+        win_dates = int(row["window_report_dates"])
+        total_dates = int(row["total_archive_dates"])
+        latest_label = _short_date(latest_date, reference)
+        if latest_date == reference:
+            latest_label = f"{latest_label} (current)"
+        recurring_items.append(
+            "<li>"
+            f'<a class="archive-cve" href="{href}">{html.escape(cve_id)}</a>'
+            '<span class="archive-trends-meta">'
+            f"{win_dates} {_plural(win_dates, 'date')} in {window_days}d · "
+            f"{total_dates} total · latest {html.escape(latest_label)}"
+            "</span>"
+            "</li>"
+        )
+
+    if recurring_items:
+        recurring_block = (
+            '<h3 class="archive-trends-subheading">Top recurring CVEs (30 days)</h3>'
+            f'<ul class="archive-trends-recurring">{"".join(recurring_items)}</ul>'
+        )
+    else:
+        recurring_block = (
+            '<p class="archive-trends-empty">'
+            f"No CVE appears on more than one report date in this {window_days}-day window."
+            "</p>"
+        )
+
+    rendered = (
+        '<section id="archive-trends-30d" class="archive-trends" '
+        'aria-labelledby="archive-trends-30d-heading">'
+        '<div class="archive-trends-header">'
+        '<h2 id="archive-trends-30d-heading">30-day archive summary</h2>'
+        '<a class="archive-trends-feed" href="trends.json">'
+        "Machine-readable trends (JSON)</a>"
+        "</div>"
+        '<dl class="archive-trends-stats">'
+        '<div class="archive-trends-stat">'
+        "<dt>Window coverage</dt>"
+        f"<dd><strong>{html.escape(coverage_value)}</strong>"
+        f"<span>{html.escape(coverage_note)}</span></dd>"
+        "</div>"
+        '<div class="archive-trends-stat">'
+        "<dt>Distinct CVEs (30d)</dt>"
+        f"<dd><strong>{distinct_cves}</strong>"
+        f"<span>{distinct_rate:.2f} distinct CVEs per report date.</span></dd>"
+        "</div>"
+        '<div class="archive-trends-stat">'
+        "<dt>Newly observed (30d)</dt>"
+        f"<dd><strong>{html.escape(new_value)}</strong>"
+        f"<span>{html.escape(new_note)}</span></dd>"
+        "</div>"
+        '<div class="archive-trends-stat">'
+        "<dt>Prior 30d comparison</dt>"
+        f"<dd><strong>{html.escape(prior_value)}</strong>"
+        f"<span>{html.escape(prior_note)}</span></dd>"
+        "</div>"
+        "</dl>"
+        f'<p class="archive-trends-disclosure">{html.escape(str(trends["epistemic_disclosure"]))}</p>'
+        f"{recurring_block}"
+        "</section>"
+    )
+    _reject_active_content(rendered)
+    return rendered
+
+
 def _archive_filter_html(report_count: int) -> str:
     if report_count <= 0:
         return ""
@@ -1289,6 +1419,10 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
     (reports_path / "index.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=False) + "\n"
     )
+    trends = build_archive_trends(artifact, archived_artifacts, public_root=PUBLIC_ROOT)
+    (reports_path / "trends.json").write_text(
+        json.dumps(trends, indent=2, sort_keys=False) + "\n"
+    )
     count = len(entries)
     count_label = f"{count} report{'s' if count != 1 else ''} available"
     if entries:
@@ -1308,6 +1442,7 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
             "ASSET_VERSION": asset_version,
             "REPORT_COUNT": count_label,
             "ARCHIVE_CONTEXT": archive_context,
+            "ARCHIVE_TRENDS": _archive_trends_html(artifact, trends),
             "ARCHIVE_FILTER": _archive_filter_html(count),
             "ARCHIVE_ITEMS": _archive_items(entries, archived_artifacts),
             "ARCHIVE_FILTER_EMPTY": _archive_filter_empty_html(count),
@@ -1391,6 +1526,11 @@ def _render_llms_txt(artifact: ReportArtifact, entries: Sequence[ArchiveEntry]) 
             f"- [Archive Report Manifest (JSON)]({PUBLIC_ROOT}reports/index.json): "
             "Complete index of retained dated reports with Markdown and HTML paths."
         ),
+        (
+            f"- [30-Day Exploitation Trends (JSON)]({PUBLIC_ROOT}reports/trends.json): "
+            "Longitudinal 30-day archive summary of recurring and newly observed CVEs "
+            "with explicit coverage disclosures."
+        ),
         "",
         "## Recent Archived Reports (Markdown)",
         "",
@@ -1457,6 +1597,7 @@ def _generated_paths(root: Path) -> set[Path]:
         Path("assets/vendor/DOMPURIFY-LICENSE.txt"),
         Path("reports/index.html"),
         Path("reports/index.json"),
+        Path("reports/trends.json"),
     }
     reports_path = root / "reports"
     if reports_path.exists():

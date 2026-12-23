@@ -206,6 +206,16 @@ def test_json_and_sitemap_resolve_inside_the_artifact(current, address):
         json.loads(path.read_text())
     manifest = json.loads((current.artifact_dir / "current-findings.json").read_text())
     assert manifest["report_url"] == PUBLIC_ROOT
+    trends = json.loads((current.artifact_dir / "reports" / "trends.json").read_text())
+    assert type(trends["schema_version"]) is int
+    assert trends["schema_version"] == 1
+    assert trends["as_of_report_date"] == manifest["report_date"]
+    for row in [*trends["recurring_cves"], *trends["newly_observed_cves"]]:
+        url = row["latest_report_url"]
+        assert url.startswith(PUBLIC_ROOT), url
+        path_part = url[len(PUBLIC_ROOT) :].split("#", 1)[0]
+        status, _, _ = _get(address, f"/{path_part}")
+        assert status == 200, url
     namespace = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
     locations = [
         element.text or ""

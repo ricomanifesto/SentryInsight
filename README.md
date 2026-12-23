@@ -27,7 +27,7 @@ Each published report is available as a web page and Markdown file. Older report
 
 Contents links and direct finding links open collapsed findings and focus their disclosure controls, including when revisiting the same finding.
 
-**CVE reporting history.** Each finding that names a CVE says whether the archive has reported that CVE before, with a link to the earlier finding on each report date, and the archive page lists every CVE reported on more than one date. The archive keeps one report per date, the last one published that day, so counts are report dates, not runs or days of activity. Labels are compared only within one report format; dates with no report are listed as gaps; findings without a CVE are not compared. The history describes what dated reports said, not whether a vulnerability or its risk changed.
+**CVE reporting history.** Each finding that names a CVE says whether the archive has reported that CVE before, with a link to the earlier finding on each report date, and the archive page lists every CVE reported on more than one date alongside a 30-day summary and machine-readable [`reports/trends.json`](https://sentryinsight.ricomanifesto.com/reports/trends.json) feed. The archive keeps one report per date, the last one published that day, so counts are report dates, not runs or days of activity. Labels are compared only within one report format; dates with no report are listed as gaps; findings without a CVE are not compared. The history describes what dated reports said, not whether a vulnerability or its risk changed.
 
 ## How It Works
 

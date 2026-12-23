@@ -27,6 +27,7 @@ def trees(tmp_path):
         (staged / name).write_text("next " + name)
     (staged / "reports").mkdir()
     (staged / "reports/2026-11-02.md").write_text("new archive")
+    (staged / "reports/trends.json").write_text('{"schema_version": 1}\n')
     return staged, destination
 
 
@@ -34,6 +35,7 @@ def assert_last_good(root):
     for name in CORE:
         assert (root / name).read_text() == "last good " + name
     assert not (root / "reports/2026-11-02.md").exists()
+    assert not (root / "reports/trends.json").exists()
     assert not (root / publication.JOURNAL_DIRECTORY).exists()
 
 
@@ -42,6 +44,7 @@ def test_success_promotes_report_archive_and_fingerprint_as_one_validated_set(tm
     publication.promote_artifacts(staged, root)
     assert all((root / name).read_text() == "next " + name for name in CORE)
     assert (root / "reports/2026-11-02.md").read_text() == "new archive"
+    assert (root / "reports/trends.json").read_text() == '{"schema_version": 1}\n'
     publication.ensure_no_pending_publication(root)
 
 

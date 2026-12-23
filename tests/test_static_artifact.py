@@ -539,7 +539,30 @@ def test_llms_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path
     assert llms_path.is_file()
     llms_text = llms_path.read_text(encoding="utf-8")
     assert "https://sentryinsight.ricomanifesto.com/index.md" in llms_text
+    assert "https://sentryinsight.ricomanifesto.com/reports/trends.json" in llms_text
     assert "\u2014" not in llms_text
+
+    trends_path = result.artifact_dir / "reports" / "trends.json"
+    assert trends_path.is_file()
+    trends_payload = json.loads(trends_path.read_text(encoding="utf-8"))
+    assert type(trends_payload["schema_version"]) is int
+    assert trends_payload["schema_version"] == 1
+
+    bad_trends_root = tmp_path / "bad_trends_schema"
+    (bad_trends_root / "reports").mkdir(parents=True)
+    bad_trends_bytes = b'{"schema_version": "1.0.0"}\n'
+    (bad_trends_root / "reports" / "trends.json").write_bytes(bad_trends_bytes)
+    with pytest.raises(StaticArtifactError, match="integer schema_version"):
+        _check_content_syntax(
+            bad_trends_root,
+            [
+                {
+                    "path": "reports/trends.json",
+                    "bytes": len(bad_trends_bytes),
+                    "sha256": "",
+                }
+            ],
+        )
 
     for bad_name, bad_bytes, match in (
         ("empty", b"   \n", "empty"),

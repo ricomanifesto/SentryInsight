@@ -53,9 +53,11 @@ class PublicationError(ValueError):
 def _allowed(name: str) -> bool:
     if name.startswith("reports/") and is_edition_source(name.removeprefix("reports/")):
         return True
-    return name in CORE | ASSETS | {"reports/index.json", "reports/index.html"} or bool(
-        re.fullmatch(r"reports/\d{4}-\d{2}-\d{2}\.(?:md|html)", name)
-    )
+    return name in CORE | ASSETS | {
+        "reports/index.json",
+        "reports/index.html",
+        "reports/trends.json",
+    } or bool(re.fullmatch(r"reports/\d{4}-\d{2}-\d{2}\.(?:md|html)", name))
 
 
 def _safe_path(root: Path, name: str) -> Path:

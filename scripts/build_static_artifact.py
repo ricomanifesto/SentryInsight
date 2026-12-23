@@ -328,11 +328,18 @@ def _check_content_syntax(root: Path, inventory: list[dict[str, object]]) -> Non
                 ) from None
         else:
             try:
-                json.loads(text)
+                parsed = json.loads(text)
             except ValueError as error:
                 raise StaticArtifactError(
                     f"{relative_path} is not valid JSON: {error}"
                 ) from None
+            if relative_path == "reports/trends.json" and (
+                not isinstance(parsed, dict)
+                or type(parsed.get("schema_version")) is not int
+            ):
+                raise StaticArtifactError(
+                    "reports/trends.json must carry an integer schema_version"
+                )
 
 
 def _fsync_directory(directory: Path) -> None:

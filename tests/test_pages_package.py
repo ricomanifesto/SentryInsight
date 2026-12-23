@@ -34,6 +34,13 @@ def test_pages_package_contains_only_finished_public_artifacts(tmp_path):
     assert not list(output_path.rglob("*.yaml"))
     assert not list(output_path.rglob("package*.json"))
 
+    import json
+
+    trends = json.loads((output_path / "reports" / "trends.json").read_text())
+    assert type(trends["schema_version"]) is int
+    assert trends["schema_version"] == 1
+    assert trends["window_days"] == 30
+
 
 def test_pages_package_rebuilds_deterministically_without_template_placeholders(
     tmp_path,

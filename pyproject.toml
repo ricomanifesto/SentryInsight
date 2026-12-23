@@ -72,6 +72,7 @@ cache_dir = "/dev/null"
 # and publication boundaries.
 files = [
     "src/control_plane/admission.py",
+    "src/core/archive_trends.py",
     "src/core/article_policy.py",
     "src/core/content_fingerprint.py",
     "src/core/digest_bundle.py",

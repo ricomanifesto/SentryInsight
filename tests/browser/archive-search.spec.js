@@ -276,6 +276,7 @@ for (const viewport of [
     const checkLayout = async () => {
       const metrics = await page.evaluate(() => {
         const selectors = [
+          "#archive-trends-30d",
           ".archive-filter",
           "#archive-search",
           "#archive-severity",
@@ -305,3 +306,51 @@ for (const viewport of [
     expect(failures).toEqual([]);
   });
 }
+
+test("renders 30-day archive summary and serves machine-readable trends.json", async ({
+  page,
+  request,
+}) => {
+  const failures = collectPageFailures(page);
+  const trendsResponse = await request.get("/reports/trends.json");
+  expect(trendsResponse.ok()).toBeTruthy();
+  const trends = await trendsResponse.json();
+  expect(trends.schema_version).toBe(1);
+  expect(trends.window_days).toBe(30);
+
+  await page.goto("/reports/");
+  const section = page.getByRole("region", { name: "30-day archive summary" });
+  await expect(section).toBeVisible();
+  await expect(section.locator('a[href="trends.json"]')).toBeVisible();
+
+  const recurringLinks = await section
+    .locator(".archive-trends-recurring a.archive-cve")
+    .evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  expect(recurringLinks.length).toBe(trends.recurring_cves.length);
+  for (const href of recurringLinks) {
+    const [targetPath, anchor] = href.split("#");
+    const response = await request.get(new URL(targetPath, page.url()).toString());
+    expect(response.ok(), href).toBeTruthy();
+    expect(await response.text(), href).toContain(`id="${anchor}"`);
+  }
+
+  for (const theme of ["light", "dark"]) {
+    if (theme === "dark") {
+      await page.locator("#theme-toggle").click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    }
+    expect(
+      await contrastRatio(page, "#archive-trends-30d-heading", ".archive-trends"),
+      `${theme} trends heading`,
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      await contrastRatio(page, ".archive-trends-disclosure", ".archive-trends"),
+      `${theme} trends disclosure`,
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      await contrastRatio(page, ".archive-trends-stat dd strong", ".archive-trends-stat"),
+      `${theme} trends stat value`,
+    ).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(failures).toEqual([]);
+});
