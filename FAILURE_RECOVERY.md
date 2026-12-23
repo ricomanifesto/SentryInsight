@@ -64,13 +64,19 @@ the store as well as the client, so a restart cannot skip the wait. Local caller
 without production admission use a shared in-process budget; this is not a claim
 of durable, cross-process protection for local development.
 
-The CI entrypoint refuses to generate without the durable admission route. A new
-workflow run does not release an uncertain prior invocation. Existing admission
-recovery and explicit readmission rules remain unchanged. A trusted operator
-readmission can create a new admitted episode, retaining all older reservations;
-ordinary restarts cannot. Diagnostic advice alone
-cannot bypass them. There is no additional workflow retry loop or scheduled
-recovery controller.
+The CI entrypoint requires durable admission. For the default Super VL plan,
+a confirmed 429 or 503 can spend up to $0.24 on one paid backup. The attempt
+digest binds the model, provider restrictions, pricing, reasoning and reserved
+amount. An unanswered or truncated paid request never gets another send.
+A missing or inconsistent usage receipt leaves spend uncertain.
+
+While the current plan permits paid generation, subsequent runs hold an
+unresolved invocation until a bound report is recovered or an operator explicitly
+readmits it. Check the previous report and provider billing before setting
+`readmit=true` on a manual run. Readmission starts a new episode and retains
+older reservations. Free-only report plans still readmit automatically, so
+reconcile outstanding charges before switching to one. Triage and verification
+have separate budgets.
 
 ## Informed repair
 
@@ -128,7 +134,7 @@ bounded repair, which never reopens that episode:
 | Wait exceeds 30 seconds | Defer for review; no early retry or automatic restart |
 | Read/write timeout, interrupted response, bare transient status, malformed HTTP 200, conflicting response metadata | Hold for reconciliation; no automatic replay |
 | Authentication/payment/configuration error or wrong resolved model | Stop for repair; no provider, credential or price fallback |
-| Output limit (`finish_reason=length`) | Reject partial output; allow at most one bounded recovery attempt (raising `max_tokens` to the free route's 131,072 ceiling without tightening reasoning) within the same three-attempt and wall-clock budgets, then preserve last-good output and advise `repair_required` |
+| Output limit (`finish_reason=length`) | Reject partial output and stop for a paid backup. For free routes, allow at most one bounded recovery attempt (raising `max_tokens` to the free route's 131,072 ceiling without tightening reasoning) within the same three-attempt and wall-clock budgets, then preserve last-good output and advise `repair_required` |
 | Repairable evidence, content or artifact validation failure | Informed repair as above, then full revalidation; omit and disclose a finding that stays invalid when at least `min_findings` remain, except after unanswered repair attempts; otherwise preserve last-good output |
 | Identity, integrity or site-safety failure | Fail fast without repair or omission; preserve last-good output |
 | Ambiguous source evidence | Preserve the existing explicit source-review state and coverage |

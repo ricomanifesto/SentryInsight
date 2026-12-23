@@ -71,13 +71,11 @@ The default model is set in `config/config.json`; `SENTRYINSIGHT_MODEL` override
 
 ### Backup model for report generation
 
-With the default Super VL primary, direct OpenRouter generation uses `openrouter/z-ai/glm-5.3:free` as a backup. GLM uses low reasoning effort unless you set an explicit reasoning token limit. A custom primary keeps single-model retries by default.
+With `SENTRYINSIGHT_FALLBACK_MODEL` blank or unset, free Super VL can switch once to `deepseek/deepseek-v4.1-flash-1214` on OpenRouter. This text-only request requires DigitalOcean, zero data retention, no data collection, low reasoning effort and no provider fallback.
 
-Set `SENTRYINSIGHT_FALLBACK_MODEL` in the environment or as a generation workflow repository variable. An unset or blank value uses the defaults above. Set it to `off` to disable switching or specify a distinct `openrouter/<publisher>/<model>:free` route that supports the full input and output budgets. Both routes must be named free models. Invalid pairs stop before the report request.
+The **$0.24 local cap per admitted report** covers 1,048,576 input and up to 131,072 output tokens at $0.15 and $0.60 per million respectively. Switching requires matching HTTP and provider codes of 429 or 503 and shares the three-attempt limit and deadline. The client verifies model, provider, completion, usage and cost. It never retries a paid send. Missing receipts leave charges unknown. See [recovery and manual readmission](FAILURE_RECOVERY.md).
 
-The client switches once only when the HTTP status and integer provider error code both say 429 or both say 503, with no conflicting response details. It honors the retry delay, shares the original three-attempt limit and deadline, and enforces zero prices on both models. A rejection on the alternate stops the run. Truncated output can still use the existing recovery on the same model. Lost acknowledgements, model mismatches and validation failures never trigger a switch.
-
-The admission digest binds both routes, reasoning settings and the recovery limit. A completed report request records the requested and resolved models. A new run starts with the primary. Triage, paid verification, repair and local OpenCode use their existing routes.
+Set the environment or workflow variable to `off` for single-model retries or name a distinct free backup such as `openrouter/z-ai/glm-5.3:free`. Explicit paid backups are rejected. Custom primaries default to single-model retries. Triage, verification, repair and local OpenCode use separate routes.
 
 To use a local OpenCode server instead, leave `OPENROUTER_API_KEY` unset:
 

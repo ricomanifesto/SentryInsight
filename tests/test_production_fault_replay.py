@@ -144,31 +144,45 @@ def test_global_cap_with_no_repair_response_does_not_drop_a_finding(monkeypatch)
 
 
 @pytest.mark.parametrize(
-    "phases,budgets,wait,error_class",
+    "fallback,phases,budgets,wait,error_class",
     [
-        (("transient", "length", "valid"), (96000, 96000, 131072), 1.0, None),
-        (("length", "transient", "valid"), (96000, 131072, 131072), 2.0, None),
+        (fallback, *scenario)
+        for fallback in ("off", "openrouter/z-ai/glm-5.3:free")
+        for scenario in [
+            (("transient", "length", "valid"), (96000, 96000, 131072), 1.0, None),
+            (("length", "transient", "valid"), (96000, 131072, 131072), 2.0, None),
+            (
+                ("transient", "length", "length"),
+                (96000, 96000, 131072),
+                1.0,
+                "model_output_limit_exceeded",
+            ),
+            (
+                ("transient", "length", "transient"),
+                (96000, 96000, 131072),
+                1.0,
+                "model_provider_unavailable",
+            ),
+            (
+                ("transient", "length", "uncertain"),
+                (96000, 96000, 131072),
+                1.0,
+                "model_request_failed",
+            ),
+        ]
+    ]
+    + [
+        (None, ("transient", "valid"), (96000, 96000), 1.0, None),
         (
-            ("transient", "length", "length"),
-            (96000, 96000, 131072),
+            None,
+            ("transient", "length"),
+            (96000, 96000),
             1.0,
             "model_output_limit_exceeded",
         ),
-        (
-            ("transient", "length", "transient"),
-            (96000, 96000, 131072),
-            1.0,
-            "model_provider_unavailable",
-        ),
-        (
-            ("transient", "length", "uncertain"),
-            (96000, 96000, 131072),
-            1.0,
-            "model_request_failed",
-        ),
+        (None, ("length", "transient", "valid"), (96000, 131072, 131072), 2.0, None),
     ],
 )
-@pytest.mark.parametrize("fallback", ["off", None], ids=["single", "default"])
 def test_transient_and_output_ceiling_keep_shared_request_cap_and_last_good(
     monkeypatch, tmp_path, caplog, phases, budgets, wait, error_class, fallback
 ):
@@ -200,6 +214,7 @@ def test_transient_and_output_ceiling_keep_shared_request_cap_and_last_good(
         if phase == "transient":
             return httpx.Response(503, json={"error": {"code": 503}})
         split = phase == "length"
+        completion = payload["max_tokens"] if split else 510
         return httpx.Response(
             200,
             json={
@@ -214,7 +229,18 @@ def test_transient_and_output_ceiling_keep_shared_request_cap_and_last_good(
                         },
                     }
                 ],
-                "usage": {"completion_tokens": payload["max_tokens"] if split else 510},
+                "provider": (
+                    "DigitalOcean"
+                    if payload["model"].startswith("deepseek/")
+                    else "Nvidia"
+                ),
+                "usage": {
+                    "prompt_tokens": 1000,
+                    "completion_tokens": completion,
+                    "total_tokens": 1000 + completion,
+                    "is_byok": False,
+                    "cost": 0.0004 if payload["model"].startswith("deepseek/") else 0,
+                },
             },
         )
 
@@ -245,6 +271,13 @@ def test_transient_and_output_ceiling_keep_shared_request_cap_and_last_good(
     if fallback is None and phases[0] == "transient":
         assert [p["model"] for p in outbound] == [
             primary,
+            "deepseek/deepseek-v4.1-flash-1214",
+        ]
+        assert outbound[1]["provider"]["zdr"] is True
+        assert outbound[1]["reasoning"] == {"effort": "low"}
+    elif fallback != "off" and phases[0] == "transient":
+        assert [p["model"] for p in outbound] == [
+            primary,
             "z-ai/glm-5.3:free",
             "z-ai/glm-5.3:free",
         ]
@@ -252,11 +285,12 @@ def test_transient_and_output_ceiling_keep_shared_request_cap_and_last_good(
     else:
         assert [p["model"] for p in outbound] == [primary] * 3
         assert all("reasoning" not in p for p in outbound)
-    assert outbound[0]["messages"] == outbound[1]["messages"] == outbound[2]["messages"]
+    assert all(p["messages"] == outbound[0]["messages"] for p in outbound)
+    assert all(not p["provider"]["allow_fallbacks"] for p in outbound)
     assert all(
-        not p["provider"]["allow_fallbacks"]
-        and all(price == 0 for price in p["provider"]["max_price"].values())
+        all(price == 0 for price in p["provider"]["max_price"].values())
         for p in outbound
+        if p["model"].endswith(":free")
     )
     sleep.assert_awaited_once_with(wait)
     assert "UNVERIFIED_PARTIAL_MARKER" not in caplog.text

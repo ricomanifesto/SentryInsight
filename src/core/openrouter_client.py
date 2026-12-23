@@ -11,13 +11,15 @@ import re
 import time
 from collections.abc import Mapping
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from email.utils import parsedate_to_datetime
 from typing import Any, Callable
 
 import httpx
 
 from .attempt_budget import AttemptBudget, MemoryAttemptBudget
-from .model_config import DEFAULT_FALLBACK_MODEL, DEFAULT_MODEL
+from .model_config import uses_paid_backup
+from .report_backup import BACKUP_MODEL, reserve_backup, valid_backup_usage
 from .model_route_provenance import ModelRouteObservation, ModelRoutePurpose
 from .opencode_client import ModelSelection
 from .retry_policy import MAX_ATTEMPTS, MAX_RETRY_DELAY, retry_decision
@@ -111,16 +113,12 @@ class OpenRouterOutputLimitExceeded(OpenRouterError):
     """Provider returned partial output after reaching the output limit."""
 
 
-def _free_alternate(primary: str, configured: str | None) -> str | None:
-    """Require two different named free routes before reserving any sends."""
-    # Only the report builder supplies a setting. A blank workflow variable
-    # inherits the production pair once the actual primary is known.
-    if configured is None or configured.lower() == "off":
+def _report_alternate(primary: str, configured: str | None) -> str | None:
+    """Explicit alternate settings remain limited to distinct free routes."""
+    if uses_paid_backup(f"openrouter/{primary}", configured):
+        return BACKUP_MODEL
+    if not configured or configured.lower() == "off":
         return None
-    if not configured:
-        if f"openrouter/{primary}" != DEFAULT_MODEL:
-            return None
-        configured = DEFAULT_FALLBACK_MODEL
     alternate = configured.removeprefix("openrouter/")
     if (
         alternate == configured
@@ -165,11 +163,16 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _check_free_response(response: httpx.Response, model: str) -> None:
+def _check_routed_response(
+    response: httpx.Response, model: str, max_tokens: int
+) -> None:
     """Validate the whole envelope before trusting text or a truncation signal."""
+    paid = model == BACKUP_MODEL
     try:
-        body = response.json(object_pairs_hook=_unique_object)
-    except ValueError:
+        body = response.json(
+            object_pairs_hook=_unique_object, parse_float=Decimal if paid else float
+        )
+    except (ValueError, InvalidOperation):
         raise OpenRouterError("Ambiguous OpenRouter response") from None
     if not response.is_success or not isinstance(body, dict) or "error" in body:
         # Normal error classification still owns the rejection and retry policy.
@@ -182,21 +185,42 @@ def _check_free_response(response: httpx.Response, model: str) -> None:
         )
     usage = body.get("usage", {})
     choices = body.get("choices")
-    if (
-        response.status_code != 200
-        or not isinstance(usage, dict)
+    if paid:
+        if not valid_backup_usage(body, max_tokens):
+            raise OpenRouterError("Unverified paid report usage or provider")
+    elif (
+        not isinstance(usage, dict)
         or type(usage.get("cost", 0)) not in (int, float)
         or usage.get("cost", 0) != 0
+    ):
+        raise OpenRouterError("Invalid free report response")
+    if (
+        response.status_code != 200
         or not isinstance(choices, list)
         or len(choices) != 1
         or not isinstance(choices[0], dict)
     ):
-        raise OpenRouterError("Invalid free report response")
+        raise OpenRouterError("Invalid report response")
     choice = choices[0]
     message = choice.get("message")
     reason = choice.get("finish_reason")
     if not isinstance(message, dict) or reason not in ("stop", "length"):
-        raise OpenRouterError("Unconfirmed free report completion")
+        raise OpenRouterError("Unconfirmed report completion")
+    if paid and (
+        message.get("role", "assistant") != "assistant"
+        or any(
+            part.get(field) is not None
+            for part in (body, choice, message)
+            for field in (
+                "tool_calls",
+                "function_call",
+                "images",
+                "audio",
+                "attachments",
+            )
+        )
+    ):
+        raise OpenRouterError("Invalid paid report content")
     native_reasons = (
         (None, "stop", "end_turn", "STOP")
         if reason == "stop"
@@ -214,7 +238,7 @@ def _check_free_response(response: httpx.Response, model: str) -> None:
         or "content_filter" in part
         for part in (body, choice, message)
     ):
-        raise OpenRouterError("Unconfirmed free report completion")
+        raise OpenRouterError("Unconfirmed report completion")
 
 
 class OpenRouterClient:
@@ -393,10 +417,11 @@ class OpenRouterClient:
             max_tokens=current_max_tokens,
             reasoning=current_reasoning,
         )
-        alternate = _free_alternate(model.model_id, self.fallback_model)
-        # Reserve one logical request. Both routes share the exact same prompt,
-        # price guards and output limits. Preserve single-route receipt identity.
+        alternate = _report_alternate(model.model_id, self.fallback_model)
+        # Reserve one logical request. Bind all paid terms before the first
+        # send and preserve existing single-route and explicit free identities.
         identity = payload
+        backup = None
         alternate_reasoning: dict[str, Any] | None = current_reasoning
         if alternate:
             identity = {
@@ -408,9 +433,19 @@ class OpenRouterClient:
                     else None
                 ),
             }
-            if (
-                f"openrouter/{alternate}" == DEFAULT_FALLBACK_MODEL
-                and current_reasoning is None
+            if alternate == BACKUP_MODEL:
+                if (
+                    self.base_url != OPENROUTER_BASE_URL
+                    or type(system_prompt) is not str
+                    or type(user_prompt) is not str
+                ):
+                    raise ValueError(
+                        "Paid backup requires direct OpenRouter text requests"
+                    )
+                backup = reserve_backup(current_max_tokens)
+                identity["paid_backup"] = backup
+            if backup or (
+                alternate == "z-ai/glm-5.3:free" and current_reasoning is None
             ):
                 alternate_reasoning = {"effort": "low"}
                 identity["alternate_reasoning"] = alternate_reasoning
@@ -513,7 +548,9 @@ class OpenRouterClient:
                             request_state="not_sent" if unsent else "uncertain",
                         ) from None
                     if alternate:
-                        _check_free_response(response, payload["model"])
+                        _check_routed_response(
+                            response, payload["model"], current_max_tokens
+                        )
                     self.last_request.update(
                         http_status=response.status_code,
                         usage=self._usage(response),
@@ -544,6 +581,7 @@ class OpenRouterClient:
                     min_recovery = min(MIN_RECOVERY_TIMEOUT_SECONDS, self.timeout)
                     can_recover = (
                         self.output_limit_recovery
+                        and not (backup and payload["model"] == alternate)
                         and not output_limit_recovered
                         and attempt < self.max_attempts
                     )
@@ -700,6 +738,9 @@ class OpenRouterClient:
                         max_tokens=current_max_tokens,
                         reasoning=current_reasoning,
                     )
+                    if backup:
+                        client.cookies.clear()
+                        payload["provider"] = backup["provider"]
 
     def _log_usage(self) -> None:
         """One bounded line per response: token counts, latency and cap headroom.

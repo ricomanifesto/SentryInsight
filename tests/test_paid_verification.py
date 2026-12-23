@@ -680,7 +680,8 @@ def test_expiry_during_triage_claim_stops_the_post(setup):
 @pytest.mark.parametrize(
     "paid_run,event,ref,attempt,requested,expected",
     [
-        ("false", "schedule", "refs/heads/main", "1", "false", "true"),
+        ("false", "schedule", "refs/heads/main", "1", "false", "false"),
+        ("false", "workflow_dispatch", "refs/heads/main", "1", "true", "true"),
         ("true", "workflow_dispatch", "refs/heads/main", "1", "false", "false"),
         ("true", "schedule", "refs/heads/main", "1", "false", None),
         ("true", "workflow_dispatch", "refs/heads/other", "1", "false", None),
@@ -688,9 +689,12 @@ def test_expiry_during_triage_claim_stops_the_post(setup):
         ("true", "workflow_dispatch", "refs/heads/main", "1", "true", None),
     ],
 )
+@pytest.mark.parametrize("fallback", ["", "  ", "off", "openrouter/example/other:free"])
 def test_actual_admission_shell_guard_keeps_paid_intent_separate(
-    paid_run, event, ref, attempt, requested, expected
+    paid_run, event, ref, attempt, requested, expected, fallback
 ):
+    if paid_run == "false" and fallback.strip():
+        expected = "true"
     source = (ROOT / ".github/workflows/generate-report.yml").read_text()
     start = source.index('          if [ "${PAID_VERIFICATION:-false}"')
     finish = source.index("          node publication/cli.js admit", start)
@@ -704,6 +708,7 @@ def test_actual_admission_shell_guard_keeps_paid_intent_separate(
             "GITHUB_REF": ref,
             "GITHUB_RUN_ATTEMPT": attempt,
             "READMIT": requested,
+            "SENTRYINSIGHT_FALLBACK_MODEL": fallback,
             "GENERATION_MODEL": "openrouter/nvidia/nemotron-3.5-super-vl:free",
         },
         capture_output=True,

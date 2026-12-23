@@ -37,17 +37,17 @@ def admit_step():
     return workflow[start : workflow.index("\n      - name:", start + 1)]
 
 
-def test_free_route_failures_never_block_the_next_generation():
+def test_admission_checks_the_complete_generation_route():
     step = admit_step()
     assert "GENERATION_MODEL: ${{ vars.SENTRYINSIGHT_MODEL ||" in step
-    assert 'case "$GENERATION_MODEL" in *:free) READMIT=true ;; esac' in step
-    assert step.index("READMIT=true ;; esac") < step.index(
-        "node publication/cli.js admit"
+    assert (
+        "SENTRYINSIGHT_FALLBACK_MODEL: ${{ vars.SENTRYINSIGHT_FALLBACK_MODEL }}" in step
     )
+    assert step.index("can_auto_readmit") < step.index("node publication/cli.js admit")
     assert '--readmit "$READMIT"' in step
 
 
-def test_optional_alternate_is_only_passed_to_generation():
+def test_optional_alternate_is_only_passed_to_admission_and_generation():
     workflow = (ROOT / ".github/workflows/generate-report.yml").read_text()
     generation = workflow.split("      - name: Generate exploitation report", 1)[
         1
@@ -56,4 +56,4 @@ def test_optional_alternate_is_only_passed_to_generation():
         "SENTRYINSIGHT_FALLBACK_MODEL: ${{ vars.SENTRYINSIGHT_FALLBACK_MODEL }}"
         in generation
     )
-    assert workflow.count("vars.SENTRYINSIGHT_FALLBACK_MODEL") == 1
+    assert workflow.count("vars.SENTRYINSIGHT_FALLBACK_MODEL") == 2

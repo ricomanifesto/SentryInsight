@@ -1132,6 +1132,7 @@ PRIMARY = FREE_MODEL.removeprefix("openrouter/")
 ALTERNATE = "example/secondary:free"
 SUPER_VL = "openrouter/nvidia/nemotron-3.5-super-vl:free"
 GLM = "z-ai/glm-5.3:free"
+PAID = "deepseek/deepseek-v4.1-flash-1214"
 
 
 def routed_client(
@@ -1213,8 +1214,7 @@ def test_free_report_switches_only_inside_existing_budget(
     assert [item["model"] for item in fresh_sends] == [PRIMARY]
 
 
-@pytest.mark.parametrize("setting", [None, "", "  "])
-def test_default_backup_and_recovery_share_the_resolved_plan(monkeypatch, setting):
+def test_explicit_free_backup_and_recovery_share_the_resolved_plan(monkeypatch):
     partial = httpx.Response(
         200,
         json={
@@ -1223,7 +1223,10 @@ def test_default_backup_and_recovery_share_the_resolved_plan(monkeypatch, settin
         },
     )
     client, sends = routed_client(
-        monkeypatch, [503, partial, None], alternate=setting, recovery_max_tokens=8000
+        monkeypatch,
+        [503, partial, None],
+        alternate=f"openrouter/{GLM}",
+        recovery_max_tokens=8000,
     )
     assert run_report(client, SUPER_VL) == "Complete"
     primary, backup, recovery = sends
@@ -1240,22 +1243,266 @@ def test_default_backup_and_recovery_share_the_resolved_plan(monkeypatch, settin
     }
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
     assert client.last_request["request_sha256"] == hashlib.sha256(encoded).hexdigest()
-    explicit, _ = routed_client(
-        monkeypatch, [None], alternate=f"openrouter/{GLM}", recovery_max_tokens=8000
-    )
-    assert run_report(explicit, SUPER_VL) == "Complete"
-    assert (
-        client.last_request["request_sha256"] == explicit.last_request["request_sha256"]
-    )
 
 
-def test_default_backup_preserves_explicit_reasoning_limit(monkeypatch):
+def test_explicit_free_backup_preserves_explicit_reasoning_limit(monkeypatch):
     client, sends = routed_client(
-        monkeypatch, [429, None], alternate=None, reasoning_max_tokens=1200
+        monkeypatch,
+        [429, None],
+        alternate=f"openrouter/{GLM}",
+        reasoning_max_tokens=1200,
     )
     assert run_report(client, SUPER_VL) == "Complete"
     assert sends[1] == {**sends[0], "model": GLM}
     assert sends[1]["reasoning"] == {"max_tokens": 1200}
+
+
+def paid_body():
+    return {
+        "model": PAID,
+        "provider": "DigitalOcean",
+        "usage": {
+            "prompt_tokens": 10000,
+            "completion_tokens": 1000,
+            "total_tokens": 11000,
+            "is_byok": False,
+            "cost": 0.0021,
+            "completion_tokens_details": {"reasoning_tokens": 40},
+            "prompt_tokens_details": {"cached_tokens": 0},
+            "server_tool_use": {"web_search_requests": 0},
+        },
+        "choices": [
+            {
+                "finish_reason": "stop",
+                "message": {"role": "assistant", "content": "Complete"},
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize("setting,code", [(None, 429), ("", 503), ("  ", 503)])
+def test_default_backup_is_one_pinned_text_request(monkeypatch, setting, code):
+    client, sends = routed_client(
+        monkeypatch, [code, httpx.Response(200, json=paid_body())], alternate=setting
+    )
+    snapshots = []
+    client.on_request = lambda value: snapshots.append(value.copy())
+    assert run_report(client, SUPER_VL) == "Complete"
+    primary, backup = sends
+    assert primary["model"] == SUPER_VL.removeprefix("openrouter/")
+    assert primary["provider"]["max_price"] == dict(
+        prompt=0, completion=0, request=0, image=0
+    )
+    assert backup == {
+        "model": PAID,
+        "messages": primary["messages"],
+        "max_tokens": 4000,
+        "reasoning": {"effort": "low"},
+        "provider": {
+            "only": ["digitalocean"],
+            "allow_fallbacks": False,
+            "require_parameters": True,
+            "data_collection": "deny",
+            "zdr": True,
+            "max_price": {"prompt": 0.15, "completion": 0.60, "request": 0, "image": 0},
+        },
+    }
+    assert len({s["request_sha256"] for s in snapshots}) == 1
+    assert [s["state"] for s in snapshots] == [
+        "reserved",
+        "retryable_rejection",
+        "reserved",
+        "response_received",
+    ]
+    assert client.last_route_observation().actual_model == PAID
+    assert client.last_request["usage"]["cost"] == 0.0021
+    identity = {
+        "payload": primary,
+        "alternate_model": PAID,
+        "alternate_reasoning": backup["reasoning"],
+        "paid_backup": {
+            "provider": backup["provider"],
+            "input_limit": 1048576,
+            "reserved_usd": "0.1596864",
+            "cap_usd": "0.24",
+        },
+        "recovery_max_tokens": None,
+    }
+    encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
+    assert client.last_request["request_sha256"] == hashlib.sha256(encoded).hexdigest()
+    explicit, _ = routed_client(monkeypatch, [None], alternate=f"openrouter/{GLM}")
+    assert run_report(explicit, SUPER_VL) == "Complete"
+    assert (
+        client.last_request["request_sha256"] != explicit.last_request["request_sha256"]
+    )
+
+
+@pytest.mark.parametrize("tool_cost", [0, None])
+def test_standard_paid_usage_breakdown_is_not_an_additional_charge(
+    monkeypatch, tool_cost
+):
+    body = paid_body()
+    body["provider"] = "digitalocean"
+    body["usage"]["cost_details"] = {
+        "upstream_inference_cost": 0.0021,
+        "upstream_inference_prompt_cost": 0.0015,
+        "upstream_inference_completions_cost": 0.0006,
+        "server_tool_cost": tool_cost,
+    }
+    client, _ = routed_client(
+        monkeypatch, [503, httpx.Response(200, json=body)], alternate=None
+    )
+    assert run_report(client, SUPER_VL) == "Complete"
+
+
+@pytest.mark.parametrize("cost", [0, 0.1, 0.2359296])
+def test_full_paid_reservation_and_discounted_usage(monkeypatch, cost):
+    body = paid_body()
+    body["usage"].update(
+        prompt_tokens=1048576, completion_tokens=131072, total_tokens=1179648, cost=cost
+    )
+    client, sends = routed_client(
+        monkeypatch, [429, httpx.Response(200, json=body)], alternate=None
+    )
+    client.max_tokens = 131072
+    assert run_report(client, SUPER_VL) == "Complete"
+    assert sends[1]["max_tokens"] == 131072
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("max_tokens", 131073),
+        ("max_tokens", 0),
+        ("max_tokens", 4000.0),
+        ("max_tokens", True),
+        ("base_url", "https://example.test/api/v1"),
+        ("base_url", "https://openrouter.ai/api/v1/other"),
+        ("fallback_model", f"openrouter/{PAID}"),
+    ],
+)
+def test_unsafe_paid_plan_rejected_before_reservation(monkeypatch, field, value):
+    client, sends = routed_client(monkeypatch, [503, None], alternate=None)
+    setattr(client, field, value)
+    with pytest.raises(ValueError):
+        run_report(client, SUPER_VL)
+    assert sends == []
+    assert client.attempt_budget.attempt == 0
+
+
+@pytest.mark.parametrize(
+    "path,value",
+    [
+        ("provider", "Other"),
+        ("provider", None),
+        ("model", PAID + ":free"),
+        ("usage", None),
+        ("usage.is_byok", True),
+        ("usage.is_byok", None),
+        ("usage.is_byok", 0),
+        ("usage.cost", None),
+        ("usage.cost", True),
+        ("usage.cost", "0"),
+        ("usage.cost", -1),
+        ("usage.cost", 0.00210001),
+        ("usage.cost", 0.241),
+        ("usage.cost", float("nan")),
+        ("usage.cost", float("inf")),
+        ("usage.total_tokens", None),
+        ("usage.total_tokens", 11000.0),
+        ("usage.total_tokens", 1000),
+        ("usage.prompt_tokens", True),
+        ("usage.prompt_tokens", 0),
+        ("usage.completion_tokens", "1000"),
+        ("usage.completion_tokens", 1000.0),
+        ("usage.completion_tokens_details.reasoning_tokens", 1001),
+        ("usage.prompt_tokens_details.cached_tokens", 10001),
+        ("usage.server_tool_use.web_search_requests", 1),
+        ("usage.cost_details", {"web_search": 0.0001}),
+        ("usage.tool_cost", 0.001),
+        ("usage.cost_details", {"server_tool_cost": 0.0001}),
+        ("usage.cost_details", {"upstream_inference_cost": 0.0022}),
+        ("usage.cost_details", {"upstream_inference_prompt_cost": 0.0016}),
+        ("usage.cost_details", {"upstream_inference_completions_cost": 0.0007}),
+        (
+            "usage.cost_details",
+            {
+                "upstream_inference_cost": 0.001,
+                "upstream_inference_prompt_cost": 0.0015,
+                "upstream_inference_completions_cost": 0.0006,
+            },
+        ),
+        ("choices.0.message.tool_calls", [{"name": "unwanted"}]),
+        ("choices.0.message.content", "   "),
+        ("choices.0.message.refusal", "denied"),
+        ("choices.0.finish_reason", "length"),
+        ("choices.0.native_finish_reason", "content_filter"),
+    ],
+)
+def test_paid_receipt_failure_is_terminal(monkeypatch, path, value):
+    body = paid_body()
+    target = body
+    *parents, key = path.split(".")
+    for parent in parents:
+        target = target[int(parent)] if parent.isdigit() else target[parent]
+    if value is None:
+        del target[key]
+    else:
+        target[key] = value
+    response = httpx.Response(200, content=json.dumps(body).encode())
+    assert_paid_failure_held(monkeypatch, response)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        429,
+        503,
+        httpx.ReadTimeout("unknown"),
+        httpx.ConnectError("unsent"),
+        httpx.Response(200, content=b'{"model":"a","model":"b"}'),
+    ],
+)
+def test_paid_transport_failure_is_terminal(monkeypatch, failure):
+    assert_paid_failure_held(monkeypatch, failure)
+
+
+def assert_paid_failure_held(monkeypatch, failure):
+    from src.core.attempt_budget import AttemptBudgetError
+
+    client, sends = routed_client(
+        monkeypatch, [503, failure, None], alternate=None, recovery_max_tokens=8000
+    )
+    with pytest.raises(OpenRouterError):
+        run_report(client, SUPER_VL)
+    assert [p["model"] for p in sends] == [SUPER_VL.removeprefix("openrouter/"), PAID]
+    assert client.last_generation is None
+    restarted, more = routed_client(
+        monkeypatch, [None], alternate=None, recovery_max_tokens=8000
+    )
+    restarted.attempt_budget = client.attempt_budget
+    with pytest.raises(AttemptBudgetError):
+        run_report(restarted, SUPER_VL)
+    assert more == []
+
+
+@pytest.mark.parametrize("prompt,completion", [(1048577, 100), (1000, 4001)])
+def test_paid_usage_must_fit_reserved_token_limits(monkeypatch, prompt, completion):
+    body = paid_body()
+    body["usage"].update(
+        prompt_tokens=prompt,
+        completion_tokens=completion,
+        total_tokens=prompt + completion,
+        cost=0,
+    )
+    assert_paid_failure_held(monkeypatch, httpx.Response(200, json=body))
+
+
+def test_direct_client_without_report_plan_never_opts_in(monkeypatch):
+    client, sends = routed_client(monkeypatch, [503, None], alternate=None)
+    client.fallback_model = None
+    assert run_report(client, SUPER_VL) == "Complete"
+    assert sends[0] == sends[1]
 
 
 def test_default_backup_keeps_strict_primary_guard(monkeypatch):
@@ -1423,10 +1670,15 @@ def test_rejected_alternate_stops_even_with_one_attempt_left(monkeypatch):
     assert not more
 
 
-def test_alternate_cannot_start_after_deadline(monkeypatch):
+@pytest.mark.parametrize(
+    "model,alternate", [(SUPER_VL, None), (FREE_MODEL, f"openrouter/{ALTERNATE}")]
+)
+def test_alternate_cannot_start_after_deadline(monkeypatch, model, alternate):
     clock = [0.0]
     monkeypatch.setattr(openrouter_client_module.time, "monotonic", lambda: clock[0])
-    client, sends = routed_client(monkeypatch, [503, None], total_timeout=140)
+    client, sends = routed_client(
+        monkeypatch, [503, None], total_timeout=140, alternate=alternate
+    )
 
     def snapshot(request):
         if request["attempts"] == 2:
@@ -1434,8 +1686,8 @@ def test_alternate_cannot_start_after_deadline(monkeypatch):
 
     client.on_request = snapshot
     with pytest.raises(OpenRouterError):
-        run_report(client)
-    assert [p["model"] for p in sends] == [PRIMARY]
+        run_report(client, model)
+    assert [p["model"] for p in sends] == [model.removeprefix("openrouter/")]
     assert client.last_request["state"] == "deferred_rejection"
 
 

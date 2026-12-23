@@ -1,11 +1,13 @@
 """Model configuration helpers."""
 
+from __future__ import annotations
+
 import os
 import re
 from typing import Any, Dict
 
 DEFAULT_MODEL = "openrouter/nvidia/nemotron-3.5-super-vl:free"
-DEFAULT_FALLBACK_MODEL = "openrouter/z-ai/glm-5.3:free"
+DEFAULT_FALLBACK_MODEL = "openrouter/deepseek/deepseek-v4.1-flash-1214"
 MODEL_ENV_VAR = "SENTRYINSIGHT_MODEL"
 
 _MODEL_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*/[a-z0-9._:/-]+$")
@@ -38,3 +40,19 @@ def validate_model(model_name: str) -> None:
 
     if not _MODEL_ID_PATTERN.match(model_name):
         raise ValueError(f"Model {model_name!r} is not a valid provider/model ID")
+
+
+def uses_paid_backup(primary: str, fallback: str | None) -> bool:
+    """Only the report builder supplies a blank setting for the default route."""
+    return primary == DEFAULT_MODEL and fallback == ""
+
+
+def can_auto_readmit(primary: str, fallback: str) -> bool:
+    """Keep unresolved generations held whenever a paid send is possible."""
+    primary = primary.strip()
+    fallback = fallback.strip()
+    return (
+        primary.endswith(":free")
+        and not uses_paid_backup(primary, fallback)
+        and (not fallback or fallback.lower() == "off" or fallback.endswith(":free"))
+    )

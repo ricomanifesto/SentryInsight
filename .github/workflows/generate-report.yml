@@ -359,6 +359,7 @@ jobs:
           SENTRYINSIGHT_ADMISSION_GITHUB_TOKEN: ${{ github.token }}
           READMIT: ${{ github.event.inputs.readmit || 'false' }}
           GENERATION_MODEL: ${{ vars.SENTRYINSIGHT_MODEL || 'openrouter/nvidia/nemotron-3.5-super-vl:free' }}
+          SENTRYINSIGHT_FALLBACK_MODEL: ${{ vars.SENTRYINSIGHT_FALLBACK_MODEL }}
           PAID_VERIFICATION: ${{ github.event.inputs.paid_verification || 'false' }}
         run: |
           export GIT_CONFIG_COUNT=2
@@ -368,20 +369,17 @@ jobs:
           export GIT_CONFIG_VALUE_1
           git config --global user.name 'GitHub Actions'
           git config --global user.email 'actions@github.com'
-          # A free route has zero-price ceilings and no paid fallback, so an
-          # earlier failed or interrupted free generation leaves no generation
-          # spend to reconcile. Readmission still recovers a report that run
-          # pushed. Optional article triage (analysis.triage.mode shadow or
-          # enabled) makes separate paid decision calls of a few cents at most;
-          # each run records that spend, or a missing usage receipt, in its
-          # triage receipt, and readmission does not reconcile it.
+          # Only a free-only report plan can release an unresolved episode
+          # automatically. Triage and verification have separate budgets.
           if [ "${PAID_VERIFICATION:-false}" = "true" ]; then
             if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] || [ "$GITHUB_REF" != "refs/heads/main" ] || [ "$GITHUB_RUN_ATTEMPT" != "1" ] || [ "$READMIT" != "false" ]; then
               echo 'Paid verification cannot readmit or run outside the first manual main attempt' >&2
               exit 1
             fi
           else
-            case "$GENERATION_MODEL" in *:free) READMIT=true ;; esac
+            if python3 -B -c 'import os, sys; from src.core.model_config import can_auto_readmit; sys.exit(0 if can_auto_readmit(os.environ["GENERATION_MODEL"], os.getenv("SENTRYINSIGHT_FALLBACK_MODEL", "")) else 1)'; then
+              READMIT=true
+            fi
           fi
           node publication/cli.js admit --event-name "$GITHUB_EVENT_NAME" --event-path "$GITHUB_EVENT_PATH" \
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --readmit "$READMIT"
