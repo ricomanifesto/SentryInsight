@@ -148,7 +148,7 @@ jobs:
           cache: npm
 
       - name: Install locked dependencies
-        run: uv sync --group dev --frozen
+        run: uv sync --group dev --frozen --managed-python --python 3.11
 
       - name: Run repository gate
         if: github.event_name != 'workflow_run' && (inputs.invocation || 'publish') == 'publish'
@@ -157,6 +157,12 @@ jobs:
           # Fail before validation if the bundled browser or its libraries are unusable.
           node -e 'require("@playwright/test").chromium.launch().then(browser => browser.close()).catch(error => { console.error(error); process.exit(1); })'
           bash scripts/local_validation.sh
+
+      - name: Verify isolated payload runtime
+        run: |
+          # The publisher starts the payload builder without loader variables.
+          test -x .venv/bin/python3
+          env -i PATH="$PWD/.venv/bin:$PATH" python3 -B scripts/build_static_artifact.py --help > /dev/null
 
       - name: Configure Git
         run: |
