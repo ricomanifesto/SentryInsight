@@ -21,10 +21,10 @@ from src.core.article_policy import is_virtual_event_promotion
 from src.core.public_site import SITES, emitted_origin
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CONTRACT_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-v3.json"
-VERIFIER_PATH = REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v3.py"
-CONTRACT_SHA256 = "d41487de26edf54712dddf1575e03cf65fb28c267b929c9c84c888ae35ed7947"
-VERIFIER_SHA256 = "79dd8205da683d40a519032fa943cac68fa3689a5f3c6e79c2e2f9b3fe7ba805"
+CONTRACT_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-v4.json"
+VERIFIER_PATH = REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v4.py"
+CONTRACT_SHA256 = "1fa7033e7beb4f9df0df53764a5905a61f41ec6b61618254b64f93139e708ecd"
+VERIFIER_SHA256 = "04de2703ae13deabd7514ef48632da564c73c69c3cff087e6333b0ca10a113ff"
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
 
 
@@ -799,12 +799,12 @@ def test_portfolio_primitives_artifacts_match_pinned_digests():
     assert PINNED_ARTIFACTS["contract"] == (CONTRACT_PATH, CONTRACT_SHA256)
     assert (
         SECONDARY_CANONICAL_URLS["contract"]
-        == "https://sentrydigest.ricomanifesto.com/contracts/portfolio-primitives-v3.json"
+        == "https://sentrydigest.ricomanifesto.com/contracts/portfolio-primitives-v4.json"
     )
-    check_public_path("contracts/portfolio-primitives-v3.json")
+    check_public_path("contracts/portfolio-primitives-v4.json")
     for path in (
-        "contracts/portfolio-primitives-verifier-v3.py",
-        "contracts/portfolio_primitives_verifier_v3.py",
+        "contracts/portfolio-primitives-verifier-v4.py",
+        "contracts/portfolio_primitives_verifier_v4.py",
     ):
         with pytest.raises(StaticArtifactError):
             check_public_path(path)

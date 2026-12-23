@@ -20,7 +20,7 @@ uv run python -B -W error -m pytest tests -q -p no:cacheprovider --cov=src
 uv run python -B scripts/validate_report.py index.md
 uv run python -B scripts/build_site.py --check
 uv run python -B scripts/package_pages.py --output test-results/pages
-uv run python -B contracts/portfolio_primitives_verifier_v3.py verify-publication-kit --repo-root .
+uv run python -B contracts/portfolio_primitives_verifier_v4.py verify-publication-kit --repo-root .
 npm ci
 cmp site/vendor/dompurify.min.js node_modules/dompurify/dist/purify.min.js
 node_modules/.bin/eslint backend/report-control-plane/src scripts/*.mjs site/*.js playwright*.js tests

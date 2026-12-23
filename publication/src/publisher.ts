@@ -637,6 +637,7 @@ export function createPublisher(options: CreatePublisherOptions) {
       message: commitMessage(built, tree.treeDigest),
     });
     if (hooks.beforeArtifactPush) await hooks.beforeArtifactPush();
+    if (built.descriptor.kind === "release") requireAuthorizedSource(sourceRevision);
     git.pushBranch(remote, commit, branch, ctx.tip);
     if (hooks.afterArtifactPush) await hooks.afterArtifactPush();
     await record([
@@ -863,6 +864,20 @@ export function createPublisher(options: CreatePublisherOptions) {
     );
   }
 
+  function requireAuthorizedSource(sourceRevision: string): PublicationState {
+    const main = git.fetchBranch(remote, "main");
+    if (!main || !git.isAncestor(sourceRevision, main)) {
+      throw new PublisherError({ message: "source revision is outside remote main history" });
+    }
+    const source = publicationAt(sourceRevision);
+    const current = publicationAt(main);
+    if (source.mode !== "disabled" &&
+        (source.mode !== current.mode || source.proof !== current.proof)) {
+      throw new PublisherError({ message: "source publication policy differs from current main" });
+    }
+    return source;
+  }
+
   async function publish(params: { readonly sourceRevision: string }) {
     const { sourceRevision } = params;
     if (!SHA1.test(sourceRevision || "")) {
@@ -871,10 +886,9 @@ export function createPublisher(options: CreatePublisherOptions) {
       });
     }
     git.run(["cat-file", "-e", `${sourceRevision}^{commit}`]);
-    const publication = publicationAt(sourceRevision);
-
     const singleAttempt = Effect.tryPromise({
       try: async () => {
+        const publication = requireAuthorizedSource(sourceRevision);
         // Resuming a pending tip can record proof, roll back or notify consumers.
         // A disabled publish only validates its own source.
         if (publication.mode === "disabled") {

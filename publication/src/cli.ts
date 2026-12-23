@@ -74,6 +74,17 @@ async function fetchUrl(url: string): Promise<FetchResponse> {
   };
 }
 
+// Containers may mount a checkout owned by the runner. Trust just this
+// checkout for local Git reads without passing through publisher credentials.
+export function payloadEnvironment(repoRoot: string): NodeJS.ProcessEnv {
+  return {
+    PATH: process.env.PATH,
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "safe.directory",
+    GIT_CONFIG_VALUE_0: repoRoot,
+  };
+}
+
 function buildPayloadWith(
   config: Readonly<SiteConfig>,
   repoRoot: string,
@@ -98,7 +109,7 @@ function buildPayloadWith(
         "--receipts",
         path.join(scratch, "receipts"),
       ],
-      { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      { cwd: repoRoot, env: payloadEnvironment(repoRoot), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
     if (result.status !== 0) {
       throw new CliError({

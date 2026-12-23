@@ -245,24 +245,23 @@ async function attemptProof(params: {
     record.receipt = receipt;
   }
 
-  for (const relativePath of samplePaths(config, release.payloadEntries)) {
-    const url = urlFor(origin, relativePath);
-    const response = await get(url);
-    const ok =
-      response.status === 200 &&
-      listed.get(relativePath) === sha256(response.body);
-    if (!ok) {
-      failures.push(
-        `sample ${relativePath} (${url}) returned ${response.status} with bytes that do not match the listing`,
-      );
+  // The inventory describes the intended files. Verify served bytes for every
+  // path while retaining only representative successes in the durable record.
+  const samples = new Set(samplePaths(config, release.payloadEntries));
+  const entries = release.payloadEntries;
+  for (let offset = 0; failures.length === 0 && offset < entries.length; offset += 6) {
+    const checked = await Promise.all(entries.slice(offset, offset + 6).map(async (entry) => {
+      const url = urlFor(origin, entry.path);
+      const { status, headers, body } = await get(url);
+      const ok = status === 200 && sha256(body) === entry.sha256;
+      return { path: entry.path, url, status, headers, ok };
+    }));
+    for (const result of checked) {
+      if (!result.ok) {
+        failures.push(`served ${result.path} returned ${result.status} with bytes that do not match the release`);
+      }
+      if (!result.ok || samples.has(result.path)) record.samples.push(result);
     }
-    record.samples.push({
-      path: relativePath,
-      url,
-      status: response.status,
-      ok,
-      headers: response.headers,
-    });
   }
   record.samples.push(
     {

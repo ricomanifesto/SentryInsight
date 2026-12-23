@@ -279,6 +279,7 @@ test('serving proof accepts the exact release and rejects every binding mismatch
       const entries = parseInventory(fs.readFileSync(listingPath, 'utf8')).filter((entry) => entry.path !== LAYOUT.receipt);
       fs.writeFileSync(listingPath, inventoryText(entries));
     }, /no build receipt/],
+    ['tampered older issue', PRODUCTION_ENV, (dir) => fs.appendFileSync(path.join(dir, '.vercel', 'output', 'static', 'archive/2026-01-01/index.html'), 'x'), /2026-01-01/],
     ['tampered sample', PRODUCTION_ENV, (dir) => fs.appendFileSync(path.join(dir, '.vercel', 'output', 'static', 'feed.xml'), 'x'), /feed\.xml/],
     ['adapter served', PRODUCTION_ENV, (dir) => {
       const target = path.join(dir, '.vercel', 'output', 'static', ...LAYOUT.adapter.split('/'));
@@ -512,4 +513,21 @@ test('public artifact path boundary permits public payload paths and .nojekyll w
     assert.equal(readBlobsCalled, 0, `extractPayload did not read blobs for ${rejectedPath}`);
     assert.deepEqual(fs.readdirSync(extractDir), []);
   }
+});
+
+test('inventory refuses embedded line breaks before serialization', () => {
+  for (const path of ['a\nb', 'a\rb']) {
+    assert.throws(() => inventoryText([{ path, sha256: sha256('data') }]), /safe relative path/);
+  }
+});
+
+test('payload builds trust only their checkout and inherit no publisher credentials', () => {
+  const { payloadEnvironment } = require('../kit/_runtime').cli;
+  const repo = '/workspace/site checkout';
+  assert.deepEqual(payloadEnvironment(repo), {
+    PATH: process.env.PATH,
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'safe.directory',
+    GIT_CONFIG_VALUE_0: repo,
+  });
 });

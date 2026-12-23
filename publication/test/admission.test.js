@@ -300,13 +300,14 @@ test('two concurrent claimants for the same Digest commit admit exactly one, acr
   assert.equal(admitted[0].admission_key, `digest:${'3'.repeat(40)}`);
 });
 
-test('a legacy-shape event is a wake-up without binding', async (t) => {
+test('a legacy wake-up requires the current release and verified feed bytes', async (t) => {
   const world = consumerWorld(t);
   const decision = await world.admission().admit(dispatch({ ref: 'refs/heads/main', sha: 'a'.repeat(40) }));
-  assert.equal(decision.decision, 'admitted');
-  assert.equal(decision.binding, 'none');
+  assert.equal(decision.decision, 'rejected-inconsistent');
   assert.equal(decision.feed_url, undefined);
-  assert.deepEqual(world.fetched, []);
+  const accepted = await world.admission().admit(dispatch({ ref: 'refs/heads/main', sha: world.release.event.source_revision }, 3));
+  assert.equal(accepted.binding, 'feed-bytes');
+  assert.equal(accepted.feed_url, snapshotFeedUrl(world.release.event.release_ref));
   assert.equal((await world.admission().admit(dispatch({ ref: 'x', sha: 'not-a-sha' }, 2))).decision, 'rejected-invalid');
 });
 
@@ -455,7 +456,10 @@ test('GRC: an uncertain invocation with a report handle is re-attached, without 
   await world.admission().invoked({ admissionKey: invoked.admission_key, runId: '1' });
   await world.admission().invoked({ admissionKey: invoked.admission_key, runId: '1', handle: 'report-123' });
 
+  const complete = runId => world.admission().complete({ admissionKey: invoked.admission_key, runId, outcome: 'published' });
+  await assert.rejects(complete('2'), /not in flight/);
   const reattach = await world.admission().admit(scheduled(2));
+  await assert.rejects(complete('1'), /not in flight/);
   assert.equal(reattach.decision, 'reattach');
   assert.equal(reattach.reattach_handle, 'report-123');
   assert.equal(reattach.admission_key, invoked.admission_key);
@@ -661,7 +665,7 @@ test('later workflow or explicit readmission does not reset prior request budget
 
 test('trusted readmission creates a new digest episode without reviving stale request tokens', async (t) => {
   const world = consumerWorld(t);
-  const digest = { sha: '8'.repeat(40), ref: 'refs/heads/main' };
+  const digest = world.release.event;
   const original = await world.admission().admit(dispatch(digest, 800));
   await world.admission().invoked({ admissionKey: original.admission_key, runId: '800' });
   const oldBound = requestIdentity(original.admission_key);

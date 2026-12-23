@@ -8,6 +8,12 @@
     "format": "prettier --check eslint.config.mjs playwright*.js package.json knip.json",
     "test:browser": "playwright test"
   },
+  "overrides": {
+    "test-exclude": {
+      "glob": "14.0.9",
+      "minimatch": "11.0.13"
+    }
+  },
   "devDependencies": {
     "@playwright/test": "1.62.1",
     "@types/node": "24.19.5",

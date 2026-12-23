@@ -20,7 +20,10 @@ and GRCInsight; only `site.json` differs.
 
 ## Release flow
 
-1. The publisher builds the payload for an exact source commit and writes a
+1. Before build and again before pushing a release, the publisher verifies
+   the source belongs to remote main and its publication policy still matches
+   current main. Disabled sources can only validate. The publisher builds the
+   payload for that exact source commit and writes a
    release descriptor (`_release/descriptor.json`) with the payload digest,
    source revision, content identity and expected origin and repository.
 2. It commits the payload under `site/`, the descriptor, the adapter and
@@ -36,7 +39,7 @@ and GRCInsight; only `site.json` differs.
    the payload, the descriptor, a build receipt and
    `_release/served-inventory.txt`.
 4. With proof on, the publisher proves the production origin serves exactly
-   that release: listing, descriptor, receipt fields, sampled bytes, and a 404
+   that release: listing, descriptor, receipt fields, every payload file in batches of six, and a 404
    for the adapter and `vercel.json`.
 5. SentryDigest then notifies each downstream site whose last delivered
    content differs, only when publication is `active` both in the release
@@ -44,6 +47,11 @@ and GRCInsight; only `site.json` differs.
    the release is still the artifact tip, still proved at the production
    origin, and that `main` is still `active`; otherwise delivery is held and
    the next run sends only the consumers still missing.
+
+Restrict writes to the production artifact, state and admission branches to
+the authorized publisher and generator identities. The Git comparisons and
+segment hashes detect drift and competing writes. They do not authenticate a
+writer permitted to replace both a record and its hash.
 
 State records live on the `publication-state` branch; nothing operational
 is served. An enabled publish first resumes any unfinished release work.
@@ -65,7 +73,10 @@ branch is written from the first generation run after these workflows land.
 A run is admitted once per Digest commit (`digest:<sha>`) or per scheduled or
 manual run (`run:<id>`). A release event must match the descriptor and build
 receipt the SentryDigest origin serves, and its generator reads the
-commit-addressed feed snapshot. Identical content already in flight or last
+commit-addressed feed snapshot. A legacy main-branch event must refer to the
+currently served source and passes the same receipt and byte checks. Only the
+invoking run can complete its claim. A saved report handle transfers that
+right to the reattaching run through a conditional state update. Identical content already in flight or last
 analyzed is skipped, including content of a recovered report. Only the run
 holding a claim may start the generator, and not while another generation's
 outcome is unresolved; a refused claim is released. A run that stops before

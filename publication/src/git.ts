@@ -94,7 +94,6 @@ export function createGit(
     fetchBranch(remote, branch) {
       const listed = run(["ls-remote", remote, `refs/heads/${branch}`]) as string;
       if (!listed) return null;
-      const tip = listed.split(/\s+/)[0];
       run([
         "fetch",
         "--quiet",
@@ -102,7 +101,7 @@ export function createGit(
         remote,
         `+refs/heads/${branch}:refs/publication/remote/${branch}`,
       ]);
-      return tip;
+      return run(["rev-parse", "--verify", `refs/publication/remote/${branch}^{commit}`]) as string;
     },
     showFile(commit, filePath, opts = {}) {
       const encoding = opts.encoding ?? "buffer";

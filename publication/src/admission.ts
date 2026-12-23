@@ -238,7 +238,7 @@ function classify(params: {
   }
   if (
     Object.keys(obj).sort().join(",") === "ref,sha" &&
-    isLegacyShapeEvent(obj)
+    obj.ref === "refs/heads/main" && isLegacyShapeEvent(obj)
   ) {
     return { ok: true, kind: "legacy", key: `digest:${obj.sha}` };
   }
@@ -446,7 +446,19 @@ export function createAdmission(options: CreateAdmissionOptions) {
     for (const [key, latest] of latestByKey(records)) {
       if (!UNRESOLVED_STAGES.has(latest.stage)) continue;
       const admitted = lastOf(records, key, "admitted") || {};
+      // Bind recovery and readmission to the episode we actually inspected.
+      // An admission key can recur, even with the same run and handle.
+      const index = records.lastIndexOf(latest);
+      const unchanged = (current: ReadonlyArray<StateRecord>) =>
+        latestByKey(current).get(key) === current[index] &&
+        current[index] !== undefined &&
+        JSON.stringify(current[index]) === JSON.stringify(latest);
       if (latest.stage === "invoked" && latest.handle && !readmit) {
+        const { appended } = await store.append((current) => unchanged(current)
+          ? [{ stage: "invoked", admission_key: key, run_id: runId,
+               handle: latest.handle, reattached_from: latest.run_id }]
+          : []);
+        if (!appended.length) return { decision: "uncertain", uncertain_key: key, exit_code: 0 };
         return {
           decision: "reattach",
           admission_key: key,
@@ -456,13 +468,9 @@ export function createAdmission(options: CreateAdmissionOptions) {
           exit_code: 0,
         };
       }
-      const stillUnresolved = (current: ReadonlyArray<StateRecord>) => {
-        const currentStage = latestByKey(current).get(key)?.stage;
-        return currentStage !== undefined && UNRESOLVED_STAGES.has(currentStage);
-      };
       if (await findRecoveredReport(key, admitted)) {
         await store.append((current) =>
-          stillUnresolved(current)
+          unchanged(current)
             ? [
                 completedRecord(admitted, {
                   key,
@@ -481,7 +489,7 @@ export function createAdmission(options: CreateAdmissionOptions) {
             ? latest.handle
             : lastInvoked?.handle;
         await store.append((current) =>
-          stillUnresolved(current)
+          unchanged(current)
             ? [
                 {
                   stage: "readmitted",
@@ -609,15 +617,41 @@ export function createAdmission(options: CreateAdmissionOptions) {
     readonly readmit?: boolean;
   }): Promise<Record<string, unknown>> {
     const { eventName, payload, runId, runAttempt, readmit = false } = params;
-    const classified = classify({ eventName, payload, runId });
+    const event = classify({ eventName, payload, runId });
     const run = String(runId);
     const base = {
       run_id: run,
       run_attempt: String(runAttempt),
       event: eventName,
     };
-    if (!classified.ok) {
-      return reject(base, "rejected-invalid", classified.invalid);
+    if (!event.ok || !run.trim()) {
+      return reject(base, "rejected-invalid", event.ok ? "missing run id" : event.invalid);
+    }
+    // An old sender supplies a source id only. Resolve it against production,
+    // then pass through the exact same receipt, deduplication and byte checks.
+    let classified: Exclude<Classification, { ok: false } | { kind: "legacy" }>;
+    if (event.kind === "legacy") {
+      let descriptor, receipt;
+      try {
+        descriptor = await fetchJson(`${digestOrigin}${LAYOUT.descriptor}`);
+        receipt = await fetchJson(`${digestOrigin}${LAYOUT.receipt}`);
+      } catch (error) {
+        return skip({ ...base, admission_key: event.key }, "binding-unavailable", { reason: errorMessage(error) });
+      }
+      const identity = descriptor.content_identity as Record<string, unknown> | undefined;
+      const release = classify({ eventName, runId, payload: {
+        schema: "sentrydigest-release/v1", site: "SentryDigest",
+        source_revision: descriptor.source_revision, release_key: descriptor.release_key,
+        release_ref: receipt.git_commit_sha, payload_digest: descriptor.payload_digest,
+        digest_content_digest: identity?.digest_content_digest, feed_sha256: identity?.feed_sha256,
+        news_data_sha256: identity?.news_data_sha256,
+      } });
+      if (!release.ok || release.kind !== "release" || release.key !== event.key) {
+        return reject(base, "rejected-inconsistent", "legacy event does not name the serving release");
+      }
+      classified = release;
+    } else {
+      classified = event;
     }
     const key = classified.key;
     const keyed = { ...base, admission_key: key };
@@ -833,8 +867,7 @@ export function createAdmission(options: CreateAdmissionOptions) {
         !admitted ||
         !latest ||
         !IN_FLIGHT_STAGES.has(latest.stage) ||
-        (latest.stage === "admitted" && latest.run_id !== run) ||
-        (latest.stage === "invoked" && !latest.handle && latest.run_id !== run)
+        !run.trim() || latest.run_id !== run
       ) {
         throw new AdmissionError({
           message: `${admissionKey} is not in flight`,

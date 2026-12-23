@@ -14,7 +14,7 @@ export const Sha1HexSchema = Schema.String.check(Schema.isPattern(SHA1_PATTERN))
 export const Sha256HexSchema = Schema.String.check(Schema.isPattern(SHA256_PATTERN));
 
 export function isSafeRelativePath(relativePath: string): boolean {
-  if (!relativePath || relativePath.startsWith("/") || relativePath.includes("\\") || relativePath.includes("\0")) {
+  if (!relativePath || relativePath.startsWith("/") || relativePath.includes("\\") || /[\0\r\n]/.test(relativePath)) {
     return false;
   }
   const segments = relativePath.split("/");

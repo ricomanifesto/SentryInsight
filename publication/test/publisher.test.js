@@ -489,3 +489,16 @@ test('an alias-regressed tip repairs via rollback even when the origin probe fai
     });
   }
 });
+
+test('only sources on remote main with current publication authority can advance', async t => {
+  const world = createWorld(t);
+  const enabled = world.commitSource(world.payload, OFF);
+  world.commitSource(world.payload, DISABLED);
+  git(world.source, 'commit', '--quiet', '--allow-empty', '-m', 'local change');
+  const local = git(world.source, 'rev-parse', 'HEAD');
+  const publisher = world.publisher({ buildPayload: async () => assert.fail('must not build') });
+  await assert.rejects(publisher.publish({ sourceRevision: local }), /main history/);
+  await assert.rejects(publisher.publish({ sourceRevision: enabled }), /current main/);
+  assert.equal(world.remoteTip('vercel-production'), null);
+  assert.equal(world.remoteTip('publication-state'), null);
+});
