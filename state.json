@@ -10348,6 +10348,12 @@
       "release_key": "b6c5502ef9c623f73d8d16dff40aae9ef967511e3c424826a2bda2e602748109",
       "release_ref": "44541af789fdfdaf06ccaccddf00e2ad2a61837b",
       "stage": "serving"
+    },
+    {
+      "at": "2026-12-23T02:20:07.589Z",
+      "reason": "payload build failed: python3: error while loading shared libraries: libpython3.11.so.1.0: cannot open shared object file: No such file or directory",
+      "source_revision": "656985f1126e7d9ac2a9f55f536c03b8412ffd40",
+      "stage": "rejected"
     }
   ],
   "schema_version": 2,
