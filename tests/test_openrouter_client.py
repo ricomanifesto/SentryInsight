@@ -1109,3 +1109,389 @@ def test_analyze_rejects_invalid_reasoning_max_tokens_before_provider_call(
     assert not called
     assert result["error_class"] == "analysis_exception"
     assert "reasoning_max_tokens" in result["error"]
+
+
+PRIMARY = FREE_MODEL.removeprefix("openrouter/")
+ALTERNATE = "example/secondary:free"
+
+
+def routed_client(monkeypatch, responses, *, alternate=ALTERNATE, **options):
+    from src.core.model_client import build_model_client
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic")
+    monkeypatch.setenv(
+        "SENTRYINSIGHT_FALLBACK_MODEL", f"openrouter/{alternate}" if alternate else ""
+    )
+    client = build_model_client(timeout=120, max_tokens=4000, **options)
+    payloads = []
+
+    def handle(request):
+        payload = json.loads(request.content)
+        payloads.append(payload)
+        result = responses[len(payloads) - 1]
+        if isinstance(result, Exception):
+            raise result
+        if isinstance(result, int):
+            return httpx.Response(result, json={"error": {"code": result}})
+        if result is None:
+            return httpx.Response(
+                200,
+                json={
+                    "model": payload["model"],
+                    "choices": [
+                        {"finish_reason": "stop", "message": {"content": "Complete"}}
+                    ],
+                },
+            )
+        return result
+
+    client.transport = httpx.MockTransport(handle)
+    return client, payloads
+
+
+def run_report(client, model=FREE_MODEL):
+    return asyncio.run(
+        client.generate(
+            system_prompt="private system",
+            user_prompt="private evidence",
+            model=parse_model_selection(model),
+        )
+    )
+
+
+@pytest.mark.parametrize("code", [429, 503])
+def test_free_report_switches_only_inside_existing_budget(
+    monkeypatch, code, no_retry_wait
+):
+    client, sends = routed_client(monkeypatch, [code, None])
+    snapshots = []
+    client.on_request = lambda value: snapshots.append(value.copy())
+    assert run_report(client) == "Complete"
+    primary, alternate = sends
+    assert primary["model"] == PRIMARY
+    assert alternate == {**primary, "model": ALTERNATE}
+    assert alternate["provider"] == {
+        "allow_fallbacks": False,
+        "max_price": {"prompt": 0, "completion": 0, "request": 0, "image": 0},
+    }
+    assert [s["state"] for s in snapshots] == [
+        "reserved",
+        "retryable_rejection",
+        "reserved",
+        "response_received",
+    ]
+    assert len({s["request_sha256"] for s in snapshots}) == 1
+    assert client.last_request["attempts"] == 2
+    route = client.last_route_observation()
+    assert route.requested_model == PRIMARY
+    assert route.selected_model == route.actual_model == ALTERNATE
+    no_retry_wait.assert_awaited_once_with(1.0)
+    fresh, fresh_sends = routed_client(monkeypatch, [None])
+    assert run_report(fresh) == "Complete"
+    assert [item["model"] for item in fresh_sends] == [PRIMARY]
+
+
+def test_unset_route_preserves_payload_identity_and_retry(monkeypatch):
+    import hashlib
+
+    client, sends = routed_client(monkeypatch, [503, None], alternate="")
+    assert run_report(client) == "Complete"
+    assert [item["model"] for item in sends] == [PRIMARY, PRIMARY]
+    original = json.dumps(sends[0], sort_keys=True, separators=(",", ":")).encode()
+    assert client.last_request["request_sha256"] == hashlib.sha256(original).hexdigest()
+
+
+@pytest.mark.parametrize(
+    "alternate",
+    [
+        PRIMARY,
+        "example/paid",
+        "free",
+        "openrouter/auto:free",
+        "openrouter/free:free",
+        "a/b:free,c/d:free",
+    ],
+)
+def test_invalid_free_plan_fails_before_sending(monkeypatch, alternate):
+    with pytest.raises(ValueError, match="free"):
+        client, _ = routed_client(monkeypatch, [None], alternate=alternate)
+        run_report(client)
+
+
+def test_free_plan_requires_a_free_primary(monkeypatch):
+    client, sends = routed_client(monkeypatch, [None])
+    with pytest.raises(ValueError, match="free"):
+        run_report(client, "openrouter/example/paid")
+    assert not sends
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx.ReadTimeout("private"),
+        httpx.Response(503),
+        httpx.Response(403, json={"error": {"code": 503}}),
+        httpx.Response(503, json={"error": {"code": 402}}),
+        httpx.Response(503, json={"error": {"code": "503"}}),
+        httpx.Response(503, json={"error": {"code": 429}}),
+        httpx.Response(503, json={"error": {"code": 503}, "model": ALTERNATE}),
+        httpx.Response(503, json={"error": {"code": 503}, "refusal": "policy"}),
+        httpx.Response(503, json={"error": {"code": 503, "type": "invalid_request"}}),
+        *[
+            httpx.Response(503, json={"error": {"code": 503, "metadata": metadata}})
+            for metadata in ({"status": 403}, {"status_code": 401}, {"type": "denied"})
+        ],
+        httpx.Response(503, json={"error": {"code": 503}, "usage": {}}),
+        httpx.Response(429, json={"error": {"code": 429}, "choices": []}),
+        httpx.Response(
+            429, headers={"Retry-After": "31"}, json={"error": {"code": 429}}
+        ),
+        httpx.Response(200, json={"choices": []}),
+    ],
+)
+def test_configured_alternate_does_not_replay_uncertain_or_denied_work(
+    monkeypatch, failure
+):
+    client, sends = routed_client(monkeypatch, [failure, None])
+    with pytest.raises(OpenRouterError):
+        run_report(client)
+    assert [item["model"] for item in sends] == [PRIMARY]
+    assert client.last_route_observation() is None
+
+
+def test_lost_rejection_acknowledgement_never_switches(monkeypatch):
+    from src.core.attempt_budget import AttemptBudgetError
+
+    client, sends = routed_client(monkeypatch, [503, None])
+    client.attempt_budget.finish = AsyncMock(side_effect=AttemptBudgetError)
+    with pytest.raises(AttemptBudgetError):
+        run_report(client)
+    assert [item["model"] for item in sends] == [PRIMARY]
+    assert client.last_request["state"] == "uncertain"
+
+
+def test_changed_alternate_cannot_resume_a_reserved_plan(monkeypatch):
+    from src.core.attempt_budget import AttemptBudgetError
+
+    first, _ = routed_client(monkeypatch, [503])
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError))
+    with pytest.raises(asyncio.CancelledError):
+        run_report(first)
+    restarted, sends = routed_client(monkeypatch, [None], alternate="other/model:free")
+    restarted.attempt_budget = first.attempt_budget
+    with pytest.raises(AttemptBudgetError):
+        run_report(restarted)
+    assert sends == []
+
+
+def test_alternate_must_resolve_exactly(monkeypatch):
+    from src.core.openrouter_client import OpenRouterModelMismatch
+
+    client, sends = routed_client(monkeypatch, [503, completion()])
+    with pytest.raises(OpenRouterModelMismatch):
+        run_report(client)
+    assert [item["model"] for item in sends] == [PRIMARY, ALTERNATE]
+    assert client.last_generation is None
+
+
+def test_output_limit_recovery_stays_on_the_selected_route(monkeypatch):
+    partial = httpx.Response(
+        200,
+        json={
+            "model": ALTERNATE,
+            "usage": {"cost": 0},
+            "choices": [
+                {
+                    "finish_reason": "length",
+                    "native_finish_reason": "MAX_TOKENS",
+                    "message": {"content": "partial"},
+                }
+            ],
+        },
+    )
+    client, sends = routed_client(
+        monkeypatch, [503, partial, None], recovery_max_tokens=8000
+    )
+    assert run_report(client) == "Complete"
+    assert [(p["model"], p["max_tokens"]) for p in sends] == [
+        (PRIMARY, 4000),
+        (ALTERNATE, 4000),
+        (ALTERNATE, 8000),
+    ]
+
+
+def test_rejected_alternate_stops_even_with_one_attempt_left(monkeypatch):
+    from src.core.attempt_budget import AttemptBudgetError
+
+    client, sends = routed_client(monkeypatch, [503, 429, 503])
+    with pytest.raises(OpenRouterError) as raised:
+        run_report(client)
+    assert [item["model"] for item in sends] == [PRIMARY, ALTERNATE]
+    assert raised.value.attempts == 2
+    assert client.last_generation is None
+    restarted, more = routed_client(monkeypatch, [None])
+    restarted.attempt_budget = client.attempt_budget
+    with pytest.raises(AttemptBudgetError):
+        run_report(restarted)
+    assert not more
+
+
+def test_alternate_cannot_start_after_deadline(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(openrouter_client_module.time, "monotonic", lambda: clock[0])
+    client, sends = routed_client(monkeypatch, [503, None], total_timeout=140)
+
+    def snapshot(request):
+        if request["attempts"] == 2:
+            clock[0] = 145
+
+    client.on_request = snapshot
+    with pytest.raises(OpenRouterError):
+        run_report(client)
+    assert [p["model"] for p in sends] == [PRIMARY]
+    assert client.last_request["state"] == "deferred_rejection"
+
+
+def test_analysis_keeps_primary_and_actual_report_identity(monkeypatch, tmp_path):
+    from src.core import analyze, model_client
+
+    monkeypatch.setenv("SENTRYINSIGHT_MODEL", FREE_MODEL)
+    client, sends = routed_client(monkeypatch, [503, None])
+    monkeypatch.setattr(model_client, "OpenRouterClient", lambda **_: client)
+    monkeypatch.setattr(analyze, "build_model_client", model_client.build_model_client)
+    result = asyncio.run(
+        analyze.analyze_exploitation(
+            [
+                {
+                    "title": "Synthetic",
+                    "source": "Synthetic",
+                    "link": "https://example.test/report",
+                    "content": "A service advisory.",
+                }
+            ],
+            {"output_path": str(tmp_path / "index.md")},
+        )
+    )
+    assert result["exploitation_report"] == "Complete"
+    assert result["model_route"] == {
+        "requested_model": PRIMARY,
+        "resolved_model": ALTERNATE,
+    }
+    assert sends[0]["messages"] == sends[1]["messages"]
+
+
+@pytest.mark.parametrize("reason", ["length", "stop"])
+@pytest.mark.parametrize(
+    "conflict",
+    [
+        {"model": PRIMARY},
+        {"model": None},
+        {"usage": {"cost": 0.01}},
+        {"usage": {"cost": False}},
+        {"refusal": "denied"},
+        {"type": "content_filter"},
+        {"status": "failed"},
+        {"status_code": 403},
+        {"choice": {"type": "error"}},
+        {"choice": {"status": "refused"}},
+        {"choice": {"message": {"content": "draft", "type": "refusal"}}},
+        {"choice": {"message": {"content": "draft", "status": "filtered"}}},
+        {"choice": {"error": {"code": 403}}},
+        {"choice": {"native_finish_reason": "content_filter"}},
+        {"native_finish_reason": "refusal"},
+        {"choice": {"message": {"content": "draft", "native_finish_reason": "error"}}},
+        {
+            "choice": {
+                "message": {
+                    "content": [{"type": "text", "text": "draft"}, {"type": "refusal"}]
+                }
+            }
+        },
+        {"choice": {"message": {"content": "draft", "refusal": "denied"}}},
+        {"extra": {"finish_reason": "content_filter"}},
+    ],
+)
+def test_conflicting_completion_cannot_succeed_or_recover(
+    monkeypatch, reason, conflict
+):
+    choice = {"finish_reason": reason, "message": {"content": "draft"}}
+    choice.update(conflict.get("choice", {}))
+    choices = [choice] + ([conflict["extra"]] if "extra" in conflict else [])
+    response = httpx.Response(
+        200,
+        json={
+            "model": ALTERNATE,
+            "choices": choices,
+            **{k: v for k, v in conflict.items() if k not in ("extra", "choice")},
+        },
+    )
+    client, sends = routed_client(
+        monkeypatch, [503, response, None], recovery_max_tokens=8000
+    )
+    with pytest.raises(OpenRouterError):
+        run_report(client)
+    assert [p["model"] for p in sends] == [PRIMARY, ALTERNATE]
+    assert client.last_generation is None
+
+
+def test_duplicate_rejection_code_never_replays(monkeypatch):
+    response = httpx.Response(429, content=b'{"error":{"code":403,"code":429}}')
+    client, sends = routed_client(monkeypatch, [response, None])
+    with pytest.raises(OpenRouterError):
+        run_report(client)
+    assert len(sends) == 1
+    assert client.last_request["state"] == "uncertain"
+
+
+def test_total_deadline_bounds_inflight_transport(monkeypatch):
+    client, _ = routed_client(monkeypatch, [], total_timeout=0.05)
+    sends = []
+
+    async def slow(request):
+        sends.append(request)
+        await asyncio.Event().wait()
+
+    client.transport = httpx.MockTransport(slow)
+    with pytest.raises(OpenRouterUnavailable):
+        asyncio.run(
+            asyncio.wait_for(
+                client.generate(
+                    system_prompt="synthetic",
+                    user_prompt="synthetic",
+                    model=parse_model_selection(FREE_MODEL),
+                ),
+                timeout=2,
+            )
+        )
+    assert len(sends) == 1
+    assert client.last_request["state"] == "uncertain"
+
+
+@pytest.mark.parametrize(
+    "reason,native",
+    [("stop", value) for value in ("length", "max_tokens", "MAX_TOKENS")]
+    + [("length", value) for value in ("stop", "STOP", "end_turn")],
+)
+def test_native_finish_reason_must_agree_before_acceptance_or_recovery(
+    monkeypatch, reason, native
+):
+    response = httpx.Response(
+        200,
+        json={
+            "model": PRIMARY,
+            "choices": [
+                {
+                    "finish_reason": reason,
+                    "native_finish_reason": native,
+                    "message": {"content": "draft"},
+                }
+            ],
+        },
+    )
+    client, sends = routed_client(
+        monkeypatch, [response, None], recovery_max_tokens=8000
+    )
+    with pytest.raises(OpenRouterError):
+        run_report(client)
+    assert len(sends) == 1
+    assert client.last_generation is None

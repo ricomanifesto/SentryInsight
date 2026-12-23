@@ -326,6 +326,8 @@ async def _analyze_exploitation(
             "analyzed_article_count": len(articles),
             "cves_identified": list(all_cves),
         }
+        if route := getattr(client, "last_generation", None):
+            result_payload["model_route"] = route
         if resolved_signals is not None:
             result_payload["exploitation_signals"] = resolved_signals.to_dict()
         return result_payload

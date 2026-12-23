@@ -448,6 +448,7 @@ jobs:
           # holds article text, stays in the runner and is never uploaded.
           SENTRYINSIGHT_PROJECTION_SNAPSHOT: ${{ runner.temp }}/sentryinsight-run-snapshot.json
           SENTRYINSIGHT_MODEL: ${{ vars.SENTRYINSIGHT_MODEL || 'openrouter/nvidia/nemotron-3.5-super-vl:free' }}
+          SENTRYINSIGHT_FALLBACK_MODEL: ${{ vars.SENTRYINSIGHT_FALLBACK_MODEL }}
           # Optional tracing, scoped to this step so test runs never export.
           # Without the secret, nothing is sent.
           LOGFIRE_TOKEN: ${{ secrets.LOGFIRE_TOKEN }}

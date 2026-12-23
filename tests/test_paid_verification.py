@@ -391,6 +391,7 @@ def test_paid_verification_rejects_invalid_reasoning_budget(setup, bad_reasoning
 def test_paid_analysis_pins_kimi_output_to_profile_report_output_even_with_higher_free_config(
     setup, monkeypatch, tmp_path
 ):
+    monkeypatch.setenv("SENTRYINSIGHT_FALLBACK_MODEL", "openrouter/example/other:free")
     v = initialize(setup)
     import os
     from src.core import analyze, model_client

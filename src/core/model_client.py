@@ -65,6 +65,7 @@ def build_model_client(
             timeout=timeout,
             total_timeout=total_timeout,
             output_limit_recovery=output_limit_recovery,
+            fallback_model=os.getenv("SENTRYINSIGHT_FALLBACK_MODEL", "").strip(),
             attempt_budget=budget,
             on_request=(
                 (lambda value: record_request(receipt_path, value))

@@ -45,3 +45,15 @@ def test_free_route_failures_never_block_the_next_generation():
         "node publication/cli.js admit"
     )
     assert '--readmit "$READMIT"' in step
+
+
+def test_optional_alternate_is_only_passed_to_generation():
+    workflow = (ROOT / ".github/workflows/generate-report.yml").read_text()
+    generation = workflow.split("      - name: Generate exploitation report", 1)[
+        1
+    ].split("\n      - name:", 1)[0]
+    assert (
+        "SENTRYINSIGHT_FALLBACK_MODEL: ${{ vars.SENTRYINSIGHT_FALLBACK_MODEL }}"
+        in generation
+    )
+    assert workflow.count("vars.SENTRYINSIGHT_FALLBACK_MODEL") == 1

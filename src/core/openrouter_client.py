@@ -110,6 +110,106 @@ class OpenRouterOutputLimitExceeded(OpenRouterError):
     """Provider returned partial output after reaching the output limit."""
 
 
+def _free_alternate(primary: str, configured: str) -> str | None:
+    """Require two different named free routes before reserving any sends."""
+    if not configured:
+        return None
+    alternate = configured.removeprefix("openrouter/")
+    if (
+        alternate == configured
+        or alternate == primary
+        or not all(
+            len(name) <= 256
+            and not name.startswith("openrouter/")
+            and re.fullmatch(r"[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9._-]*:free", name)
+            for name in (primary, alternate)
+        )
+    ):
+        raise ValueError(
+            "Report routing requires two distinct explicit OpenRouter :free models"
+        )
+    return alternate
+
+
+def _confirmed_rejection(
+    payload: dict, model: str, status: int, code: int | None
+) -> bool:
+    """Accept only unambiguous error envelopes for a multi-model request."""
+    error = payload["error"]
+    metadata = error.get("metadata", {})
+    return (
+        type(error["code"]) is int
+        and (status == code or status == 200)
+        and payload.keys() <= {"error", "model", "user_id"}
+        and payload.get("model", model) == model
+        and error.keys() <= {"code", "message", "metadata"}
+        and isinstance(error.get("message", ""), str)
+        and isinstance(metadata, dict)
+        and metadata.keys() <= {"provider_name", "is_byok"}
+        and isinstance(metadata.get("provider_name", ""), str)
+        and metadata.get("is_byok", False) is False
+    )
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate field")
+    return result
+
+
+def _check_free_response(response: httpx.Response, model: str) -> None:
+    """Validate the whole envelope before trusting text or a truncation signal."""
+    try:
+        body = response.json(object_pairs_hook=_unique_object)
+    except ValueError:
+        raise OpenRouterError("Ambiguous OpenRouter response") from None
+    if not response.is_success or not isinstance(body, dict) or "error" in body:
+        # Normal error classification still owns the rejection and retry policy.
+        return
+    if body.get("model") != model:
+        raise OpenRouterModelMismatch(
+            "OpenRouter resolved model does not match the requested model",
+            http_status=response.status_code,
+            request_state="permanent_rejection",
+        )
+    usage = body.get("usage", {})
+    choices = body.get("choices")
+    if (
+        response.status_code != 200
+        or not isinstance(usage, dict)
+        or type(usage.get("cost", 0)) not in (int, float)
+        or usage.get("cost", 0) != 0
+        or not isinstance(choices, list)
+        or len(choices) != 1
+        or not isinstance(choices[0], dict)
+    ):
+        raise OpenRouterError("Invalid free report response")
+    choice = choices[0]
+    message = choice.get("message")
+    reason = choice.get("finish_reason")
+    if not isinstance(message, dict) or reason not in ("stop", "length"):
+        raise OpenRouterError("Unconfirmed free report completion")
+    native_reasons = (
+        (None, "stop", "end_turn", "STOP")
+        if reason == "stop"
+        else (None, "length", "max_tokens", "MAX_TOKENS")
+    )
+    if not isinstance(message.get("content"), str) or any(
+        part.get("finish_reason", reason) != reason
+        or part.get("native_finish_reason") not in native_reasons
+        or part.get("type") not in (None, "chat.completion", "message", "text")
+        or part.get("status") not in (None, 200, "ok", "success")
+        or part.get("status_code") not in (None, 200)
+        or part.get("code") not in (None, 200)
+        or part.get("refusal") is not None
+        or "error" in part
+        or "content_filter" in part
+        for part in (body, choice, message)
+    ):
+        raise OpenRouterError("Unconfirmed free report completion")
+
+
 class OpenRouterClient:
     def __init__(
         self,
@@ -125,6 +225,7 @@ class OpenRouterClient:
         transport: httpx.AsyncBaseTransport | None = None,
         max_attempts: int = MAX_ATTEMPTS,
         attempt_budget: AttemptBudget | None = None,
+        fallback_model: str = "",
         on_request: Callable[[dict], None] | None = None,
     ) -> None:
         if type(max_attempts) is not int or not 1 <= max_attempts <= MAX_ATTEMPTS:
@@ -166,6 +267,7 @@ class OpenRouterClient:
         self.transport = transport
         self.max_attempts = max_attempts
         self.verification = active_verification()
+        self.fallback_model = "" if self.verification else fallback_model
         if self.verification:
             self.verification.assert_key(api_key)
         self.attempt_budget = (
@@ -284,8 +386,22 @@ class OpenRouterClient:
             max_tokens=current_max_tokens,
             reasoning=current_reasoning,
         )
+        alternate = _free_alternate(model.model_id, self.fallback_model)
+        # Reserve one logical request. Both routes share the exact same prompt,
+        # price guards and output limits. Preserve single-route receipt identity.
+        identity = payload
+        if alternate:
+            identity = {
+                "payload": payload,
+                "alternate_model": alternate,
+                "recovery_max_tokens": (
+                    self._recovery_budget(current_max_tokens, model.model_id)
+                    if self.output_limit_recovery
+                    else None
+                ),
+            }
         request_sha256 = hashlib.sha256(
-            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+            json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
         output_limit_recovered = False
         deadline = (
@@ -347,11 +463,27 @@ class OpenRouterClient:
                 try:
                     if self.verification:
                         self.verification.check_deadline()
+                    if attempt_timeout <= 0:
+                        raise OpenRouterUnavailable(
+                            "OpenRouter time budget exhausted",
+                            request_state="deferred_rejection",
+                        )
                     started = time.monotonic()
                     try:
-                        response = await client.post(
-                            "/chat/completions", json=payload, timeout=attempt_timeout
-                        )
+                        # HTTPX timeouts bound inactivity, not a continuously
+                        # streaming response. Keep the entire send within budget.
+                        async with asyncio.timeout(
+                            attempt_timeout if alternate else None
+                        ):
+                            response = await client.post(
+                                "/chat/completions",
+                                json=payload,
+                                timeout=attempt_timeout,
+                            )
+                    except TimeoutError:
+                        raise OpenRouterUnavailable(
+                            "OpenRouter time budget exhausted"
+                        ) from None
                     except httpx.TransportError as exc:
                         unsent = isinstance(
                             exc,
@@ -366,6 +498,8 @@ class OpenRouterClient:
                             retryable=unsent,
                             request_state="not_sent" if unsent else "uncertain",
                         ) from None
+                    if alternate:
+                        _check_free_response(response, payload["model"])
                     self.last_request.update(
                         http_status=response.status_code,
                         usage=self._usage(response),
@@ -379,17 +513,13 @@ class OpenRouterClient:
                         or len(resolved) > 256
                         or re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._:+-]+", resolved)
                         is None
-                        or resolved != model.model_id
+                        or resolved != payload["model"]
                     ):
                         raise OpenRouterModelMismatch(
                             "OpenRouter resolved model does not match the requested model",
                             http_status=response.status_code,
                             request_state="permanent_rejection",
                         )
-                    self.last_generation = {
-                        "requested_model": model.model_id,
-                        "resolved_model": resolved,
-                    }
                     disposition = "response_received"
                 except OpenRouterOutputLimitExceeded as failure:
                     error = failure
@@ -406,7 +536,7 @@ class OpenRouterClient:
                     has_time = remaining is None or remaining >= min_recovery
                     if can_recover and has_time:
                         next_max_tokens = self._recovery_budget(
-                            current_max_tokens, model.model_id
+                            current_max_tokens, payload["model"]
                         )
                         next_attempt_timeout = (
                             min(self.timeout, remaining)
@@ -442,7 +572,7 @@ class OpenRouterClient:
                         payload = self._payload(
                             system_prompt,
                             user_prompt,
-                            model.model_id,
+                            payload["model"],
                             max_tokens=current_max_tokens,
                             reasoning=current_reasoning,
                         )
@@ -475,12 +605,27 @@ class OpenRouterClient:
                         disposition = failure.request_state
                         delay = 0.0
                 except OpenRouterError as failure:
+                    if (
+                        alternate
+                        and failure.request_state == "retryable_rejection"
+                        and response is not None
+                        and not _confirmed_rejection(
+                            response.json(),
+                            payload["model"],
+                            response.status_code,
+                            failure.provider_code,
+                        )
+                    ):
+                        failure.request_state = "uncertain"
+                        failure.retryable = False
                     error = failure
                     disposition = failure.request_state
                     self.last_request["provider_code"] = failure.provider_code
                     delay = self._retry_delay(response, attempt)
                     if disposition in {"not_sent", "retryable_rejection"} and (
-                        not math.isfinite(delay) or delay > MAX_RETRY_DELAY
+                        payload["model"] == alternate
+                        or not math.isfinite(delay)
+                        or delay > MAX_RETRY_DELAY
                     ):
                         disposition = "deferred_rejection"
                     if (
@@ -495,6 +640,12 @@ class OpenRouterClient:
                     # A lost completion acknowledgement never permits a send.
                     await self._complete_attempt(reservation, disposition, delay)
                 if error is None:
+                    self.last_generation = {
+                        "requested_model": model.model_id,
+                        "resolved_model": payload["model"],
+                    }
+                    if alternate:
+                        logger.info("OpenRouter report route: %s", self.last_generation)
                     return text
                 error.attempts = attempt
                 if recover_now:
@@ -518,6 +669,16 @@ class OpenRouterClient:
                     delay,
                 )
                 await asyncio.sleep(delay)
+                # Only a confirmed capacity rejection can change the route.
+                # Keep any output-limit recovery on the model that started it.
+                if (
+                    alternate
+                    and not output_limit_recovered
+                    and payload["model"] == model.model_id
+                    and error.http_status in {429, 503}
+                    and error.provider_code == error.http_status
+                ):
+                    payload = {**payload, "model": alternate}
 
     def _log_usage(self) -> None:
         """One bounded line per response: token counts, latency and cap headroom.
