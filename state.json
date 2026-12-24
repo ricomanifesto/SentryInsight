@@ -2022,6 +2022,17 @@
       "at": "2026-12-24T21:18:37.800Z",
       "run_id": "51668579810",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:c88e2344538c37257cbb0d78ecdb222e27c7684e",
+      "at": "2026-12-24T21:18:51.793Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "161951861326f82953b9b30ce8922b58c451195ae243519accfafa09f3b3e2ba",
+      "revision": "7fc0f532baba5e81283a601f22ad9b6381cbc9ef",
+      "run_id": "51668579810",
+      "stage": "request_reserved",
+      "token": "e54b6d134f40545981fdf31fc2c4778a"
     }
   ],
   "schema_version": 2,
