@@ -1967,6 +1967,17 @@
       "at": "2026-12-24T18:19:59.399Z",
       "run_id": "51642414102",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:c8e697b15b8c94f4be2713fd1f42760922e82f1f",
+      "at": "2026-12-24T18:20:13.690Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "70a217ea80da9c30ef943ed24223675eb28878c4f193b3e2200827195a3ac8c9",
+      "revision": "59d025cc4d7322e73f435fd9ae9b839940383115",
+      "run_id": "51642414102",
+      "stage": "request_reserved",
+      "token": "73a6e3b226d7e9083b851fd7288d6f58"
     }
   ],
   "schema_version": 2,
