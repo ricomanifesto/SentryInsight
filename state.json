@@ -1912,6 +1912,17 @@
       "at": "2026-12-24T15:18:53.815Z",
       "run_id": "51613014985",
       "stage": "invoked"
+    },
+    {
+      "admission_key": "digest:065f8447501dae05f22b91177f8d50a1cf40c9e8",
+      "at": "2026-12-24T15:19:13.737Z",
+      "attempt": 1,
+      "limit": 3,
+      "request_sha256": "0de78badd90c7a9a925ef717af9e70ac8b80a236b67b035033ac12398b29d14b",
+      "revision": "86dadbfca18980e599c9e93ee90bbfac0c0505e2",
+      "run_id": "51613014985",
+      "stage": "request_reserved",
+      "token": "fca9d95a15de170242819a7e12468a1a"
     }
   ],
   "schema_version": 2,
