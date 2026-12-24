@@ -2016,6 +2016,12 @@
       "run_id": "51668579810",
       "source_revision": "c88e2344538c37257cbb0d78ecdb222e27c7684e",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:c88e2344538c37257cbb0d78ecdb222e27c7684e",
+      "at": "2026-12-24T21:18:37.800Z",
+      "run_id": "51668579810",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
