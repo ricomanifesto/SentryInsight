@@ -1773,6 +1773,14 @@
       "run_id": "51528459809",
       "stage": "request_finished",
       "token": "88e8edc97daf3297972c1434cb7fb14b"
+    },
+    {
+      "admission_key": "run:51528459809",
+      "at": "2026-12-24T07:12:47.649Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "51528459809",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
