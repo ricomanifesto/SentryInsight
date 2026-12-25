@@ -2303,3 +2303,81 @@ def test_same_day_rotation_cannot_republish_an_earlier_retained_edition(tmp_path
         )
     assert retained.read_text() == REPORT
     assert not (tmp_path / "stage").exists()
+
+
+def test_site_builder_emits_robots_txt_and_canonical_json_ld_author(tmp_path):
+    from src.core.report_rendering import _json_ld_script_payload
+
+    finding = ("Flaw (CVE-2026-1234)", ["CVE-2026-1234"], HIGH_POTENTIAL, [SRC_A])
+    site = build_history(
+        tmp_path,
+        history_report("2026-08-20", [finding]),
+        {"2026-08-19": history_report("2026-08-19", [finding])},
+    )
+
+    robots_path = site / "robots.txt"
+    expected_robots = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "\n"
+        "Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+    )
+    assert robots_path.read_bytes() == expected_robots.encode("utf-8")
+
+    expected_author = {
+        "@type": "Person",
+        "@id": "https://ricomanifesto.com/#michael-rico",
+        "name": "Michael Rico",
+        "url": "https://ricomanifesto.com/",
+        "sameAs": [
+            "https://github.com/ricomanifesto",
+            "https://www.linkedin.com/in/ricomanifesto",
+            "https://x.com/ricomanifesto",
+        ],
+    }
+
+    def _extract_ld(page_path: Path) -> dict:
+        match = re.search(
+            r'<script type="application/ld\+json">(.*?)</script>',
+            page_path.read_text(encoding="utf-8"),
+            re.DOTALL,
+        )
+        assert match is not None
+        return json.loads(match.group(1))
+
+    root_ld = _extract_ld(site / "index.html")
+    archive_ld = _extract_ld(site / "reports" / "index.html")
+    dated_ld = _extract_ld(site / "reports" / "2026-08-19.html")
+    assert root_ld["author"] == expected_author
+    assert archive_ld["author"] == expected_author
+    assert dated_ld["author"] == {
+        "@type": "Person",
+        "name": "Michael Rico",
+        "url": "https://ricomanifesto.com/",
+    }
+
+    escaped = _json_ld_script_payload(
+        {"note": "</script><!--<script>alert(1)&x</script>"}
+    )
+    assert "</" not in escaped
+    assert "<!--" not in escaped
+    assert "<" not in escaped
+    assert ">" not in escaped
+    assert "&" not in escaped
+    assert json.loads(escaped) == {"note": "</script><!--<script>alert(1)&x</script>"}
+
+    # check_site detects robots.txt drift.
+    assert (
+        check_site(
+            report_path=tmp_path / "index.md",
+            output_path=site,
+            template_path=ROOT / "site",
+        )
+        == []
+    )
+    robots_path.write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
+    assert check_site(
+        report_path=tmp_path / "index.md",
+        output_path=site,
+        template_path=ROOT / "site",
+    ) == ["robots.txt"]

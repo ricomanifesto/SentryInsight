@@ -19,8 +19,15 @@ def test_pages_package_contains_only_finished_public_artifacts(tmp_path):
         "index.md",
         "llms.txt",
         "reports",
+        "robots.txt",
         "sitemap.xml",
     }
+    assert (output_path / "robots.txt").read_bytes() == (
+        b"User-agent: *\n"
+        b"Allow: /\n"
+        b"\n"
+        b"Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+    )
     assert not (output_path / "site").exists()
     assert not (output_path / "tests").exists()
     assert not (output_path / "scripts").exists()

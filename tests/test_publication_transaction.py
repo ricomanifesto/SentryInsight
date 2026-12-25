@@ -12,6 +12,7 @@ CORE = [
     "index.html",
     "current-findings.json",
     "llms.txt",
+    "robots.txt",
     "sitemap.xml",
     ".sentryinsight-articles-fingerprint",
 ]

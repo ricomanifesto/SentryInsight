@@ -16,6 +16,7 @@ REPORT = Path("index.md")
 REPORT_PAGE = Path("index.html")
 ARCHIVE_PAGE = Path("reports/index.html")
 ARCHIVE_MANIFEST = Path("reports/index.json")
+ROBOTS = Path("robots.txt")
 SITEMAP = Path("sitemap.xml")
 SITE_CSS = Path("assets/site.css")
 SITE_JS = Path("assets/report.js")
@@ -41,16 +42,37 @@ def test_public_pages_publish_canonical_identity_metadata_and_sitemap():
     assert f'<link rel="canonical" href="{PUBLIC_SITE_URL}">' in report_page
     assert f'<meta property="og:url" content="{PUBLIC_SITE_URL}">' in report_page
     assert '<meta name="twitter:card" content="summary_large_image">' in report_page
+    expected_author = {
+        "@type": "Person",
+        "@id": "https://ricomanifesto.com/#michael-rico",
+        "name": "Michael Rico",
+        "url": "https://ricomanifesto.com/",
+        "sameAs": [
+            "https://github.com/ricomanifesto",
+            "https://www.linkedin.com/in/ricomanifesto",
+            "https://x.com/ricomanifesto",
+        ],
+    }
+
     report_identity = extract_json_ld(report_page)
     assert report_identity["@type"] == "WebSite"
     assert report_identity["name"] == "SentryInsight"
     assert report_identity["url"] == PUBLIC_SITE_URL
+    assert report_identity["author"] == expected_author
 
     assert f'<link rel="canonical" href="{PUBLIC_ARCHIVE_URL}">' in archive_page
     assert f'<meta property="og:url" content="{PUBLIC_ARCHIVE_URL}">' in archive_page
     archive_identity = extract_json_ld(archive_page)
     assert archive_identity["@type"] == "CollectionPage"
     assert archive_identity["url"] == PUBLIC_ARCHIVE_URL
+    assert archive_identity["author"] == expected_author
+
+    assert ROBOTS.read_bytes() == (
+        b"User-agent: *\n"
+        b"Allow: /\n"
+        b"\n"
+        b"Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+    )
 
     sitemap = ET.parse(SITEMAP)
     namespace = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}

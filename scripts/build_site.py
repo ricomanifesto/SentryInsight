@@ -44,6 +44,7 @@ from src.core.reporting_connections import (
 from src.core.report_rendering import (
     BADGE_DESCRIPTIONS as BADGE_DESCRIPTIONS,
     BADGE_LABELS,
+    CANONICAL_AUTHOR_JSON_LD,
     CVE_TEXT_PATTERN as CVE_TEXT_PATTERN,
     LEGEND_HEADINGS as LEGEND_HEADINGS,
     NEWSLETTER_URL,
@@ -59,6 +60,7 @@ from src.core.report_rendering import (
     _date_label,
     _display_title,
     _edition_label,
+    _json_ld_script_payload,
     _literal_single_asterisks as _literal_single_asterisks,
     _reject_active_content,
     _render_markdown as _render_markdown,
@@ -1451,21 +1453,16 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
                 connections.archive_html if connections is not None else ""
             ),
             "THEME_BOOTSTRAP": theme_bootstrap.strip(),
-            "ARCHIVE_IDENTITY_JSON": json.dumps(
+            "ARCHIVE_IDENTITY_JSON": _json_ld_script_payload(
                 {
                     "@context": "https://schema.org",
                     "@type": "CollectionPage",
                     "name": "SentryInsight Report Archive",
                     "url": f"{PUBLIC_ROOT}reports/",
                     "description": "Dated SentryInsight exploitation intelligence reports.",
-                    "author": {
-                        "@type": "Person",
-                        "name": "Michael Rico",
-                        "url": "https://ricomanifesto.com/",
-                    },
-                },
-                separators=(",", ":"),
-            ).replace("</", "<\\/"),
+                    "author": dict(CANONICAL_AUTHOR_JSON_LD),
+                }
+            ),
         },
     )
     (reports_path / "index.html").write_text(archive_html)
@@ -1484,7 +1481,13 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
     )
     (output_path / "sitemap.xml").write_text(sitemap)
     (output_path / "llms.txt").write_text(_render_llms_txt(artifact, entries))
+    (output_path / "robots.txt").write_text(_render_robots_txt(), encoding="utf-8")
     return asset_version
+
+
+def _render_robots_txt() -> str:
+    """Render deterministic /robots.txt crawl policy and sitemap discovery."""
+    return "User-agent: *\n" "Allow: /\n" "\n" f"Sitemap: {PUBLIC_ROOT}sitemap.xml\n"
 
 
 def _render_llms_txt(artifact: ReportArtifact, entries: Sequence[ArchiveEntry]) -> str:
@@ -1600,6 +1603,7 @@ def _generated_paths(root: Path) -> set[Path]:
         Path("index.html"),
         Path("current-findings.json"),
         Path("llms.txt"),
+        Path("robots.txt"),
         Path("sitemap.xml"),
         Path("assets/site.css"),
         Path("assets/report.js"),

@@ -84,7 +84,7 @@ def test_generate_report_workflow_stages_canonical_site_without_audio_or_docs():
     workflow = (REPO_ROOT / ".github" / "workflows" / "generate-report.yml").read_text()
 
     assert (
-        "git add -f index.md index.html current-findings.json llms.txt sitemap.xml"
+        "git add -f index.md index.html current-findings.json llms.txt robots.txt sitemap.xml"
         in workflow
     )
     assert "git add -f reports/" in workflow

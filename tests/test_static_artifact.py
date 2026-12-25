@@ -581,6 +581,165 @@ def test_llms_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path
             )
 
 
+def test_robots_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path):
+    from scripts.build_static_artifact import _check_content_syntax
+
+    result = fixture.build()
+    robots_path = result.artifact_dir / "robots.txt"
+    assert robots_path.is_file()
+    expected_robots = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "\n"
+        "Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+    )
+    assert robots_path.read_bytes() == expected_robots.encode("utf-8")
+
+    # Empty Disallow: under User-agent: * remains valid per RFC 9309.
+    valid_empty_disallow = tmp_path / "robots_empty_disallow"
+    valid_empty_disallow.mkdir()
+    valid_bytes = (
+        b"User-agent: *\n"
+        b"Allow: /\n"
+        b"Disallow:\n"
+        b"Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+    )
+    (valid_empty_disallow / "robots.txt").write_bytes(valid_bytes)
+    _check_content_syntax(
+        valid_empty_disallow,
+        [{"path": "robots.txt", "bytes": len(valid_bytes), "sha256": ""}],
+    )
+
+
+@pytest.mark.parametrize(
+    ("bad_name", "bad_bytes", "match"),
+    [
+        ("utf8", b"\xff\xfe", "UTF-8"),
+        ("empty", b"   \n", "empty"),
+        (
+            "missing_ua",
+            b"Allow: /\nSitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n",
+            "outside a User-agent group",
+        ),
+        (
+            "empty_ua",
+            b"User-agent:\nAllow: /\nSitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n",
+            "User-agent must not be empty",
+        ),
+        (
+            "missing_allow",
+            b"User-agent: *\nSitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n",
+            "Allow: /",
+        ),
+        ("missing_sitemap", b"User-agent: *\nAllow: /\n", "exactly one Sitemap"),
+        (
+            "wrong_sitemap",
+            b"User-agent: *\nAllow: /\nSitemap: https://ricomanifesto.github.io/SentryInsight/sitemap.xml\n",
+            "unexpected Sitemap",
+        ),
+        (
+            "extra_foreign_sitemap",
+            (
+                b"User-agent: *\n"
+                b"Allow: /\n"
+                b"Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+                b"Sitemap: https://evil.example/sitemap.xml\n"
+            ),
+            "unexpected Sitemap",
+        ),
+        (
+            "duplicate_sitemap",
+            (
+                b"User-agent: *\n"
+                b"Allow: /\n"
+                b"Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+                b"Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+            ),
+            "exactly one Sitemap",
+        ),
+        (
+            "disallow_root",
+            b"User-agent: *\nDisallow: /\nAllow: /\nSitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n",
+            "Disallow: /",
+        ),
+        (
+            "disallow_wildcard",
+            b"User-agent: *\nAllow: /\nDisallow: /*\nSitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n",
+            "Disallow: /",
+        ),
+        (
+            "disallow_reports_path",
+            b"User-agent: *\nAllow: /\nDisallow: /reports/\nSitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n",
+            "Disallow: /reports/",
+        ),
+        (
+            "disallow_query_wildcard",
+            b"User-agent: *\nAllow: /\nDisallow: /?*\nSitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n",
+            r"Disallow: /\?\*",
+        ),
+        (
+            "disallow_specific_bot",
+            (
+                b"User-agent: *\n"
+                b"Allow: /\n"
+                b"User-agent: Googlebot\n"
+                b"Disallow: /\n"
+                b"Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+            ),
+            "Disallow: /",
+        ),
+        (
+            "disallow_after_sitemap",
+            b"User-agent: *\nAllow: /\nSitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\nDisallow: / # block\n",
+            "Disallow: /",
+        ),
+        (
+            "sitemap_terminates_wildcard_header_list",
+            (
+                b"User-agent: *\n"
+                b"Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+                b"User-agent: Googlebot\n"
+                b"Allow: /\n"
+            ),
+            "Allow: /",
+        ),
+        (
+            "malformed_without_colon",
+            (
+                b"User-agent: *\n"
+                b"Allow: /\n"
+                b"Disallow /\n"
+                b"Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+            ),
+            "malformed line",
+        ),
+        (
+            "unsupported_directive",
+            (
+                b"User-agent: *\n"
+                b"Allow: /\n"
+                b"Crawl-delay: 10\n"
+                b"Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
+            ),
+            "unsupported directive",
+        ),
+    ],
+)
+def test_robots_txt_validator_rejects_malformed_or_disallowing_inputs(
+    tmp_path, bad_name, bad_bytes, match
+):
+    from scripts.build_static_artifact import _check_content_syntax
+
+    case_root = tmp_path / f"robots_{bad_name}"
+    case_root.mkdir()
+    (case_root / "robots.txt").write_bytes(bad_bytes)
+    with pytest.raises(StaticArtifactError, match=match):
+        _check_content_syntax(
+            case_root,
+            [{"path": "robots.txt", "bytes": len(bad_bytes), "sha256": ""}],
+        )
+
+
 def test_only_verified_edition_pairs_have_a_separate_bounded_budget(
     fixture, monkeypatch
 ):

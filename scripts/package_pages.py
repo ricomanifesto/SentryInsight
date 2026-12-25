@@ -45,6 +45,7 @@ EXPECTED_TOP_LEVEL = {
     "index.md",
     "llms.txt",
     "reports",
+    "robots.txt",
     "sitemap.xml",
 }
 

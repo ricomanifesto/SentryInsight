@@ -31,6 +31,17 @@ PUBLIC_ROOT = emitted_origin("SentryInsight")
 NEWSLETTER_URL = "https://newsletter.ricomanifesto.com/"
 SENTRYSEARCH_URL = "https://sentrysearch.ricomanifesto.com/"
 SENTRYSEARCH_GENERATE_URL = f"{SENTRYSEARCH_URL}generate"
+CANONICAL_AUTHOR_JSON_LD: dict[str, object] = {
+    "@type": "Person",
+    "@id": "https://ricomanifesto.com/#michael-rico",
+    "name": "Michael Rico",
+    "url": "https://ricomanifesto.com/",
+    "sameAs": [
+        "https://github.com/ricomanifesto",
+        "https://www.linkedin.com/in/ricomanifesto",
+        "https://x.com/ricomanifesto",
+    ],
+}
 CVE_TEXT_PATTERN = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
 # A trailing "— CVE-…" or "(CVE-…)" in a finding title repeats the linked CVE
 # chips beside it, and the title sits inside a button where it cannot link.
@@ -930,6 +941,16 @@ def _report_shape(artifact: ReportArtifact) -> tuple[int, int, str]:
     )
 
 
+def _json_ld_script_payload(payload: Mapping[str, object]) -> str:
+    """Serialize JSON-LD safely for embedding inside an HTML5 <script> element."""
+    return (
+        json.dumps(payload, separators=(",", ":"))
+        .replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+    )
+
+
 def _template(path: Path, values: dict[str, str]) -> str:
     rendered = path.read_text()
     for key, value in values.items():
@@ -1000,7 +1021,16 @@ def _render_report_page(
     if artifact.source_coverage is not None:
         metadata["source_coverage"] = artifact.source_coverage
     toc = _toc(headings)
-    identity = {
+    author: dict[str, object] = (
+        dict(CANONICAL_AUTHOR_JSON_LD)
+        if relative_age
+        else {
+            "@type": "Person",
+            "name": "Michael Rico",
+            "url": "https://ricomanifesto.com/",
+        }
+    )
+    identity: dict[str, object] = {
         "@context": "https://schema.org",
         "@type": "WebSite",
         "name": "SentryInsight",
@@ -1008,11 +1038,7 @@ def _render_report_page(
         "description": "Current exploitation intelligence for rapid defensive triage.",
         "datePublished": artifact.report_date.isoformat(),
         "dateModified": _timestamp(artifact.generated_at),
-        "author": {
-            "@type": "Person",
-            "name": "Michael Rico",
-            "url": "https://ricomanifesto.com/",
-        },
+        "author": author,
         "sameAs": "https://github.com/ricomanifesto/SentryInsight",
     }
     return _template(
@@ -1054,8 +1080,6 @@ def _render_report_page(
                     json.dumps(metadata, separators=(",", ":")), quote=False
                 ).replace("</", "<\\/")
             ),
-            "REPORT_IDENTITY_JSON": json.dumps(identity, separators=(",", ":")).replace(
-                "</", "<\\/"
-            ),
+            "REPORT_IDENTITY_JSON": _json_ld_script_payload(identity),
         },
     )

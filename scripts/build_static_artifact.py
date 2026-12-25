@@ -100,6 +100,7 @@ FULL_COMMIT_ID = re.compile(r"^([0-9a-f]{40}|[0-9a-f]{64})$")
 POINTER = "current.json"
 LOCK = ".lock"
 STAGING_PREFIX = ".staging-"
+EXPECTED_ROBOTS_SITEMAP = "https://sentryinsight.ricomanifesto.com/sitemap.xml"
 
 Hooks = Mapping[str, Callable[[], None]]
 
@@ -289,11 +290,80 @@ def check_public_tree(root: Path, limits: Mapping[str, int] = DEFAULT_LIMITS) ->
     return _inventory_of(root, limits)[2]
 
 
+def _check_robots_txt(data: bytes) -> None:
+    """Refuse malformed, empty, or crawl-blocking robots.txt files."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise StaticArtifactError("robots.txt is not valid UTF-8") from None
+    if not text.strip():
+        raise StaticArtifactError("robots.txt must not be empty")
+    current_agents: set[str] = set()
+    saw_rule = False
+    has_wildcard_agent = False
+    has_wildcard_allow_root = False
+    sitemaps: list[str] = []
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            if current_agents:
+                saw_rule = True
+            continue
+        if ":" not in line:
+            raise StaticArtifactError(f"robots.txt contains malformed line: {line!r}")
+        key, value = (part.strip() for part in line.split(":", 1))
+        directive = key.casefold()
+        if directive not in {"user-agent", "allow", "disallow", "sitemap"}:
+            raise StaticArtifactError(
+                f"robots.txt contains unsupported directive: {key!r}"
+            )
+        if directive == "user-agent":
+            if not value:
+                raise StaticArtifactError("robots.txt User-agent must not be empty")
+            if saw_rule:
+                current_agents = set()
+                saw_rule = False
+            current_agents.add(value)
+            if value == "*":
+                has_wildcard_agent = True
+        elif directive == "sitemap":
+            saw_rule = True
+            if value != EXPECTED_ROBOTS_SITEMAP:
+                raise StaticArtifactError(
+                    f"robots.txt declares unexpected Sitemap: {value!r}"
+                )
+            sitemaps.append(value)
+        else:
+            if not current_agents:
+                raise StaticArtifactError(
+                    f"robots.txt {key!r} directive appears outside a User-agent group"
+                )
+            saw_rule = True
+            if directive == "allow":
+                if "*" in current_agents and value == "/":
+                    has_wildcard_allow_root = True
+            elif value != "":
+                raise StaticArtifactError(
+                    f"robots.txt must not disallow crawling with Disallow: {value}"
+                )
+    if not has_wildcard_agent:
+        raise StaticArtifactError("robots.txt must declare User-agent: *")
+    if not has_wildcard_allow_root:
+        raise StaticArtifactError("robots.txt must allow root crawling with Allow: /")
+    if len(sitemaps) != 1:
+        raise StaticArtifactError(
+            f"robots.txt must declare exactly one Sitemap: {EXPECTED_ROBOTS_SITEMAP}"
+        )
+
+
 def _check_content_syntax(root: Path, inventory: list[dict[str, object]]) -> None:
-    """Refuse public JSON, XML, and llms.txt that fail structural checks."""
+    """Refuse public JSON, XML, llms.txt, and robots.txt that fail structural checks."""
     for entry in inventory:
         relative_path = str(entry["path"])
         suffix = Path(relative_path).suffix
+        if relative_path == "robots.txt":
+            _check_robots_txt(root.joinpath(*relative_path.split("/")).read_bytes())
+            continue
         if relative_path == "llms.txt":
             data = root.joinpath(*relative_path.split("/")).read_bytes()
             try:
