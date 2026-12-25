@@ -2073,6 +2073,16 @@
       "run_id": "51762043236",
       "stage": "skipped",
       "uncertain_key": "digest:c88e2344538c37257cbb0d78ecdb222e27c7684e"
+    },
+    {
+      "admission_key": "digest:9b9cda155a497e6b2a5a7e92197257a9b71cd43b",
+      "at": "2026-12-25T12:21:20.391Z",
+      "decision": "uncertain",
+      "event": "repository_dispatch",
+      "run_attempt": "1",
+      "run_id": "51784094113",
+      "stage": "skipped",
+      "uncertain_key": "digest:c88e2344538c37257cbb0d78ecdb222e27c7684e"
     }
   ],
   "schema_version": 2,
