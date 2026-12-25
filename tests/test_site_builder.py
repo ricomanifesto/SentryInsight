@@ -2381,3 +2381,26 @@ def test_site_builder_emits_robots_txt_and_canonical_json_ld_author(tmp_path):
         output_path=site,
         template_path=ROOT / "site",
     ) == ["robots.txt"]
+
+
+def test_archive_page_emits_social_card_and_rewritten_canonical_metadata(tmp_path):
+    site = build_fixture(tmp_path)
+    archive_html = (site / "reports" / "index.html").read_text(encoding="utf-8")
+    head = archive_html.split("</head>", maxsplit=1)[0]
+
+    canonical_url = "https://sentryinsight.ricomanifesto.com/reports/"
+    social_image_url = (
+        "https://sentryinsight.ricomanifesto.com/assets/social-preview.png"
+    )
+
+    assert f'<link rel="canonical" href="{canonical_url}">' in head
+    assert f'<meta property="og:url" content="{canonical_url}">' in head
+    assert f'<meta property="og:image" content="{social_image_url}">' in head
+    assert '<meta name="twitter:card" content="summary_large_image">' in head
+    assert '<meta name="twitter:title" content="SentryInsight Report Archive">' in head
+    assert (
+        '<meta name="twitter:description" '
+        'content="Dated SentryInsight exploitation intelligence reports.">' in head
+    )
+    assert f'<meta name="twitter:image" content="{social_image_url}">' in head
+    assert "ricomanifesto.github.io/SentryInsight" not in archive_html
