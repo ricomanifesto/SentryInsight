@@ -8,7 +8,12 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.core.failure_receipt import STATUSES, read_receipt, write_receipt
+from src.core.failure_receipt import (
+    STATUSES,
+    read_receipt,
+    sanitize_request,
+    write_receipt,
+)
 from src.core import exploitation_triage
 from src.core.validation_diagnostics import sanitize_diagnostic
 
@@ -41,7 +46,7 @@ _RETRY_REASONS = frozenset(
 
 
 def _format_outcome_summary(receipt: dict) -> str:
-    """Format bounded pre-attempt failure diagnostics for the GitHub step summary."""
+    """Format bounded failure diagnostics for the GitHub step summary."""
     raw_diagnostic = receipt.get("diagnostic")
     raw_status = receipt.get("status")
     if not isinstance(raw_diagnostic, dict) and raw_status != "failed":
@@ -62,6 +67,15 @@ def _format_outcome_summary(receipt: dict) -> str:
         f"- Stage: `{diagnostic['stage']}`",
         f"- Codes: {codes}",
     ]
+    if status == "failed" and receipt.get("attempts"):
+        generated = receipt.get("report_generated")
+        if type(generated) is bool:
+            lines.append(f"- Report generated: `{str(generated).lower()}`")
+        request = sanitize_request(receipt.get("request"))
+        lines.append(f"- Recorded request state: `{request['state']}`")
+        # Keep pre-attempt retry advice separate from the rejection table.
+        lines.append("- This diagnostic does not authorize a retry.")
+        return "\n".join(lines) + "\n"
     retry = receipt.get("retry")
     if isinstance(retry, dict):
         raw_action = retry.get("action")
@@ -89,7 +103,10 @@ def format_attempts_summary(receipt: dict) -> str:
     dropped = receipt.get("dropped_findings") or []
     if not attempts and not dropped:
         return _format_outcome_summary(receipt)
-    lines = ["### Generation Attempts", ""]
+    lines = []
+    if attempts and receipt.get("status") == "failed":
+        lines.append(_format_outcome_summary(receipt))
+    lines.extend(["### Generation Attempts", ""])
     if attempts:
         lines.extend(
             [
