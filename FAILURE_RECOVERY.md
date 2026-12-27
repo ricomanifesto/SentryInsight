@@ -149,9 +149,15 @@ separate operational decisions.
 
 `retry.action` is advisory and uses fixed values: `stop`, `repair_required`,
 `review_required`, `reconcile`, `retry_after`, or `recover_publication`. A report
-validation rejection does not silently become a conclusive publication success;
-the admission workflow retains its conservative failure mapping. No output is
-published merely because a receipt exists or a provider returned HTTP 200.
+validation rejection does not silently become a conclusive publication success:
+when the validated diagnostic receipt proves a post-response candidate
+validation rejection with no uncertain or interrupted repair attempt, the
+workflow records the conclusive non-published outcome (`not-published`) so
+last-good output is preserved without wedging subsequent admissions. Any
+cancelled, in-flight, uncertain, transport, budget, publication, or
+unclassified failure still records `failed`/`cancelled` (`unresolved`). No
+output is published merely because a receipt exists or a provider returned HTTP
+200.
 
 ## Production-shaped offline fault replay
 

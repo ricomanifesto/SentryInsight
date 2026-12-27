@@ -176,3 +176,95 @@ def test_identity_failure_preserves_last_good_tree_and_reports_actual_stage(
     assert result["failure_diagnostic"]["codes"] == ["unknown_reporting_source"]
     assert result["failure_diagnostic"]["finding_index"] == 1
     assert {name: (tmp_path / name).read_text() for name in files} == files
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_invalid_reporting_field_count_fails_fast_without_repair_and_yields_conclusive_receipt(
+    tmp_path, monkeypatch, duplicate
+):
+    from src.core.failure_classifier import classify_failure
+    from src.core.failure_receipt import (
+        is_conclusive_validation_rejection,
+        make_receipt,
+        validate_receipt,
+    )
+    from src.core.reviewed_report import ReportingSelectionError
+    from test_review_pipeline import load_modules, state_for
+
+    classified = classify_failure(
+        error=ReportingSelectionError("invalid_reporting_field_count", 14)
+    )
+    assert classified.failure_class == "fail_fast"
+    assert classified.is_hard_block
+    assert classified.rule == "invalid_reporting_field_count"
+    assert classified.field == "Reporting"
+    assert classified.finding_index == 14
+
+    _, workflow = load_modules()
+    articles = [source("An advisory.", "good")]
+    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
+    files = {
+        "index.md": "last good report",
+        "index.html": "last good site",
+        ".sentryinsight-articles-fingerprint": "last good fingerprint",
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_text(text)
+
+    state = asyncio.run(workflow.filter_articles(state_for(tmp_path, articles)))
+    prepared = prepared_result(articles)
+    report = prepared["exploitation_report"]
+    finding = report.split("## Active Exploitation Details\n")[1].split("\n## ")[0]
+    key = prepared["reporting_sources"][0]["key"]
+    line = f"- **Reporting**: {key}"
+    bad_finding = finding.replace(line, f"{line}\n{line}" if duplicate else "")
+    prepared["exploitation_report"] = report.replace(finding, finding + bad_finding)
+    prepared["repair_eligible"] = True
+    prepared["request_metadata"] = {
+        "state": "response_received",
+        "attempts": 1,
+        "limit": 3,
+        "request_sha256": "b" * 64,
+        "http_status": 200,
+        "provider_code": None,
+        "usage": None,
+    }
+    state["analysis_results"] = prepared
+
+    # Repair must never be invoked for a Reporting identity failure.
+    monkeypatch.setattr(
+        "src.core.report_repair.build_repair_budget",
+        lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("repair must not run for invalid_reporting_field_count")
+        ),
+    )
+
+    result = asyncio.run(workflow.generate_report(state))
+    assert result["status"] == "failed"
+    assert result["report_generated"] is False
+    assert result["failure"]["stage"] == "reporting_identity"
+    assert result["failure_diagnostic"]["codes"] == ["invalid_reporting_field_count"]
+    assert result["failure_diagnostic"]["field"] == "Reporting"
+    assert result["failure_diagnostic"]["finding_index"] == 2
+    assert len(result["repair_attempts"]) == 1
+    assert result["repair_attempts"][0]["kind"] == "original"
+    assert result["repair_attempts"][0]["failure_class"] == "fail_fast"
+    assert result["repair_attempts"][0]["rule"] == "invalid_reporting_field_count"
+    assert result["repair_attempts"][0]["outcome"] == "rejected"
+    assert {name: (tmp_path / name).read_text() for name in files} == files
+
+    env = {
+        "GITHUB_RUN_ID": "51668579810",
+        "GITHUB_RUN_ATTEMPT": "1",
+        "SENTRYINSIGHT_ADMISSION_KEY": "digest:" + "c" * 40,
+        "SENTRYINSIGHT_SOURCE_REVISION": "a" * 40,
+    }
+    receipt = validate_receipt(make_receipt(result, environ=env))
+    assert receipt["retry"]["action"] == "repair_required"
+    assert is_conclusive_validation_rejection(
+        receipt,
+        admission_key=env["SENTRYINSIGHT_ADMISSION_KEY"],
+        run_id=env["GITHUB_RUN_ID"],
+        run_attempt=env["GITHUB_RUN_ATTEMPT"],
+        source_revision=env["SENTRYINSIGHT_SOURCE_REVISION"],
+    )
