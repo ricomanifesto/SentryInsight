@@ -39,6 +39,16 @@
       "run_id": "51988633973",
       "stage": "skipped",
       "uncertain_key": "digest:c88e2344538c37257cbb0d78ecdb222e27c7684e"
+    },
+    {
+      "admission_key": "run:52069857246",
+      "at": "2026-12-27T06:38:20.698Z",
+      "decision": "uncertain",
+      "event": "schedule",
+      "run_attempt": "1",
+      "run_id": "52069857246",
+      "stage": "skipped",
+      "uncertain_key": "digest:c88e2344538c37257cbb0d78ecdb222e27c7684e"
     }
   ],
   "schema_version": 2,
