@@ -2,6 +2,14 @@
   "schema_version": 1,
   "reports": [
     {
+      "report_date": "2026-12-24",
+      "generated_at": "2026-12-24T18:29:00Z",
+      "html_path": "2026-12-24.html",
+      "markdown_path": "2026-12-24.md",
+      "finding_count": 15,
+      "cve_count": 18
+    },
+    {
       "report_date": "2026-12-23",
       "generated_at": "2026-12-23T21:28:24Z",
       "html_path": "2026-12-23.html",
