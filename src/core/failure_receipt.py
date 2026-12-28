@@ -9,7 +9,12 @@ import stat
 import tempfile
 
 from .retry_policy import REQUEST_STATES, retry_decision
-from .validation_diagnostics import UNKNOWN_CODE, sanitize_diagnostic
+from .validation_diagnostics import (
+    CONTENT_CODES,
+    EVIDENCE_CODES,
+    UNKNOWN_CODE,
+    sanitize_diagnostic,
+)
 
 ENV_PATH = "SENTRYINSIGHT_FAILURE_RECEIPT"
 # Mirrors the OpenRouter client's allowlist; duplicated to keep this module
@@ -79,6 +84,60 @@ _ATTEMPT_OUTCOMES = frozenset(
 )
 _SAFE_RULE_PATTERN = r"[a-z0-9_]{1,64}"
 _SAFE_FIELD_PATTERN = r"[A-Za-z0-9 _-]{1,64}"
+
+_VALIDATION_REJECTION_STAGES = frozenset(
+    {
+        "candidate_structure",
+        "source_review",
+        "reporting_identity",
+        "version_references",
+        "finding_evidence",
+        "report_content",
+        "source_coverage",
+        "report_artifact",
+        "report_policy",
+        "report_validation",
+    }
+)
+_CANDIDATE_SOURCE_REJECTION_CODES = frozenset(
+    {
+        "invalid_reporting_field_count",
+        "invalid_reporting_source_syntax",
+        "unknown_reporting_source",
+        "quarantined_reporting_source",
+        "duplicate_reporting_source",
+        "quarantined_or_unknown_reporting_source",
+        "model_supplied_coverage",
+        "invalid_review_candidate",
+        "out_of_scope_candidate_cve",
+        "review_candidate_missing_findings",
+        "invalid_source_coverage",
+    }
+)
+_VALIDATION_REJECTION_CODES = (
+    _CANDIDATE_SOURCE_REJECTION_CODES
+    | EVIDENCE_CODES
+    | CONTENT_CODES
+    | frozenset(
+        {
+            "reporting_identity_rejected",
+            "artifact_rejected",
+            "report_artifact_invalid",
+            "insufficient_valid_findings",
+        }
+    )
+)
+_CONCLUSIVE_ATTEMPT_OUTCOMES = frozenset(
+    {
+        "validated",
+        "rejected",
+        "repaired",
+        "splice_rejected",
+        "dropped_and_validated",
+        "dropped_revalidation_failed",
+        "blocked_min_findings",
+    }
+)
 
 
 class FailureReceiptError(RuntimeError):
@@ -370,3 +429,113 @@ def finish_receipt(path: Path, state: dict | None) -> None:
         analysis = _mapping(_mapping(state).get("analysis_results"))
         request = analysis.get("request_metadata", request)
     write_receipt(path, make_receipt(state, request=request))
+
+
+def is_conclusive_validation_rejection(
+    receipt: object,
+    *,
+    admission_key: str | None = None,
+    run_id: str | None = None,
+    run_attempt: str | None = None,
+    source_revision: str | None = None,
+) -> bool:
+    """Return True only when a validated receipt proves a post-response rejection.
+
+    Uncertain, in-flight, transport, budget, publication, configuration, and
+    unclassified failures return False so the admission ledger remains
+    unresolved until recovery or explicit operator readmission.
+    """
+    try:
+        validated = validate_receipt(receipt)
+    except FailureReceiptError:
+        return False
+
+    for expected, field in (
+        (admission_key, "admission_key"),
+        (run_id, "run_id"),
+        (run_attempt, "run_attempt"),
+        (source_revision, "source_revision"),
+    ):
+        if expected is not None and (not expected or validated[field] != expected):
+            return False
+
+    if validated["status"] != "failed" or validated["report_generated"] is not False:
+        return False
+
+    request = validated["request"]
+    if (
+        request["state"] != "response_received"
+        or type(request["attempts"]) is not int
+        or request["attempts"] < 1
+    ):
+        return False
+
+    retry = validated["retry"]
+    if (
+        retry["action"] != "repair_required"
+        or retry["reason"] != "validation_or_configuration_failed"
+    ):
+        return False
+
+    diagnostic = validated["diagnostic"]
+    if type(diagnostic) is not dict:
+        return False
+    if diagnostic["stage"] not in _VALIDATION_REJECTION_STAGES:
+        return False
+    codes = diagnostic["codes"]
+    if not codes or not all(code in _VALIDATION_REJECTION_CODES for code in codes):
+        return False
+
+    attempts = validated["attempts"]
+    if len(attempts) >= MAX_ATTEMPT_LINES:
+        return False
+    if any(
+        attempt["outcome"] not in _CONCLUSIVE_ATTEMPT_OUTCOMES for attempt in attempts
+    ):
+        return False
+
+    return True
+
+
+def resolve_generation_outcome(
+    *,
+    generate_outcome: str,
+    published: str = "",
+    report_generated: str = "",
+    review_delivered: str = "",
+    receipt_path: Path | None = None,
+    receipt_exported: str = "",
+    admission_key: str | None = None,
+    run_id: str | None = None,
+    run_attempt: str | None = None,
+    source_revision: str | None = None,
+) -> str:
+    """Map workflow step outcomes and a validated receipt to an admission outcome."""
+    if generate_outcome == "cancelled":
+        return "cancelled"
+    if generate_outcome != "success":
+        if (
+            generate_outcome == "failure"
+            and receipt_exported == "success"
+            and receipt_path is not None
+        ):
+            try:
+                receipt = read_receipt(receipt_path)
+            except FailureReceiptError:
+                return "failed"
+            if is_conclusive_validation_rejection(
+                receipt,
+                admission_key=admission_key,
+                run_id=run_id,
+                run_attempt=run_attempt,
+                source_revision=source_revision,
+            ):
+                return "not-published"
+        return "failed"
+    if published == "true":
+        return "published"
+    if published == "false":
+        return "unchanged"
+    if report_generated == "false" and review_delivered == "success":
+        return "unchanged"
+    return "not-published"

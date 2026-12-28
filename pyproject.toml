@@ -84,6 +84,7 @@ files = [
     "scripts/fetch_portfolio_primitives.py",
     "scripts/fetch_reporting_identity.py",
     "scripts/package_pages.py",
+    "scripts/resolve_generation_outcome.py",
     "scripts/serve_static_artifact.py",
     "scripts/validate_report.py",
     "scripts/verify_python_https.py",
