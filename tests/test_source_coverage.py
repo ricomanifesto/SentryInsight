@@ -182,18 +182,82 @@ def test_schema_five_site_shows_coverage_without_counting_review_rows(
     assert "Partial source coverage" in rendered
     assert '<th scope="col">Disposition</th>' in rendered
     assert "<img src=x" not in rendered
-    metadata = json.loads(
-        re.search(
-            r'<script id="report-metadata" type="application/json">(.*?)</script>',
-            rendered,
-            re.S,
-        )[1]
+    metadata_match = re.search(
+        r'<script id="report-metadata" type="application/json">(.*?)</script>',
+        rendered,
+        re.S,
     )
-    assert metadata["source_coverage"] == coverage
+    assert metadata_match is not None
+    metadata = json.loads(metadata_match[1])
+    assert metadata["source_coverage"] == {
+        "schema_version": coverage["schema_version"],
+        "coverage_id": coverage["coverage_id"],
+        "counts": coverage["counts"],
+        "cited_source_keys": coverage["cited_source_keys"],
+        "plan_id": coverage["plan"]["plan_id"],
+    }
+    assert "plan" not in metadata["source_coverage"]
+    assert parse_report_artifact(path.read_text()).source_coverage == coverage
     assert metadata["finding_count"] == len(metadata["findings"]) == 1
     manifest = json.loads((tmp_path / "current-findings.json").read_text())
     assert manifest["schema_version"] == 1
     assert manifest["finding_count"] == 1
+
+
+def test_inline_report_metadata_omits_large_cold_source_coverage_plan(tmp_path):
+    from scripts.build_site import build_site
+
+    sources = []
+    for index in range(25):
+        record = source(
+            f"Advisory {index} describing CVE-2026-{4000 + index} with vendor notes.",
+            f"item-{index}",
+        )
+        record["source_links"] = [
+            f"https://vendor.example.test/advisories/{index}/link-{n}"
+            for n in range(12)
+        ]
+        sources.append(record)
+    plan = prepare_source_review(sources)
+    cited = plan.eligible_keys[:1]
+    coverage = make_source_coverage(plan.packet, cited)
+    body = resolve_reporting_keys(
+        with_version_state(raw_report(cited, ABSENT), "not_stated"),
+        plan.eligible_catalog,
+    )
+    header = (
+        "---\nschema_version: 5\nreport_date: 2026-11-02\n"
+        "generated_at: 2026-11-02T12:00:00Z\n"
+        "digest_issue_url: https://ricomanifesto.github.io/SentryDigest/archive/2026-11-02/\n"
+        f"source_coverage: {json.dumps(coverage, sort_keys=True, separators=(',', ':'))}\n---\n"
+    )
+    markdown_path = tmp_path / "index.md"
+    markdown_path.write_text(
+        header + body.rstrip() + "\n\n" + coverage_markdown(coverage)
+    )
+    build_site(
+        report_path=markdown_path,
+        output_path=tmp_path,
+        template_path=Path(__file__).resolve().parents[1] / "site",
+    )
+
+    rendered = (tmp_path / "index.html").read_text()
+    match = re.search(
+        r'<script id="report-metadata" type="application/json">(.*?)</script>',
+        rendered,
+        re.S,
+    )
+    assert match is not None
+    raw_metadata_json = match.group(1)
+    metadata = json.loads(raw_metadata_json)
+
+    assert len(json.dumps(coverage)) > 16_384
+    assert len(raw_metadata_json) < 16_384
+    assert "plan" not in metadata["source_coverage"]
+    assert metadata["source_coverage"]["counts"] == coverage["counts"]
+    assert metadata["source_coverage"]["coverage_id"] == coverage["coverage_id"]
+    assert metadata["source_coverage"]["plan_id"] == coverage["plan"]["plan_id"]
+    assert parse_report_artifact(markdown_path.read_text()).source_coverage == coverage
 
 
 @pytest.mark.parametrize(

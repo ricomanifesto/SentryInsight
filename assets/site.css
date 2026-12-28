@@ -651,6 +651,12 @@ button { font: inherit; }
   font-weight: 600;
 }
 .source-connection-meta { color: var(--muted); font-size: var(--text-small); font-weight: 400; }
+.report-date,
+.triage-table,
+.archive-trends-stats,
+.archive-trends-recurring,
+.archive-filter-status,
+.source-connection-meta { font-variant-numeric: tabular-nums; }
 .source-connection-target { color: var(--text); }
 #source-connections-30d { overflow-wrap: anywhere; }
 .source-connections-archive-list { margin: 12px 0 0; padding-left: 20px; }

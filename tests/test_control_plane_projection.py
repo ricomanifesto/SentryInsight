@@ -504,3 +504,117 @@ def test_rebuild_keeps_the_feed_description_as_feed_evidence():
     )
     assert with_content["content"] == "Full feed body."
     assert projection.feed_evidence({"summary": "", "content": ""})["content"] == ""
+
+
+@pytest.mark.parametrize(
+    "bad_date",
+    ["../../.env", "../secrets", "2026-02-30", "2026/11/08", "2026-11-08/../x"],
+)
+def test_report_files_blocks_non_iso_or_traversal_report_date(tmp_path, bad_date):
+    requested_paths: list[str] = []
+
+    def reader(rel_path: str) -> bytes | None:
+        requested_paths.append(rel_path)
+        if rel_path == "index.md":
+            return b"# Report\n"
+        if rel_path == "current-findings.json":
+            return json.dumps({"report_date": bad_date}).encode()
+        return b"SECRET"
+
+    files = projection.report_files(tmp_path, reader)
+    assert requested_paths == ["index.md", "current-findings.json"]
+    assert set(files) == {"index.md", "current-findings.json"}
+
+
+def test_report_files_reads_valid_iso_dated_markdown(tmp_path):
+    requested_paths: list[str] = []
+
+    def reader(rel_path: str) -> bytes | None:
+        requested_paths.append(rel_path)
+        if rel_path == "index.md":
+            return b"# Report\n"
+        if rel_path == "current-findings.json":
+            return b'{"report_date": "2026-11-08"}\n'
+        if rel_path == "reports/2026-11-08.md":
+            return b"# Dated\n"
+        return None
+
+    files = projection.report_files(tmp_path, reader)
+    assert requested_paths == [
+        "index.md",
+        "current-findings.json",
+        "reports/2026-11-08.md",
+    ]
+    assert files["reports/2026-11-08.md"] == b"# Dated\n"
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "http://remote.example.com",
+        "https://user:pass@cp.example.com",
+        "https://cp.example.com/v1?x=1",
+        "https://cp.example.com/v1#frag",
+        "ftp://cp.example.com",
+        "https://cp.example.com/\r\nbad",
+        "https://cp.example.com/\x00bad",
+    ],
+)
+def test_configured_store_rejects_unsafe_control_plane_urls(bad_url):
+    with pytest.raises(projection.ProjectionError, match="invalid CONTROL_PLANE_URL"):
+        projection.configured_store(
+            {
+                projection.URL_ENV: bad_url,
+                projection.TOKEN_ENV: "t" * 32,
+            }
+        )
+
+
+@pytest.mark.parametrize(
+    "good_url,expected",
+    [
+        ("https://cp.example.com/", "https://cp.example.com"),
+        ("http://127.0.0.1:8787/", "http://127.0.0.1:8787"),
+        ("http://[::1]:8787/", "http://[::1]:8787"),
+        ("http://localhost:8787/", "http://localhost:8787"),
+    ],
+)
+def test_configured_store_accepts_https_and_loopback_http(good_url, expected):
+    store = projection.configured_store(
+        {
+            projection.URL_ENV: good_url,
+            projection.TOKEN_ENV: "t" * 32,
+        }
+    )
+    assert store == projection.Store(expected, "t" * 32)
+
+
+def test_projection_main_disables_ambient_proxy_and_redirects(monkeypatch, capsys):
+    captured_kwargs: dict[str, object] = {}
+
+    class SpyClient:
+        def __init__(self, **kwargs):
+            captured_kwargs.update(kwargs)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def request(self, _method, _url, **_kwargs):
+            return httpx.Response(202, json={"accepted": True})
+
+    monkeypatch.setenv(projection.URL_ENV, "https://cp.example.test")
+    monkeypatch.setenv(projection.TOKEN_ENV, "t" * 32)
+    monkeypatch.setattr(projection.httpx, "Client", SpyClient)
+
+    exit_code = projection.main(["observe", "--source-commit", COMMIT])
+    assert exit_code == 0
+    assert captured_kwargs.get("trust_env") is False
+    assert captured_kwargs.get("follow_redirects") is False
+    assert json.loads(capsys.readouterr().out) == {"accepted": True}
+
+    monkeypatch.setenv(projection.URL_ENV, "http://remote.example.test")
+    assert projection.main(["observe", "--source-commit", COMMIT]) == 1
+    assert "invalid CONTROL_PLANE_URL" in capsys.readouterr().err

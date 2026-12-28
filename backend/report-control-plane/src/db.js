@@ -1,7 +1,30 @@
 // D1 helpers. D1 batch is the only transactional unit used anywhere.
 
+let clockFn = () => Date.now();
+let clockOffsetMs = 0;
+
 export function now() {
-  return Date.now();
+  return clockFn() + clockOffsetMs;
+}
+
+export function setClock(fn = () => Date.now()) {
+  clockFn = fn;
+  clockOffsetMs = 0;
+}
+
+export function setClockOffset(offsetMs) {
+  clockOffsetMs = Number.isFinite(offsetMs) ? Math.trunc(offsetMs) : 0;
+}
+
+export async function syncTestClock(env) {
+  if (env?.TEST_FAULTS !== "enabled") {
+    clockOffsetMs = 0;
+    return;
+  }
+  const row = await env.PRODUCT_DB
+    .prepare("SELECT delay_ms FROM test_faults WHERE point = '__clock_offset' AND mode = 'clock'")
+    .first();
+  setClockOffset(row === null ? 0 : row.delay_ms);
 }
 
 export function event(db, { operationId = null, subject = null, principal = null, kind, token = null, detail = null, at }) {

@@ -82,7 +82,18 @@ export async function setup({ vars = {}, testFaults = true, persistDir = null, q
       testFaults,
       queue: { retryDelay: 1, ...queue },
     });
-  const env = { root, persist, tokens, execution, publisher, publisherState, stack: await start() };
+  const env = { root, persist, tokens, execution, publisher, publisherState, clockOffsetMs: 0, stack: await start() };
+  env.now = () => Date.now() + env.clockOffsetMs;
+  env.advanceClock = async (ms) => {
+    env.clockOffsetMs += Math.trunc(ms);
+    await env.stack.db
+      .prepare(
+        `INSERT INTO test_faults (point, remaining, mode, delay_ms) VALUES ('__clock_offset', 0, 'clock', ?)
+         ON CONFLICT (point) DO UPDATE SET remaining = 0, mode = 'clock', delay_ms = excluded.delay_ms`,
+      )
+      .bind(env.clockOffsetMs)
+      .run();
+  };
 
   env.call = async (method, route, who, body, headers = {}) => {
     const init = { method, headers: { ...headers } };

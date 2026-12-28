@@ -254,6 +254,7 @@ test('serving proof accepts the exact release and rejects every binding mismatch
   assert.equal(proved.listing_digest, sha256(fs.readFileSync(path.join(treeDir, '.vercel', 'output', 'static', ...LAYOUT.listing.split('/')))));
   assert.equal(proved.served_file_count, Object.keys(PAYLOAD).length + 3);
   assert.match(proved.served_digest, /^[0-9a-f]{64}$/);
+  assert.ok(proved.samples.length > 0);
   assert.ok(proved.samples.every((sample) => sample.ok));
   assert.deepEqual(proved.absent.map((entry) => entry.status), [404, 404]);
 
@@ -529,5 +530,120 @@ test('payload builds trust only their checkout and inherit no publisher credenti
     GIT_CONFIG_COUNT: '1',
     GIT_CONFIG_KEY_0: 'safe.directory',
     GIT_CONFIG_VALUE_0: repo,
+  });
+});
+
+test('publication runtime monotonic clock does not step backward on wall-clock jumps while preserving custom test clocks', async (t) => {
+  const {
+    Clock,
+    Effect,
+    defaultNow,
+    defaultSleep,
+    makeClock,
+    runEffectPromise,
+    withClock,
+  } = require('../kit/_runtime').runtime;
+
+  let wallClockMs = Date.now();
+  const RealDate = Date;
+  class SteppedDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) {
+        super(wallClockMs);
+      } else {
+        super(...args);
+      }
+    }
+    static now() {
+      return wallClockMs;
+    }
+  }
+  const origDate = globalThis.Date;
+  globalThis.Date = SteppedDate;
+  t.after(() => {
+    globalThis.Date = origDate;
+  });
+
+  const clock = makeClock({ now: defaultNow, sleep: defaultSleep });
+  const firstDirect = clock.monotonicTimeNanosUnsafe();
+  wallClockMs -= 60_000;
+  const secondDirect = clock.monotonicTimeNanosUnsafe();
+  assert.ok(secondDirect >= firstDirect, 'makeClock monotonic time must not step backward when Date jumps backward');
+
+  wallClockMs = origDate.now();
+  const readMonotonic = Effect.gen(function* () {
+    const t1 = yield* Clock.monotonicTimeNanos;
+    wallClockMs -= 60_000;
+    const t2 = yield* Clock.monotonicTimeNanos;
+    return [t1, t2];
+  });
+  const [t1, t2] = await runEffectPromise(withClock(readMonotonic, { now: defaultNow, sleep: defaultSleep }));
+  assert.ok(t2 >= t1, 'withClock with defaultNow/defaultSleep must preserve monotonic time across wall-clock rollback');
+
+  // Custom test clock injection still drives monotonicTimeNanos deterministically when supplied.
+  let injectedMs = 1_700_000_000_000;
+  const customClock = makeClock({ now: () => new origDate(injectedMs) });
+  assert.equal(customClock.monotonicTimeNanosUnsafe(), BigInt(injectedMs) * 1_000_000n);
+  injectedMs += 5000;
+  assert.equal(customClock.monotonicTimeNanosUnsafe(), BigInt(injectedMs) * 1_000_000n);
+});
+
+test('publication CLI fetchUrl enforces streaming byte cap and cancels oversized streams before EOF', async () => {
+  const { fetchUrl } = require('../kit/_runtime').cli;
+  const chunkSize = 64 * 1024;
+  const totalChunks = 16; // 1 MiB
+  let pulledChunks = 0;
+
+  await assert.rejects(
+    fetchUrl('https://example.com/oversized.bin', {
+      maxBytes: 128 * 1024,
+      fetchImpl: async () => new Response(new ReadableStream({
+        pull(controller) {
+          if (pulledChunks >= totalChunks) {
+            controller.close();
+            return;
+          }
+          pulledChunks += 1;
+          controller.enqueue(new Uint8Array(chunkSize));
+        },
+      }, { highWaterMark: 0 }), { status: 200 }),
+    }),
+    /exceeded 131072 bytes/,
+  );
+  assert.ok(pulledChunks <= 3, `expected stream backpressure to stop at <= 3 chunks, pulled ${pulledChunks}`);
+});
+
+test('contentIdentityFor includes SentryInsight findings and optional report markdown hashes', (t) => {
+  const { contentIdentityFor } = require('../kit/content');
+  const payloadDir = tempDir(t, 'insight-content-identity-');
+  const findingsJson = JSON.stringify({
+    report_date: '2026-12-27',
+    generated_at: '2026-12-27T12:00:00Z',
+  });
+  fs.writeFileSync(path.join(payloadDir, 'current-findings.json'), findingsJson);
+
+  const withoutMd = contentIdentityFor({
+    site: 'SentryInsight',
+    payloadDir,
+    repoRoot: payloadDir,
+  });
+  assert.deepEqual(withoutMd, {
+    report_date: '2026-12-27',
+    generated_at: '2026-12-27T12:00:00Z',
+    current_findings_sha256: sha256(findingsJson),
+  });
+
+  const markdown = '# SentryInsight Report\n';
+  fs.writeFileSync(path.join(payloadDir, 'index.md'), markdown);
+  const withMd = contentIdentityFor({
+    site: 'SentryInsight',
+    payloadDir,
+    repoRoot: payloadDir,
+  });
+  assert.deepEqual(withMd, {
+    report_date: '2026-12-27',
+    generated_at: '2026-12-27T12:00:00Z',
+    current_findings_sha256: sha256(findingsJson),
+    report_markdown_sha256: sha256(markdown),
   });
 });

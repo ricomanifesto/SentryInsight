@@ -100,6 +100,7 @@ class ArchiveEntry(TypedDict):
     markdown_path: str
     finding_count: int
     cve_count: int
+    markdown_sha256: str
 
 
 class ArchiveConflictError(RuntimeError):
@@ -576,7 +577,14 @@ def _connections_view(
     return _ConnectionsView(report_connections, summary, archive)
 
 
-def _current_findings_manifest(artifact: ReportArtifact) -> dict[str, object]:
+def _markdown_sha256(source: str | bytes) -> str:
+    raw = source if isinstance(source, bytes) else source.encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _current_findings_manifest(
+    artifact: ReportArtifact, *, markdown_sha256: str | None = None
+) -> dict[str, object]:
     finding_count, complete_cve_count, _label = _report_shape(artifact)
     cve_ids = list(
         dict.fromkeys(cve for finding in artifact.findings for cve in finding.cve_ids)
@@ -589,6 +597,11 @@ def _current_findings_manifest(artifact: ReportArtifact) -> dict[str, object]:
         "finding_count": finding_count,
         "complete_cve_count": complete_cve_count,
         "cve_ids": cve_ids,
+        "markdown_sha256": (
+            markdown_sha256
+            if markdown_sha256 is not None
+            else _markdown_sha256(artifact.source)
+        ),
     }
 
 
@@ -650,7 +663,9 @@ def archive_previous_report(
     _write_immutable(reports_path / current_name, current_source)
 
 
-def _archive_entry(artifact: ReportArtifact) -> ArchiveEntry:
+def _archive_entry(
+    artifact: ReportArtifact, *, markdown_sha256: str | None = None
+) -> ArchiveEntry:
     finding_count, complete_cve_count, _report_shape_label = _report_shape(artifact)
     return {
         "report_date": artifact.report_date.isoformat(),
@@ -659,6 +674,11 @@ def _archive_entry(artifact: ReportArtifact) -> ArchiveEntry:
         "markdown_path": f"{artifact.report_date.isoformat()}.md",
         "finding_count": finding_count,
         "cve_count": complete_cve_count,
+        "markdown_sha256": (
+            markdown_sha256
+            if markdown_sha256 is not None
+            else _markdown_sha256(artifact.source)
+        ),
     }
 
 
@@ -1272,7 +1292,9 @@ def _write_site_cache(cache_path: Path | None, entries: dict[str, Any]) -> None:
 
 def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> str:
     """Build the current report and daily archive, returning their asset version."""
-    artifact = parse_report_artifact(report_path.read_text())
+    report_bytes = report_path.read_bytes()
+    artifact = parse_report_artifact(report_bytes.decode("utf-8"))
+    report_markdown_sha256 = _markdown_sha256(report_bytes)
     output_path.mkdir(parents=True, exist_ok=True)
     reports_path = output_path / "reports"
     reports_path.mkdir(parents=True, exist_ok=True)
@@ -1307,10 +1329,12 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
 
     archived_artifacts: list[ReportArtifact] = []
     archived_pages: list[tuple[ReportArtifact, str]] = []
+    archived_digests: list[str] = []
     active_cache_entries: dict[str, Any] = {}
     cache_mutated = False
     for archived_path in sorted(reports_path.glob("????-??-??.md"), reverse=True):
         source_bytes = archived_path.read_bytes()
+        source_sha256 = _markdown_sha256(source_bytes)
         expected_stem = archived_path.stem
         lookup_key: str | None = None
         cached_result: tuple[ReportArtifact, str] | None = None
@@ -1364,6 +1388,7 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
 
         archived_artifacts.append(archived)
         archived_pages.append((archived, dated_html))
+        archived_digests.append(source_sha256)
 
     if cache_path is not None and base_digest is not None:
         if (
@@ -1412,11 +1437,20 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
     )
     (output_path / "index.html").write_text(latest_html)
     (output_path / "current-findings.json").write_text(
-        json.dumps(_current_findings_manifest(artifact), indent=2, sort_keys=False)
+        json.dumps(
+            _current_findings_manifest(
+                artifact, markdown_sha256=report_markdown_sha256
+            ),
+            indent=2,
+            sort_keys=False,
+        )
         + "\n"
     )
 
-    entries = [_archive_entry(archived) for archived in archived_artifacts]
+    entries = [
+        _archive_entry(archived, markdown_sha256=digest)
+        for archived, digest in zip(archived_artifacts, archived_digests, strict=True)
+    ]
     manifest = {"schema_version": 1, "reports": entries}
     (reports_path / "index.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=False) + "\n"

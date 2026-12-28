@@ -52,6 +52,15 @@ _IPV6_NON_GLOBAL_NETWORKS: tuple[ipaddress.IPv6Network, ...] = (
 Resolver = Callable[[str, int], Awaitable[Sequence[Any]]]
 
 
+class PublicFetchStatusError(ValueError):
+    """HTTP non-200 status error preserving status code and Retry-After header."""
+
+    def __init__(self, status_code: int, *, retry_after: str | None = None) -> None:
+        super().__init__(f"Unexpected HTTP status {status_code}")
+        self.status_code = status_code
+        self.retry_after = retry_after
+
+
 def _parse_ip_literal(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
     if not isinstance(value, str) or not value or "%" in value:
         raise ValueError(f"Invalid IP literal: {value!r}")
@@ -281,8 +290,9 @@ async def fetch_public_text(
                         continue
 
                     if response.status_code != 200:
-                        raise ValueError(
-                            f"Unexpected HTTP status {response.status_code}"
+                        raise PublicFetchStatusError(
+                            response.status_code,
+                            retry_after=response.headers.get("retry-after"),
                         )
 
                     body = bytearray()

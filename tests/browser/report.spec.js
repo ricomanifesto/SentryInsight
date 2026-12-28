@@ -578,3 +578,52 @@ test("honors prefers-reduced-motion for smooth scrolling", async ({ browser }) =
   expect(defaultBehavior).toBe("smooth");
   await defaultContext.close();
 });
+
+test("re-triggering copy toast cancels the superseded hide timer", async ({ context, page }) => {
+  await context.grantPermissions(["clipboard-write", "clipboard-read"]);
+  await page.clock.install({ time: new Date("2026-12-27T12:00:00Z") });
+  await page.goto("/index.html");
+  await page.clock.pauseAt(new Date("2026-12-27T12:01:00Z"));
+  const anchors = page.locator("h3.finding-heading a.heading-anchor");
+  const count = await anchors.count();
+  expect(count).toBeGreaterThanOrEqual(1);
+
+  const first = anchors.nth(0);
+  const second = count > 1 ? anchors.nth(1) : first;
+  await first.click({ force: true });
+  await expect(page.locator("#copy-toast")).toBeVisible();
+
+  await page.clock.runFor(1500);
+  await page.evaluate(() => {
+    const toast = document.getElementById("copy-toast");
+    if (toast) toast.textContent = "pending";
+  });
+  await second.click({ force: true });
+  await expect(page.locator("#copy-toast")).toHaveText("Link copied");
+
+  await page.clock.runFor(400);
+  await expect(page.locator("#copy-toast")).toBeVisible();
+
+  await page.clock.runFor(1500);
+  await expect(page.locator("#copy-toast")).toBeHidden();
+});
+
+test("applies tabular-nums typography to numeric tables and archive counters", async ({ page }) => {
+  await page.goto("/index.html");
+  for (const selector of [".report-date", ".triage-table"]) {
+    const locator = page.locator(selector).first();
+    if ((await locator.count()) > 0) {
+      const value = await locator.evaluate((el) => getComputedStyle(el).fontVariantNumeric);
+      expect(value).toContain("tabular-nums");
+    }
+  }
+
+  await page.goto("/reports/");
+  for (const selector of [".archive-trends-stats", ".archive-filter-status"]) {
+    const locator = page.locator(selector).first();
+    if ((await locator.count()) > 0) {
+      const value = await locator.evaluate((el) => getComputedStyle(el).fontVariantNumeric);
+      expect(value).toContain("tabular-nums");
+    }
+  }
+});

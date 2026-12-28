@@ -1834,3 +1834,46 @@ def test_native_finish_reason_must_agree_before_acceptance_or_recovery(
         run_report(client)
     assert len(sends) == 1
     assert client.last_generation is None
+
+
+def test_single_route_trickle_stream_enforces_attempt_timeout():
+    class TrickleStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            loop = asyncio.get_running_loop()
+            for _ in range(20):
+                tick = loop.create_future()
+                loop.call_later(0.04, tick.set_result, None)
+                await tick
+                yield b" "
+
+        async def aclose(self):
+            return None
+
+    sends = 0
+
+    async def handler(_request):
+        nonlocal sends
+        sends += 1
+        return httpx.Response(200, stream=TrickleStream())
+
+    client = OpenRouterClient(
+        api_key="secret-key",
+        timeout=0.15,
+        total_timeout=0.15,
+        max_attempts=1,
+        fallback_model=None,
+        transport=httpx.MockTransport(handler),
+    )
+
+    with pytest.raises(OpenRouterUnavailable, match="OpenRouter time budget exhausted"):
+        asyncio.run(
+            asyncio.wait_for(
+                client.generate(
+                    system_prompt="synthetic",
+                    user_prompt="synthetic",
+                    model=parse_model_selection(FREE_MODEL),
+                ),
+                timeout=1.0,
+            )
+        )
+    assert sends == 1

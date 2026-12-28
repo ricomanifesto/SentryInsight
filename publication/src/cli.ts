@@ -27,6 +27,7 @@ import { PROFILE, PROFILE_SHA256 } from "./verification-budget";
 
 const REMOTE = "origin";
 const FETCH_TIMEOUT_MS = 30000;
+export const MAX_FETCH_BYTES = 10 * 1024 * 1024;
 const REPORT_PATHS: Record<string, string> = {
   SentryInsight: "index.md",
   GRCInsight: "site/index.md",
@@ -62,15 +63,71 @@ export function parseArgs(argv: ReadonlyArray<string>): ParsedCliArgs {
   };
 }
 
-async function fetchUrl(url: string): Promise<FetchResponse> {
-  const response = await fetch(url, {
+async function readBoundedResponseBuffer(
+  response: Pick<Response, "body" | "headers" | "arrayBuffer">,
+  url: string,
+  maxBytes: number,
+): Promise<Buffer> {
+  const contentLength = response.headers?.get?.("content-length");
+  if (contentLength !== null && contentLength !== undefined && Number(contentLength) > maxBytes) {
+    if (response.body) {
+      await response.body.cancel().catch(() => {});
+    }
+    throw new CliError({
+      message: `response from ${url} exceeded ${maxBytes} bytes`,
+    });
+  }
+  if (!response.body) {
+    const fallback = Buffer.from(await response.arrayBuffer());
+    if (fallback.byteLength > maxBytes) {
+      throw new CliError({
+        message: `response from ${url} exceeded ${maxBytes} bytes`,
+      });
+    }
+    return fallback;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        return Buffer.concat(chunks, total);
+      }
+      if (value.byteLength > maxBytes - total) {
+        throw new CliError({
+          message: `response from ${url} exceeded ${maxBytes} bytes`,
+        });
+      }
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+export async function fetchUrl(
+  url: string,
+  options: {
+    readonly maxBytes?: number;
+    readonly timeoutMs?: number;
+    readonly fetchImpl?: typeof fetch;
+  } = {},
+): Promise<FetchResponse> {
+  const maxBytes = options.maxBytes ?? MAX_FETCH_BYTES;
+  const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const response = await fetchImpl(url, {
     redirect: "manual",
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   return {
     status: response.status,
     headers: response.headers,
-    body: Buffer.from(await response.arrayBuffer()),
+    body: await readBoundedResponseBuffer(response, url, maxBytes),
   };
 }
 

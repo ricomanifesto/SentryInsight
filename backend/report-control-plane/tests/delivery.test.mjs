@@ -69,7 +69,7 @@ test("A23 crash after acceptance, before submitted: the claim expires and the sa
   const stuck = await env.row(id);
   assert.equal(stuck.state, "submitting");
   assert.equal(stuck.execution_id, null);
-  await sleep(Math.max(0, stuck.claim_expires_at - Date.now()) + 200);
+  await env.advanceClock(Math.max(0, stuck.claim_expires_at - env.now()) + 200);
   await env.reconcile();
   const done = await env.waitState(id, "submitted");
   assert.equal(done.execution_id, env.execution.jobFor(id).execution_id);
@@ -81,11 +81,11 @@ test("A23 crash after acceptance, before submitted: the claim expires and the sa
 test("an expired caller's late write is fenced: one execution, the current claim settles", async () => {
   const id = await heldAdmission("late-settle", 5);
   const jobs = env.execution.counters.jobsCreated;
-  await env.fault("delay_before_submitted", 1, "delay", 4000);
+  await env.fault("delay_before_submitted", 1, "delay", 400);
   const old = env.stack.worker.queue(env.stack.queues.admissions, [{ id: "old", timestamp: new Date(), attempts: 1, ...message(id) }]);
   await env.waitFor(async () => (await env.row(id)).state === "submitting");
   const claimed = await env.row(id);
-  await sleep(Math.max(0, claimed.claim_expires_at - Date.now()) + 200);
+  await env.advanceClock(Math.max(0, claimed.claim_expires_at - env.now()) + 200);
   const fresh = await env.stack.worker.queue(env.stack.queues.admissions, [{ id: "new", timestamp: new Date(), attempts: 1, ...message(id) }]);
   assert.equal(fresh.outcome, "ok");
   const settled = await env.row(id);

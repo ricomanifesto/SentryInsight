@@ -3,7 +3,7 @@
 // effective queue names only (queueNames in config.js).
 
 import { ConfigInvalid, settings as readSettings } from "./config.js";
-import { now, operation, record } from "./db.js";
+import { now, operation, record, syncTestClock } from "./db.js";
 import { consume, handleDeadLetter, handleDelivery } from "./delivery.js";
 import { fault } from "./faults.js";
 import { HEX64 } from "./identity.js";
@@ -52,6 +52,7 @@ async function unknownQueue(batch, env, settings) {
 export default {
   async fetch(request, env) {
     try {
+      await syncTestClock(env);
       return await route(request, env);
     } catch {
       return refusal(500, "internal_error");
@@ -68,6 +69,7 @@ export default {
       batch.retryAll();
       return;
     }
+    await syncTestClock(env);
     if (batch.queue === settings.queues.dead) {
       await consume(batch, env, settings, async (e, s, body) => {
         await handleDeadLetter(e, s, body);
@@ -84,6 +86,7 @@ export default {
 
   async scheduled(controller, env) {
     const settings = readSettings(env);
+    await syncTestClock(env);
     await scheduledAdmission(env, settings);
     await reconcile(env, settings, "cron");
   },

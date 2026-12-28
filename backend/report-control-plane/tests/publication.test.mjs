@@ -83,10 +83,10 @@ test("A33 stale-owner settlement: zero rows on both statements, receipt and last
   const id = await report("a33");
   const artifact = (await env.row(id)).artifact_sha256;
   const p = pubId("site-a33", artifact);
-  await env.fault("delay_before_settle", 1, "delay", 3000);
+  await env.fault("delay_before_settle", 1, "delay", 400);
   const slow = env.publish(id, "site-a33");
   await env.waitFor(async () => (await effectsFor(p)) === 1);
-  await sleep(1700); // the slow owner's claim expires while it waits to settle
+  await env.advanceClock(1700); // the slow owner's claim expires while it waits to settle
   const repaired = await env.publish(id, "site-a33");
   assert.equal(repaired.status, 200, "a later request observes the receipt and settles it");
   const settledPublication = await pubRow(p);
@@ -104,15 +104,15 @@ test("A34 a late old effect is refused by the publisher's fence", async () => {
   const newer = await report("a34-new");
   const oldPub = pubId("site-a34", (await env.row(older)).artifact_sha256);
   const newPub = pubId("site-a34", (await env.row(newer)).artifact_sha256);
-  await env.publisherControl({ hold_ms: { [oldPub]: 3500 } });
+  await env.publisherControl({ hold_ms: { [oldPub]: 800 } });
   const slow = env.publish(older, "site-a34");
   await env.waitFor(async () => (await pubRow(oldPub))?.state === "claimed");
-  await sleep(1700); // the old claim expires; the old call is still held at the publisher
+  await env.advanceClock(1700); // the old claim expires; the old call is still held at the publisher
   const current = await env.publish(newer, "site-a34");
   assert.equal(current.status, 200);
   assert.equal((await pubRow(oldPub)).state, "superseded");
   await slow;
-  await sleep(2500); // the held old call reaches the publisher and is refused there
+  await sleep(400); // the held old call reaches the publisher and is refused there
   const state = await env.publisherState();
   assert.equal(state.receipts[oldPub], undefined);
   assert.equal(state.effects.filter((e) => e.target === "site-a34").length, 1);
@@ -132,7 +132,7 @@ test("W-8 claimed, then a crash before the effect: the next claimant observes no
   const inProgress = await env.publish(id, "site-w8");
   assert.deepEqual([inProgress.status, inProgress.body.publication.state], [202, "claimed"], "a live claim is not taken over");
   assert.equal(await effectsFor(p), 0);
-  await sleep(1700);
+  await env.advanceClock(1700);
   const retried = await env.publish(id, "site-w8");
   assert.equal(retried.status, 200);
   assert.equal(await effectsFor(p), 1);

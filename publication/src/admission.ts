@@ -9,6 +9,7 @@ import { LAYOUT, SHA1, SHA256, releaseKeyOf } from "./release";
 import { createRepairBudget } from "./repair-budget";
 import { createRequestBudget } from "./request-budget";
 import {
+  MonotonicNowFn,
   NowFn,
   SleepFn,
   defaultNow,
@@ -373,6 +374,7 @@ export interface CreateAdmissionOptions {
   readonly bindingBaseDelayMs?: number;
   readonly sleep?: SleepFn;
   readonly now?: NowFn;
+  readonly monotonic?: MonotonicNowFn;
   readonly gitEnv?: NodeJS.ProcessEnv;
   readonly hooks?: {
     beforeClaim?: () => Promise<void> | void;
@@ -392,6 +394,7 @@ export function createAdmission(options: CreateAdmissionOptions) {
     bindingBaseDelayMs = 5000,
     sleep = defaultSleep,
     now = defaultNow,
+    monotonic,
     gitEnv = process.env,
     hooks = {},
   } = options;
@@ -606,7 +609,7 @@ export function createAdmission(options: CreateAdmissionOptions) {
       ),
     );
 
-    return runEffectPromise(withClock(fetchSnapshot, { now, sleep }));
+    return runEffectPromise(withClock(fetchSnapshot, { now, sleep, monotonic }));
   }
 
   async function admit(params: {

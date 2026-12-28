@@ -7,7 +7,8 @@
       "html_path": "2026-12-24.html",
       "markdown_path": "2026-12-24.md",
       "finding_count": 15,
-      "cve_count": 18
+      "cve_count": 18,
+      "markdown_sha256": "a23bc37ec2c9881ffba63cbaa0d10449e34e0f086c5a2ad672d24fa60a05a743"
     },
     {
       "report_date": "2026-12-23",
@@ -15,7 +16,8 @@
       "html_path": "2026-12-23.html",
       "markdown_path": "2026-12-23.md",
       "finding_count": 22,
-      "cve_count": 24
+      "cve_count": 24,
+      "markdown_sha256": "0fe96da0ce8465718de36b337103f6058ea1dfe6eea2afec198159f49eb0c3dd"
     },
     {
       "report_date": "2026-12-22",
@@ -23,7 +25,8 @@
       "html_path": "2026-12-22.html",
       "markdown_path": "2026-12-22.md",
       "finding_count": 10,
-      "cve_count": 12
+      "cve_count": 12,
+      "markdown_sha256": "4c3b1d8f18f92d3fc77b8547722394e251cd44f839bb00db6a760a6bbba8c8e9"
     },
     {
       "report_date": "2026-12-21",
@@ -31,7 +34,8 @@
       "html_path": "2026-12-21.html",
       "markdown_path": "2026-12-21.md",
       "finding_count": 6,
-      "cve_count": 8
+      "cve_count": 8,
+      "markdown_sha256": "3636f24744cf2f7d3be62619747bf44b7e9e8557388656c0d3b1589109b00acf"
     },
     {
       "report_date": "2026-12-20",
@@ -39,7 +43,8 @@
       "html_path": "2026-12-20.html",
       "markdown_path": "2026-12-20.md",
       "finding_count": 5,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "3d6a45f59fa8e189d76eb5bbadcf9796f084ca5cd4eb74fed42448d432072639"
     },
     {
       "report_date": "2026-12-19",
@@ -47,7 +52,8 @@
       "html_path": "2026-12-19.html",
       "markdown_path": "2026-12-19.md",
       "finding_count": 3,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "49bfb4bcc198fe79cf1093f1eaeb60977b221db4e776015457dfcacb72383fc6"
     },
     {
       "report_date": "2026-12-18",
@@ -55,7 +61,8 @@
       "html_path": "2026-12-18.html",
       "markdown_path": "2026-12-18.md",
       "finding_count": 3,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "eef261d7c58eeba564c62405aa2639a5a2d46060aa65525f319232485a2c87e3"
     },
     {
       "report_date": "2026-12-17",
@@ -63,7 +70,8 @@
       "html_path": "2026-12-17.html",
       "markdown_path": "2026-12-17.md",
       "finding_count": 10,
-      "cve_count": 11
+      "cve_count": 11,
+      "markdown_sha256": "77380f3a0550960f4c79bee544b0473987e4288a20220018d89f5e2958719f82"
     },
     {
       "report_date": "2026-12-16",
@@ -71,7 +79,8 @@
       "html_path": "2026-12-16.html",
       "markdown_path": "2026-12-16.md",
       "finding_count": 16,
-      "cve_count": 20
+      "cve_count": 20,
+      "markdown_sha256": "cd3304c77b8c94fbd14111fefd692e1d51f9abd3c3abf84823ae1f961ab32186"
     },
     {
       "report_date": "2026-12-15",
@@ -79,7 +88,8 @@
       "html_path": "2026-12-15.html",
       "markdown_path": "2026-12-15.md",
       "finding_count": 6,
-      "cve_count": 6
+      "cve_count": 6,
+      "markdown_sha256": "470e062c15da15a8b2fd3a5a7ec1586a03726088a87301124802cdb2b4a36aea"
     },
     {
       "report_date": "2026-12-14",
@@ -87,7 +97,8 @@
       "html_path": "2026-12-14.html",
       "markdown_path": "2026-12-14.md",
       "finding_count": 8,
-      "cve_count": 12
+      "cve_count": 12,
+      "markdown_sha256": "1da7522ff5983c72fff42d92a57da455874b258dcf045c151c524c489af5d08f"
     },
     {
       "report_date": "2026-12-13",
@@ -95,7 +106,8 @@
       "html_path": "2026-12-13.html",
       "markdown_path": "2026-12-13.md",
       "finding_count": 5,
-      "cve_count": 5
+      "cve_count": 5,
+      "markdown_sha256": "7a3bb77db4cb594ac3a0515f9a089a850d222b5fa3532e69c09e8e47780cba97"
     },
     {
       "report_date": "2026-12-12",
@@ -103,7 +115,8 @@
       "html_path": "2026-12-12.html",
       "markdown_path": "2026-12-12.md",
       "finding_count": 7,
-      "cve_count": 7
+      "cve_count": 7,
+      "markdown_sha256": "9e1dd8dca11f896c55f972ebc55855f1c74ae26f0b9abe16c05efd72697c5086"
     },
     {
       "report_date": "2026-12-11",
@@ -111,7 +124,8 @@
       "html_path": "2026-12-11.html",
       "markdown_path": "2026-12-11.md",
       "finding_count": 10,
-      "cve_count": 10
+      "cve_count": 10,
+      "markdown_sha256": "f0699c52b59416613f9a7ffc7c2e379a7b62cf0a6f9af76bdb34c72e294021a2"
     },
     {
       "report_date": "2026-12-10",
@@ -119,7 +133,8 @@
       "html_path": "2026-12-10.html",
       "markdown_path": "2026-12-10.md",
       "finding_count": 4,
-      "cve_count": 4
+      "cve_count": 4,
+      "markdown_sha256": "9271fb7dfd0ddd2ea59bcd4dee65a9b49b6070928d168960dd7c5c5356dd3684"
     },
     {
       "report_date": "2026-12-09",
@@ -127,7 +142,8 @@
       "html_path": "2026-12-09.html",
       "markdown_path": "2026-12-09.md",
       "finding_count": 5,
-      "cve_count": 5
+      "cve_count": 5,
+      "markdown_sha256": "c93a7d1578574e36622b22e863df4bcbf3c6c40185e362ea2efba7f3c6bae673"
     },
     {
       "report_date": "2026-12-08",
@@ -135,7 +151,8 @@
       "html_path": "2026-12-08.html",
       "markdown_path": "2026-12-08.md",
       "finding_count": 6,
-      "cve_count": 15
+      "cve_count": 15,
+      "markdown_sha256": "dec4a2434834c5818f891e0425f0b70d653c919d78aa12d57bd50235f38bd4be"
     },
     {
       "report_date": "2026-12-07",
@@ -143,7 +160,8 @@
       "html_path": "2026-12-07.html",
       "markdown_path": "2026-12-07.md",
       "finding_count": 5,
-      "cve_count": 6
+      "cve_count": 6,
+      "markdown_sha256": "4a3f7f091853d5d0579401b7f607d8127d54ee4a7a45c9d0349d6e221585e954"
     },
     {
       "report_date": "2026-12-06",
@@ -151,7 +169,8 @@
       "html_path": "2026-12-06.html",
       "markdown_path": "2026-12-06.md",
       "finding_count": 12,
-      "cve_count": 15
+      "cve_count": 15,
+      "markdown_sha256": "466ada17192f5caaf5399c0a1a0ec7f72429028becad982a8ef3e3ec66c1b227"
     },
     {
       "report_date": "2026-12-05",
@@ -159,7 +178,8 @@
       "html_path": "2026-12-05.html",
       "markdown_path": "2026-12-05.md",
       "finding_count": 8,
-      "cve_count": 9
+      "cve_count": 9,
+      "markdown_sha256": "4f3e5d4e3c63932ccd647f024cdc55bc8540ee87ed73db8b5476291b479cdc86"
     },
     {
       "report_date": "2026-12-03",
@@ -167,7 +187,8 @@
       "html_path": "2026-12-03.html",
       "markdown_path": "2026-12-03.md",
       "finding_count": 3,
-      "cve_count": 0
+      "cve_count": 0,
+      "markdown_sha256": "d7a7e2d8b10964207550464744e1ac33b3d0406e37e9c6f87aa181276dd2ed7d"
     },
     {
       "report_date": "2026-12-02",
@@ -175,7 +196,8 @@
       "html_path": "2026-12-02.html",
       "markdown_path": "2026-12-02.md",
       "finding_count": 9,
-      "cve_count": 1
+      "cve_count": 1,
+      "markdown_sha256": "07a26a179e52bfb818cb9c850573bdc8ef658d4b9a39d234700312e7ca260c53"
     },
     {
       "report_date": "2026-12-01",
@@ -183,7 +205,8 @@
       "html_path": "2026-12-01.html",
       "markdown_path": "2026-12-01.md",
       "finding_count": 7,
-      "cve_count": 7
+      "cve_count": 7,
+      "markdown_sha256": "25cd0bbd3a14ea79e2eb85980bda0ea88f5bcc395058cf3202c840f24f0bbd30"
     },
     {
       "report_date": "2026-11-30",
@@ -191,7 +214,8 @@
       "html_path": "2026-11-30.html",
       "markdown_path": "2026-11-30.md",
       "finding_count": 12,
-      "cve_count": 8
+      "cve_count": 8,
+      "markdown_sha256": "a73c3f5b57a98655ee32be77a209ffbdf3dcd89ca349453a171dacc234a4b173"
     },
     {
       "report_date": "2026-11-29",
@@ -199,7 +223,8 @@
       "html_path": "2026-11-29.html",
       "markdown_path": "2026-11-29.md",
       "finding_count": 1,
-      "cve_count": 1
+      "cve_count": 1,
+      "markdown_sha256": "8cd2990d343e1c1f0a4a33c93ac5d9c72aa3148067da99fa94af3b8a8bc9750d"
     },
     {
       "report_date": "2026-11-28",
@@ -207,7 +232,8 @@
       "html_path": "2026-11-28.html",
       "markdown_path": "2026-11-28.md",
       "finding_count": 4,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "a8c8f1c013da25f19aca65422dc39fef9845ac3f8f5056a516ee9b3ed7177d2f"
     },
     {
       "report_date": "2026-11-27",
@@ -215,7 +241,8 @@
       "html_path": "2026-11-27.html",
       "markdown_path": "2026-11-27.md",
       "finding_count": 12,
-      "cve_count": 12
+      "cve_count": 12,
+      "markdown_sha256": "49fc967ce313d4910a6e1ec8e0cc8d21cbbf2fe499fc7337c9cafd1ce2aebbed"
     },
     {
       "report_date": "2026-11-26",
@@ -223,7 +250,8 @@
       "html_path": "2026-11-26.html",
       "markdown_path": "2026-11-26.md",
       "finding_count": 24,
-      "cve_count": 25
+      "cve_count": 25,
+      "markdown_sha256": "98e8140e33018488b43d6e300120319a769f96fb0016140ffd26e94b5121a042"
     },
     {
       "report_date": "2026-11-25",
@@ -231,7 +259,8 @@
       "html_path": "2026-11-25.html",
       "markdown_path": "2026-11-25.md",
       "finding_count": 8,
-      "cve_count": 9
+      "cve_count": 9,
+      "markdown_sha256": "1ae8df15201395d6e5362a9e49c515065e00718ec561427a2f37f7d1b4dfd285"
     },
     {
       "report_date": "2026-11-24",
@@ -239,7 +268,8 @@
       "html_path": "2026-11-24.html",
       "markdown_path": "2026-11-24.md",
       "finding_count": 13,
-      "cve_count": 15
+      "cve_count": 15,
+      "markdown_sha256": "325e82cc118c3094b833d20ffcb450063e3682d3725c628020abf4c285c6c0d4"
     },
     {
       "report_date": "2026-11-23",
@@ -247,7 +277,8 @@
       "html_path": "2026-11-23.html",
       "markdown_path": "2026-11-23.md",
       "finding_count": 9,
-      "cve_count": 9
+      "cve_count": 9,
+      "markdown_sha256": "fb326389544ea5193b0e385fb0c13aace18531c01a1a5a71d68211405b294d1d"
     },
     {
       "report_date": "2026-11-21",
@@ -255,7 +286,8 @@
       "html_path": "2026-11-21.html",
       "markdown_path": "2026-11-21.md",
       "finding_count": 10,
-      "cve_count": 7
+      "cve_count": 7,
+      "markdown_sha256": "ae3a30e049114cbe1f47628b28e81c23f0a89f8a861e0d9bc4c7b6a532de6141"
     },
     {
       "report_date": "2026-11-20",
@@ -263,7 +295,8 @@
       "html_path": "2026-11-20.html",
       "markdown_path": "2026-11-20.md",
       "finding_count": 6,
-      "cve_count": 6
+      "cve_count": 6,
+      "markdown_sha256": "825bf83e10799f1c59000d2e7a7eea1b133f6272574d1e6e56fc3d2b48f49272"
     },
     {
       "report_date": "2026-11-19",
@@ -271,7 +304,8 @@
       "html_path": "2026-11-19.html",
       "markdown_path": "2026-11-19.md",
       "finding_count": 18,
-      "cve_count": 30
+      "cve_count": 30,
+      "markdown_sha256": "e99864092c83c4d753f7626d784ca68882de52962aaccf9bcdbb67a5883e787a"
     },
     {
       "report_date": "2026-11-18",
@@ -279,7 +313,8 @@
       "html_path": "2026-11-18.html",
       "markdown_path": "2026-11-18.md",
       "finding_count": 3,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "a0d8083c915b28794e171d6aa44d67edab561d4f89d1d1f8681b414cb8e82e86"
     },
     {
       "report_date": "2026-11-17",
@@ -287,7 +322,8 @@
       "html_path": "2026-11-17.html",
       "markdown_path": "2026-11-17.md",
       "finding_count": 3,
-      "cve_count": 19
+      "cve_count": 19,
+      "markdown_sha256": "6dde80bd3c216b47dab92f9e3eaadfb0295ad29abf1fa23304d1ca8109e2193c"
     },
     {
       "report_date": "2026-11-13",
@@ -295,7 +331,8 @@
       "html_path": "2026-11-13.html",
       "markdown_path": "2026-11-13.md",
       "finding_count": 18,
-      "cve_count": 17
+      "cve_count": 17,
+      "markdown_sha256": "56d318755cb482b5347d1e62c21a873050075af7726b3b5ffe6d9d408ad3d988"
     },
     {
       "report_date": "2026-11-11",
@@ -303,7 +340,8 @@
       "html_path": "2026-11-11.html",
       "markdown_path": "2026-11-11.md",
       "finding_count": 19,
-      "cve_count": 19
+      "cve_count": 19,
+      "markdown_sha256": "75a0093317aac4e4ce51e2119724956c22020f8bbc8bc13e876c635d6faa41bd"
     },
     {
       "report_date": "2026-11-10",
@@ -311,7 +349,8 @@
       "html_path": "2026-11-10.html",
       "markdown_path": "2026-11-10.md",
       "finding_count": 18,
-      "cve_count": 18
+      "cve_count": 18,
+      "markdown_sha256": "0c5dd4d938e98f4f90ee3fb106a385ea0ad9804c0d3611d81c7a87048355ae91"
     },
     {
       "report_date": "2026-11-09",
@@ -319,7 +358,8 @@
       "html_path": "2026-11-09.html",
       "markdown_path": "2026-11-09.md",
       "finding_count": 11,
-      "cve_count": 6
+      "cve_count": 6,
+      "markdown_sha256": "596898dda721f1cb609c0ee01151db39bc4c46ba2cc4b2a9e76a0a527d4c809c"
     },
     {
       "report_date": "2026-11-08",
@@ -327,7 +367,8 @@
       "html_path": "2026-11-08.html",
       "markdown_path": "2026-11-08.md",
       "finding_count": 11,
-      "cve_count": 14
+      "cve_count": 14,
+      "markdown_sha256": "5293fcb5470c0e522aa49fc483610ce75f1fade46b112fbcce72fa1677609832"
     },
     {
       "report_date": "2026-11-07",
@@ -335,7 +376,8 @@
       "html_path": "2026-11-07.html",
       "markdown_path": "2026-11-07.md",
       "finding_count": 11,
-      "cve_count": 14
+      "cve_count": 14,
+      "markdown_sha256": "6419ee8930c9a2318759edb0729b9f54f4d6d1ce7d275cb2d5495ad68cf567e1"
     },
     {
       "report_date": "2026-11-06",
@@ -343,7 +385,8 @@
       "html_path": "2026-11-06.html",
       "markdown_path": "2026-11-06.md",
       "finding_count": 9,
-      "cve_count": 12
+      "cve_count": 12,
+      "markdown_sha256": "bc0945d11d7e9c50b599dd0185c333afcbd31eae0a84ff57838d21060960fa35"
     },
     {
       "report_date": "2026-11-05",
@@ -351,7 +394,8 @@
       "html_path": "2026-11-05.html",
       "markdown_path": "2026-11-05.md",
       "finding_count": 12,
-      "cve_count": 14
+      "cve_count": 14,
+      "markdown_sha256": "e401a21cd2851cda603bfda858051aad7edd666e103ad2dd47a8e0e3e83201b1"
     },
     {
       "report_date": "2026-10-06",
@@ -359,7 +403,8 @@
       "html_path": "2026-10-06.html",
       "markdown_path": "2026-10-06.md",
       "finding_count": 8,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "5b85dc3295d0f9af960921027c3e5ae080b6d0f8564c2301b301e32f7fffd82f"
     },
     {
       "report_date": "2026-10-05",
@@ -367,7 +412,8 @@
       "html_path": "2026-10-05.html",
       "markdown_path": "2026-10-05.md",
       "finding_count": 7,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "ffc32b506da40e4571dcf430f8635d852c2c3dcd355ad24e96f4bbdf789d226a"
     },
     {
       "report_date": "2026-10-04",
@@ -375,7 +421,8 @@
       "html_path": "2026-10-04.html",
       "markdown_path": "2026-10-04.md",
       "finding_count": 10,
-      "cve_count": 2
+      "cve_count": 2,
+      "markdown_sha256": "05416b55f3d6c776274f611c6305f43efaed4be9729b6736ae09070670e38276"
     },
     {
       "report_date": "2026-10-03",
@@ -383,7 +430,8 @@
       "html_path": "2026-10-03.html",
       "markdown_path": "2026-10-03.md",
       "finding_count": 8,
-      "cve_count": 2
+      "cve_count": 2,
+      "markdown_sha256": "fe389c7c1ad952bf05f3b954c0c46b0381a975b06cfeb2b40213775aac12ce4c"
     },
     {
       "report_date": "2026-10-02",
@@ -391,7 +439,8 @@
       "html_path": "2026-10-02.html",
       "markdown_path": "2026-10-02.md",
       "finding_count": 10,
-      "cve_count": 2
+      "cve_count": 2,
+      "markdown_sha256": "326ccd2a26da5f75b0495606d6e6a8595044e788f7312e10ead94a8eae31d85e"
     },
     {
       "report_date": "2026-10-01",
@@ -399,7 +448,8 @@
       "html_path": "2026-10-01.html",
       "markdown_path": "2026-10-01.md",
       "finding_count": 8,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "36c94568ceed3d363c6951a8306646db94c92829232e179aa0eb3e6167862c65"
     },
     {
       "report_date": "2026-09-30",
@@ -407,7 +457,8 @@
       "html_path": "2026-09-30.html",
       "markdown_path": "2026-09-30.md",
       "finding_count": 10,
-      "cve_count": 4
+      "cve_count": 4,
+      "markdown_sha256": "86fbcb58d83d6d98639a35dbbbbe2fa88e502df5893252787aecceb5d7cbc7fc"
     },
     {
       "report_date": "2026-09-29",
@@ -415,7 +466,8 @@
       "html_path": "2026-09-29.html",
       "markdown_path": "2026-09-29.md",
       "finding_count": 7,
-      "cve_count": 1
+      "cve_count": 1,
+      "markdown_sha256": "a0d1b48dcd66074184446c0e7263fdecc05eccb2024e53d936de305bb58a2920"
     },
     {
       "report_date": "2026-09-28",
@@ -423,7 +475,8 @@
       "html_path": "2026-09-28.html",
       "markdown_path": "2026-09-28.md",
       "finding_count": 17,
-      "cve_count": 4
+      "cve_count": 4,
+      "markdown_sha256": "8af65cbb20c23a6ea8387bad63ac9d70c99f916caa38b4332bfd2b9d43952196"
     },
     {
       "report_date": "2026-09-27",
@@ -431,7 +484,8 @@
       "html_path": "2026-09-27.html",
       "markdown_path": "2026-09-27.md",
       "finding_count": 10,
-      "cve_count": 5
+      "cve_count": 5,
+      "markdown_sha256": "e4377742cffe935a23279b2a353d2e0b8ef4d22dd5161839162d59eeecd3dda6"
     },
     {
       "report_date": "2026-09-26",
@@ -439,7 +493,8 @@
       "html_path": "2026-09-26.html",
       "markdown_path": "2026-09-26.md",
       "finding_count": 9,
-      "cve_count": 4
+      "cve_count": 4,
+      "markdown_sha256": "06970c9235227500110d2fd9b18bb0437634db6dd926ebef443e4c2b42e3c1f2"
     },
     {
       "report_date": "2026-09-25",
@@ -447,7 +502,8 @@
       "html_path": "2026-09-25.html",
       "markdown_path": "2026-09-25.md",
       "finding_count": 14,
-      "cve_count": 2
+      "cve_count": 2,
+      "markdown_sha256": "a66afe95a7f6ef96f471c86b8ee2655d157090973327c524f5ebd6dd1fbabfa3"
     },
     {
       "report_date": "2026-09-24",
@@ -455,7 +511,8 @@
       "html_path": "2026-09-24.html",
       "markdown_path": "2026-09-24.md",
       "finding_count": 18,
-      "cve_count": 1
+      "cve_count": 1,
+      "markdown_sha256": "9ea4dad8e2c7f250f2dd8f6b1af3265045315f775904dbae40ccdf9a32703625"
     },
     {
       "report_date": "2026-09-23",
@@ -463,7 +520,8 @@
       "html_path": "2026-09-23.html",
       "markdown_path": "2026-09-23.md",
       "finding_count": 18,
-      "cve_count": 9
+      "cve_count": 9,
+      "markdown_sha256": "79bf0789696c22801f683f709c72e378c7bcf8cf7b83feebb5bc2738e77db982"
     },
     {
       "report_date": "2026-09-22",
@@ -471,7 +529,8 @@
       "html_path": "2026-09-22.html",
       "markdown_path": "2026-09-22.md",
       "finding_count": 17,
-      "cve_count": 8
+      "cve_count": 8,
+      "markdown_sha256": "df874ddf1ede514b4170a24e7ed2ad863f5ecc05d857321c53fbc2569ff0994d"
     },
     {
       "report_date": "2026-09-21",
@@ -479,7 +538,8 @@
       "html_path": "2026-09-21.html",
       "markdown_path": "2026-09-21.md",
       "finding_count": 18,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "8526af6830d1aef09530d52a7ea6594a7494aac40817ff03cee8b7dfb15645f5"
     },
     {
       "report_date": "2026-09-20",
@@ -487,7 +547,8 @@
       "html_path": "2026-09-20.html",
       "markdown_path": "2026-09-20.md",
       "finding_count": 21,
-      "cve_count": 5
+      "cve_count": 5,
+      "markdown_sha256": "01fb54173f1a21e468d5fc1ef2cb8554863f6085a22d25836d92a7fcf129abb7"
     },
     {
       "report_date": "2026-09-19",
@@ -495,7 +556,8 @@
       "html_path": "2026-09-19.html",
       "markdown_path": "2026-09-19.md",
       "finding_count": 15,
-      "cve_count": 5
+      "cve_count": 5,
+      "markdown_sha256": "f53fa399041f56e1eadae4f0a2d9eaeb138e34608342493bbe60ac24ab58b459"
     },
     {
       "report_date": "2026-09-18",
@@ -503,7 +565,8 @@
       "html_path": "2026-09-18.html",
       "markdown_path": "2026-09-18.md",
       "finding_count": 18,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "c5574fdb66e9fbb32cce1bc881ffe844445d17ff46a43e94de17d655c45a65a2"
     },
     {
       "report_date": "2026-09-17",
@@ -511,7 +574,8 @@
       "html_path": "2026-09-17.html",
       "markdown_path": "2026-09-17.md",
       "finding_count": 11,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "064349ecaa31fd07dd27981b7648557d63822d8557b4d85b78433704316bad22"
     },
     {
       "report_date": "2026-09-16",
@@ -519,7 +583,8 @@
       "html_path": "2026-09-16.html",
       "markdown_path": "2026-09-16.md",
       "finding_count": 13,
-      "cve_count": 2
+      "cve_count": 2,
+      "markdown_sha256": "66689956f8342f72a251e973f4534258183b5e065002b32c7151ec226c197983"
     },
     {
       "report_date": "2026-09-15",
@@ -527,7 +592,8 @@
       "html_path": "2026-09-15.html",
       "markdown_path": "2026-09-15.md",
       "finding_count": 11,
-      "cve_count": 2
+      "cve_count": 2,
+      "markdown_sha256": "b81e47e3fae0051f301c3b49f5374d954d95f1682b9664169677cf921dffbaef"
     },
     {
       "report_date": "2026-09-14",
@@ -535,7 +601,8 @@
       "html_path": "2026-09-14.html",
       "markdown_path": "2026-09-14.md",
       "finding_count": 14,
-      "cve_count": 5
+      "cve_count": 5,
+      "markdown_sha256": "54f8990854a0e66d15e49786a7de910a84deba13aed8c68a452dba8af5c96ad7"
     },
     {
       "report_date": "2026-09-13",
@@ -543,7 +610,8 @@
       "html_path": "2026-09-13.html",
       "markdown_path": "2026-09-13.md",
       "finding_count": 8,
-      "cve_count": 6
+      "cve_count": 6,
+      "markdown_sha256": "8798e12f8adfd79bc435816b843846bbe912299769be71706cd917a85695efaf"
     },
     {
       "report_date": "2026-09-12",
@@ -551,7 +619,8 @@
       "html_path": "2026-09-12.html",
       "markdown_path": "2026-09-12.md",
       "finding_count": 7,
-      "cve_count": 5
+      "cve_count": 5,
+      "markdown_sha256": "6e9634ac08151988b218cbbd2ff38280b6f38fd581c08400bc4feeb25b6df7d3"
     },
     {
       "report_date": "2026-09-11",
@@ -559,7 +628,8 @@
       "html_path": "2026-09-11.html",
       "markdown_path": "2026-09-11.md",
       "finding_count": 15,
-      "cve_count": 2
+      "cve_count": 2,
+      "markdown_sha256": "5a817f1bf3767d64b2ab71dd4aaeb9592b5378ee3e32a8f088c476d094d7f46f"
     },
     {
       "report_date": "2026-09-10",
@@ -567,7 +637,8 @@
       "html_path": "2026-09-10.html",
       "markdown_path": "2026-09-10.md",
       "finding_count": 7,
-      "cve_count": 1
+      "cve_count": 1,
+      "markdown_sha256": "5a7214dc55a47b561cb5bd56dab67ea351b4f584066a14349fc3350dd5d8a4b7"
     },
     {
       "report_date": "2026-09-09",
@@ -575,7 +646,8 @@
       "html_path": "2026-09-09.html",
       "markdown_path": "2026-09-09.md",
       "finding_count": 11,
-      "cve_count": 4
+      "cve_count": 4,
+      "markdown_sha256": "c76d66f66dfee613d9f4dbeacf796540f3234a3c9ccdbd7eaa39c860e19885b2"
     },
     {
       "report_date": "2026-09-08",
@@ -583,7 +655,8 @@
       "html_path": "2026-09-08.html",
       "markdown_path": "2026-09-08.md",
       "finding_count": 8,
-      "cve_count": 1
+      "cve_count": 1,
+      "markdown_sha256": "e2f25a24399e02566b3323149038f3b73dcb5df01ab3234a18126c7b434714a0"
     },
     {
       "report_date": "2026-09-07",
@@ -591,7 +664,8 @@
       "html_path": "2026-09-07.html",
       "markdown_path": "2026-09-07.md",
       "finding_count": 10,
-      "cve_count": 5
+      "cve_count": 5,
+      "markdown_sha256": "28658f76ddc1ca47f4baa13bfd291aff316bffe1d5976c8a7bb91f93de5ba460"
     },
     {
       "report_date": "2026-09-06",
@@ -599,7 +673,8 @@
       "html_path": "2026-09-06.html",
       "markdown_path": "2026-09-06.md",
       "finding_count": 8,
-      "cve_count": 5
+      "cve_count": 5,
+      "markdown_sha256": "1916b10daa28cb23b4f93c83b67d9d410eb54af4237d047459475fb26704bdc2"
     },
     {
       "report_date": "2026-09-04",
@@ -607,7 +682,8 @@
       "html_path": "2026-09-04.html",
       "markdown_path": "2026-09-04.md",
       "finding_count": 8,
-      "cve_count": 4
+      "cve_count": 4,
+      "markdown_sha256": "fe9c7aa5989501efd0b6d77b672a1bbca824f47542967860133172aed668881e"
     },
     {
       "report_date": "2026-08-19",
@@ -615,7 +691,8 @@
       "html_path": "2026-08-19.html",
       "markdown_path": "2026-08-19.md",
       "finding_count": 12,
-      "cve_count": 2
+      "cve_count": 2,
+      "markdown_sha256": "0569591be5c8e7c33ca286e5e6c153dbd2c52cade7c427d2f1093c23ab5eea12"
     },
     {
       "report_date": "2026-08-18",
@@ -623,7 +700,8 @@
       "html_path": "2026-08-18.html",
       "markdown_path": "2026-08-18.md",
       "finding_count": 21,
-      "cve_count": 3
+      "cve_count": 3,
+      "markdown_sha256": "370fad9d57d71a1d3714bc4a1cf3f7b9ee26d5c57f9a43bdc486a8179ba1df79"
     },
     {
       "report_date": "2026-08-17",
@@ -631,7 +709,8 @@
       "html_path": "2026-08-17.html",
       "markdown_path": "2026-08-17.md",
       "finding_count": 13,
-      "cve_count": 7
+      "cve_count": 7,
+      "markdown_sha256": "dd536f4fd251bfa6d772995b12379079fab1fac03f6b6f14f785032afe58d314"
     },
     {
       "report_date": "2026-08-16",
@@ -639,7 +718,8 @@
       "html_path": "2026-08-16.html",
       "markdown_path": "2026-08-16.md",
       "finding_count": 7,
-      "cve_count": 2
+      "cve_count": 2,
+      "markdown_sha256": "3af33eca7ef464a5c13af7853b4b29b2f94ab6d866edbd9820f893cb779b455f"
     },
     {
       "report_date": "2026-08-15",
@@ -647,7 +727,8 @@
       "html_path": "2026-08-15.html",
       "markdown_path": "2026-08-15.md",
       "finding_count": 18,
-      "cve_count": 2
+      "cve_count": 2,
+      "markdown_sha256": "103afe1e181694d85a4e1fb242c4aa7399b552329695cab02ce66066095f7d0b"
     },
     {
       "report_date": "2026-08-14",
@@ -655,7 +736,8 @@
       "html_path": "2026-08-14.html",
       "markdown_path": "2026-08-14.md",
       "finding_count": 7,
-      "cve_count": 2
+      "cve_count": 2,
+      "markdown_sha256": "27c580cdd3cecb47e1a3d502aa7ffedd1ff45933a6081de39756b27b8f488b51"
     },
     {
       "report_date": "2026-08-13",
@@ -663,7 +745,8 @@
       "html_path": "2026-08-13.html",
       "markdown_path": "2026-08-13.md",
       "finding_count": 14,
-      "cve_count": 4
+      "cve_count": 4,
+      "markdown_sha256": "ead09fa36412a3fb6046073a754815edeadd897a67b21077501bd510172193ef"
     }
   ]
 }

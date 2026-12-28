@@ -3,31 +3,50 @@ import os from "node:os";
 import path from "node:path";
 import { Cause, Clock, Duration, Effect, Exit, Scope } from "effect";
 
+export { Clock, Effect };
+
 export type NowFn = () => Date;
 export type SleepFn = (ms: number) => Promise<void> | void;
+export type MonotonicNowFn = () => number;
 
 export const defaultNow: NowFn = () => new Date();
 export const defaultSleep: SleepFn = (ms) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
+const defaultMonotonicNanos = (): bigint => {
+  if (typeof performance !== "undefined" && typeof performance.now === "function") {
+    return BigInt(Math.round(performance.now() * 1_000_000));
+  }
+  return process.hrtime.bigint();
+};
+
 export function makeClock(options: {
   readonly now?: NowFn;
   readonly sleep?: SleepFn;
+  readonly monotonic?: MonotonicNowFn;
 }): Clock.Clock {
   const now = options.now ?? defaultNow;
   const sleep = options.sleep ?? defaultSleep;
   const readMillis = () => now().getTime();
-  const readNanos = () => {
+  const readWallNanos = () => {
     const ms = readMillis();
     return Number.isFinite(ms) ? BigInt(Math.trunc(ms)) * 1_000_000n : 0n;
   };
+  const readMonotonicNanos = options.monotonic
+    ? () => {
+        const ms = options.monotonic!();
+        return Number.isFinite(ms) ? BigInt(Math.round(ms * 1_000_000)) : 0n;
+      }
+    : !options.now || options.now === defaultNow
+      ? defaultMonotonicNanos
+      : readWallNanos;
   return {
     currentTimeMillisUnsafe: readMillis,
     currentTimeMillis: Effect.sync(readMillis),
-    currentTimeNanosUnsafe: readNanos,
-    currentTimeNanos: Effect.sync(readNanos),
-    monotonicTimeNanosUnsafe: readNanos,
-    monotonicTimeNanos: Effect.sync(readNanos),
+    currentTimeNanosUnsafe: readWallNanos,
+    currentTimeNanos: Effect.sync(readWallNanos),
+    monotonicTimeNanosUnsafe: readMonotonicNanos,
+    monotonicTimeNanos: Effect.sync(readMonotonicNanos),
     sleep: (duration) =>
       Effect.promise(() => Promise.resolve(sleep(Duration.toMillis(duration)))),
   };
@@ -35,9 +54,15 @@ export function makeClock(options: {
 
 export function withClock<A, E, R>(
   effect: Effect.Effect<A, E, R>,
-  options: { readonly now?: NowFn; readonly sleep?: SleepFn },
+  options: {
+    readonly now?: NowFn;
+    readonly sleep?: SleepFn;
+    readonly monotonic?: MonotonicNowFn;
+  },
 ): Effect.Effect<A, E, R> {
-  if (!options.now && !options.sleep) return effect;
+  const isDefaultNow = !options.now || options.now === defaultNow;
+  const isDefaultSleep = !options.sleep || options.sleep === defaultSleep;
+  if (isDefaultNow && isDefaultSleep && !options.monotonic) return effect;
   return Effect.provideService(effect, Clock.Clock, makeClock(options));
 }
 

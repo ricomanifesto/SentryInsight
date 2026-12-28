@@ -3,7 +3,7 @@
 // restart, and A21 parallel handler and D1 requests.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { REPORT_FILES, admission, admitted, article, completed, setup, sleep } from "./support/harness.mjs";
+import { REPORT_FILES, admission, admitted, article, completed, setup } from "./support/harness.mjs";
 
 let env;
 before(async () => {
@@ -36,7 +36,7 @@ test("A12 product side: restart after intent and after execution completes; no d
   assert.equal(response.status, 500);
   const id = (await env.one("SELECT operation_id FROM operations WHERE source_revision = 'a12'")).operation_id;
   await env.restart();
-  await sleep(300);
+  await env.advanceClock(300);
   await env.reconcile();
   await env.waitState(id, "submitted");
   const jobs = env.execution.counters.jobsCreated;
@@ -55,7 +55,7 @@ test("a Queue message pending at restart is recovered by the sweeper's staleness
   const afterRestart = await env.row(id);
   const delivered = afterRestart.state !== "enqueued";
   if (!delivered) {
-    await sleep(3200); // ENQUEUED_STALE_MS
+    await env.advanceClock(3200); // ENQUEUED_STALE_MS
     await env.reconcile();
   }
   const row = await env.waitState(id, "submitted", { timeout: 20000 });
