@@ -2,6 +2,15 @@
   "schema_version": 1,
   "reports": [
     {
+      "report_date": "2026-12-27",
+      "generated_at": "2026-12-27T20:23:46Z",
+      "html_path": "2026-12-27.html",
+      "markdown_path": "2026-12-27.md",
+      "finding_count": 17,
+      "cve_count": 19,
+      "markdown_sha256": "b59aa3e83800d2279a9c3d8223b4f78a59873ac8e5cd5d30b35bfe2fee601940"
+    },
+    {
       "report_date": "2026-12-24",
       "generated_at": "2026-12-24T18:29:00Z",
       "html_path": "2026-12-24.html",
