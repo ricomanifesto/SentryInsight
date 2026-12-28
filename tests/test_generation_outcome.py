@@ -23,6 +23,14 @@ from src.core.failure_receipt import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "generate-report.yml"
+_RUNTIME_ENV_KEYS = (
+    "LD_LIBRARY_PATH",
+    "DYLD_LIBRARY_PATH",
+    "DYLD_FALLBACK_LIBRARY_PATH",
+    "PYTHONHOME",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+)
 
 _IDENTITY_ENV = {
     "GITHUB_RUN_ID": "51668579810",
@@ -593,29 +601,32 @@ def _run_record_outcome_step(
 ) -> subprocess.CompletedProcess[str]:
     step = _record_outcome_step()
     script = step["run"]
-    env = {
-        "PATH": os.environ["PATH"],
-        "HOME": str(runner_temp),
-        "RUNNER_TEMP": str(runner_temp),
-        "GITHUB_REPOSITORY": "fixture/report",
-        "GITHUB_OUTPUT": str(github_output),
-        "GITHUB_RUN_ID": run_id,
-        "GITHUB_RUN_ATTEMPT": "1",
-        "SENTRYINSIGHT_ADMISSION_GITHUB_TOKEN": "fixture-token",
-        "ADMISSION_KEY": admission_key,
-        "BINDING": binding,
-        "GENERATE": generate_outcome,
-        "PUBLISHED": "",
-        "REPORT_GENERATED": "false",
-        "REVIEW_DELIVERED": "success",
-        "FAILURE_RECEIPT_OUTCOME": receipt_exported,
-        "SOURCE_REVISION": source_revision,
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_CONFIG_COUNT": "1",
-        "GIT_CONFIG_KEY_0": "safe.directory",
-        "GIT_CONFIG_VALUE_0": str(repo),
-    }
+    env = {key: value for key in _RUNTIME_ENV_KEYS if (value := os.environ.get(key))}
+    env.update(
+        {
+            "PATH": os.environ["PATH"],
+            "HOME": str(runner_temp),
+            "RUNNER_TEMP": str(runner_temp),
+            "GITHUB_REPOSITORY": "fixture/report",
+            "GITHUB_OUTPUT": str(github_output),
+            "GITHUB_RUN_ID": run_id,
+            "GITHUB_RUN_ATTEMPT": "1",
+            "SENTRYINSIGHT_ADMISSION_GITHUB_TOKEN": "fixture-token",
+            "ADMISSION_KEY": admission_key,
+            "BINDING": binding,
+            "GENERATE": generate_outcome,
+            "PUBLISHED": "",
+            "REPORT_GENERATED": "false",
+            "REVIEW_DELIVERED": "success",
+            "FAILURE_RECEIPT_OUTCOME": receipt_exported,
+            "SOURCE_REVISION": source_revision,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "safe.directory",
+            "GIT_CONFIG_VALUE_0": str(repo),
+        }
+    )
     bash_path = shutil.which("bash") or "/bin/bash"
     return subprocess.run(
         [bash_path, "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
@@ -710,7 +721,7 @@ def test_workflow_record_outcome_step_settles_conclusive_validation_rejection(
         source_revision=revision,
         generate_outcome="failure",
     )
-    assert completed.returncode == 0, completed.stderr
+    assert completed.returncode == 0 and completed.stderr == "", completed.stderr
     assert "outcome=not-published" in github_output.read_text().splitlines()
 
     records = _read_admission_records(remote)
@@ -814,7 +825,7 @@ def test_workflow_record_outcome_step_keeps_uncertain_failure_unresolved_until_r
         source_revision=revision,
         generate_outcome="failure",
     )
-    assert completed.returncode == 0, completed.stderr
+    assert completed.returncode == 0 and completed.stderr == "", completed.stderr
     assert "outcome=failed" in github_output.read_text().splitlines()
 
     records = _read_admission_records(remote)
@@ -895,3 +906,140 @@ def test_workflow_record_outcome_step_keeps_uncertain_failure_unresolved_until_r
     )
     assert readmitted["decision"] == "admitted"
     assert readmitted["admission_key"] == "run:203"
+
+
+def test_record_outcome_helper_forwards_runtime_loader_env_and_isolates_context(
+    tmp_path, monkeypatch
+):
+    expected_runtime = {
+        "LD_LIBRARY_PATH": "/fixture/python/lib",
+        "DYLD_LIBRARY_PATH": "/fixture/dyld/lib",
+        "DYLD_FALLBACK_LIBRARY_PATH": "/fixture/dyld/fallback",
+        "PYTHONHOME": "/fixture/python/home",
+        "SSL_CERT_FILE": "/fixture/ssl/ca.pem",
+        "SSL_CERT_DIR": "/fixture/ssl/certs",
+    }
+    for key, value in expected_runtime.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("UNRELATED_HOST_VAR", "ambient-secret")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "ambient-openrouter-secret")
+    monkeypatch.setenv("GITHUB_RUN_ID", "999999")
+
+    captured: dict[str, str] = {}
+
+    def fake_run(*args, **kwargs):
+        captured.update(kwargs["env"])
+        return subprocess.CompletedProcess(args[0], 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    _run_record_outcome_step(
+        repo=tmp_path,
+        runner_temp=tmp_path,
+        github_output=tmp_path / "github-output",
+        admission_key="run:301",
+        run_id="301",
+        source_revision="a" * 40,
+        generate_outcome="failure",
+    )
+    for key, value in expected_runtime.items():
+        assert captured.get(key) == value
+    assert captured["GITHUB_RUN_ID"] == "301"
+    assert "UNRELATED_HOST_VAR" not in captured
+    assert "OPENROUTER_API_KEY" not in captured
+
+
+def test_record_outcome_step_preserves_loader_env_and_strips_token_for_resolver(
+    tmp_path, monkeypatch
+):
+    repo, remote, revision = _init_admission_workspace(tmp_path)
+    required_lib_dir = "/fixture/hosted-python/3.11/lib"
+    existing_ld = os.environ.get("LD_LIBRARY_PATH", "")
+    ld_value = (
+        f"{existing_ld}{os.pathsep}{required_lib_dir}"
+        if existing_ld
+        else required_lib_dir
+    )
+    monkeypatch.setenv("LD_LIBRARY_PATH", ld_value)
+
+    # Simulate a dynamically-linked hosted CPython that cannot start without
+    # LD_LIBRARY_PATH and verify the admission token is unset for the resolver.
+    (repo / ".venv").unlink()
+    (repo / ".venv" / "bin").mkdir(parents=True)
+    shim = repo / ".venv" / "bin" / "python"
+    real_python = REPO_ROOT / ".venv" / "bin" / "python"
+    shim.write_text(
+        "#!/bin/sh\n"
+        'case ":${LD_LIBRARY_PATH:-}:" in\n'
+        f"  *:{required_lib_dir}:*) ;;\n"
+        '  *) echo "missing LD_LIBRARY_PATH" >&2; exit 127 ;;\n'
+        "esac\n"
+        'if [ -n "${SENTRYINSIGHT_ADMISSION_GITHUB_TOKEN:-}" ]; then\n'
+        '  echo "admission token leaked to resolver" >&2\n'
+        "  exit 126\n"
+        "fi\n"
+        f'exec "{real_python}" "$@"\n'
+    )
+    shim.chmod(0o700)
+
+    event_path = tmp_path / "event.json"
+    event_path.write_text("{}")
+    admit = json.loads(
+        subprocess.check_output(
+            [
+                "node",
+                "publication/cli.js",
+                "admit",
+                "--event-name",
+                "schedule",
+                "--event-path",
+                str(event_path),
+                "--run-id",
+                "302",
+                "--run-attempt",
+                "1",
+            ],
+            cwd=repo,
+            text=True,
+        )
+    )
+    key = admit["admission_key"]
+    subprocess.run(
+        ["node", "publication/cli.js", "invoked", "--key", key, "--run-id", "302"],
+        cwd=repo,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+
+    runner_temp = tmp_path / "runner-temp"
+    exported = runner_temp / "failure-diagnostics" / "outcome.json"
+    write_receipt(
+        exported,
+        _receipt_for(
+            environ={
+                "GITHUB_RUN_ID": "302",
+                "GITHUB_RUN_ATTEMPT": "1",
+                "SENTRYINSIGHT_ADMISSION_KEY": key,
+                "SENTRYINSIGHT_SOURCE_REVISION": revision,
+            }
+        ),
+    )
+
+    github_output = tmp_path / "github-output"
+    completed = _run_record_outcome_step(
+        repo=repo,
+        runner_temp=runner_temp,
+        github_output=github_output,
+        admission_key=key,
+        run_id="302",
+        source_revision=revision,
+        generate_outcome="failure",
+    )
+    assert completed.returncode == 0 and completed.stderr == "", completed.stderr
+    assert "outcome=not-published" in github_output.read_text().splitlines()
+    records = _read_admission_records(remote)
+    assert any(
+        record.get("admission_key") == key
+        and record.get("stage") == "completed"
+        and record.get("outcome") == "not-published"
+        for record in records
+    )
