@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import html as _html
 import json
 import re
@@ -219,6 +220,7 @@ def test_site_builder_publishes_a_minimal_current_finding_manifest(tmp_path):
         "finding_count": 2,
         "complete_cve_count": 2,
         "cve_ids": ["CVE-2026-1234", "CVE-2026-12345678"],
+        "markdown_sha256": hashlib.sha256(REPORT.encode("utf-8")).hexdigest(),
     }
 
 
@@ -341,6 +343,7 @@ def test_previous_report_rolls_into_immutable_history_when_date_advances(tmp_pat
             "markdown_path": "2026-08-13.md",
             "finding_count": 2,
             "cve_count": 2,
+            "markdown_sha256": hashlib.sha256(REPORT.encode("utf-8")).hexdigest(),
         }
     ]
     assert (
@@ -2121,6 +2124,7 @@ def test_archive_page_emits_deterministic_search_metadata_and_filter_controls(
         "markdown_path",
         "finding_count",
         "cve_count",
+        "markdown_sha256",
     }
 
     assert (
@@ -2404,3 +2408,141 @@ def test_archive_page_emits_social_card_and_rewritten_canonical_metadata(tmp_pat
     )
     assert f'<meta name="twitter:image" content="{social_image_url}">' in head
     assert "ricomanifesto.github.io/SentryInsight" not in archive_html
+
+
+def test_manifests_bind_distinct_markdown_sha256_for_same_timestamp_builds(tmp_path):
+    report_a = REPORT
+    report_b = REPORT.replace(
+        "Attackers are exploiting an exposed service.",
+        "Attackers are exploiting an exposed edge appliance.",
+    )
+    archived_a = report_a.replace("2026-08-13", "2026-08-12")
+    archived_b = report_b.replace("2026-08-13", "2026-08-12")
+
+    outputs = []
+    for label, current_md, archived_md in (
+        ("a", report_a, archived_a),
+        ("b", report_b, archived_b),
+    ):
+        work = tmp_path / label
+        site_dir = work / "site"
+        reports_dir = site_dir / "reports"
+        reports_dir.mkdir(parents=True)
+        (reports_dir / "2026-08-12.md").write_text(archived_md, encoding="utf-8")
+        current_path = work / "index.md"
+        current_path.write_text(current_md, encoding="utf-8")
+        build_site(
+            report_path=current_path,
+            output_path=site_dir,
+            template_path=ROOT / "site",
+        )
+        outputs.append(
+            (
+                json.loads((site_dir / "current-findings.json").read_text()),
+                json.loads((reports_dir / "index.json").read_text()),
+            )
+        )
+
+    (curr_a, idx_a), (curr_b, idx_b) = outputs
+    assert curr_a["report_date"] == curr_b["report_date"]
+    assert curr_a["generated_at"] == curr_b["generated_at"]
+    assert (
+        curr_a["markdown_sha256"]
+        == hashlib.sha256(report_a.encode("utf-8")).hexdigest()
+    )
+    assert (
+        curr_b["markdown_sha256"]
+        == hashlib.sha256(report_b.encode("utf-8")).hexdigest()
+    )
+    assert curr_a["markdown_sha256"] != curr_b["markdown_sha256"]
+
+    assert (
+        idx_a["reports"][0]["markdown_sha256"]
+        == hashlib.sha256(archived_a.encode("utf-8")).hexdigest()
+    )
+    assert (
+        idx_b["reports"][0]["markdown_sha256"]
+        == hashlib.sha256(archived_b.encode("utf-8")).hexdigest()
+    )
+    assert (
+        idx_a["reports"][0]["markdown_sha256"] != idx_b["reports"][0]["markdown_sha256"]
+    )
+
+
+def test_cross_surface_differential_parity_across_html_md_and_json(tmp_path):
+    site_dir = tmp_path / "site"
+    reports_dir = site_dir / "reports"
+    reports_dir.mkdir(parents=True)
+
+    prior_md = REPORT.replace("2026-08-13", "2026-08-12").replace(
+        "CVE-2026-12345678", "CVE-2026-9999"
+    )
+    current_md = REPORT
+    (reports_dir / "2026-08-12.md").write_text(prior_md, encoding="utf-8")
+    current_path = tmp_path / "index.md"
+    current_path.write_text(current_md, encoding="utf-8")
+
+    build_site(
+        report_path=current_path,
+        output_path=site_dir,
+        template_path=ROOT / "site",
+    )
+
+    # 1. Markdown twin oracle
+    parsed_current = parse_report_artifact(current_md)
+    md_finding_count = len(parsed_current.findings)
+    md_cves = {cve for finding in parsed_current.findings for cve in finding.cve_ids}
+    assert md_finding_count > 0
+    assert md_cves
+
+    # 2. Rendered HTML (#report-metadata + visible DOM headings & CVE chips)
+    rendered_html = (site_dir / "index.html").read_text(encoding="utf-8")
+    match = re.search(
+        r'<script id="report-metadata" type="application/json">(.*?)</script>',
+        rendered_html,
+        re.S,
+    )
+    assert match is not None
+    html_meta = json.loads(match.group(1))
+    html_meta_cves = {
+        cve for finding in html_meta["findings"] for cve in finding["cve_ids"]
+    }
+    dom_heading_count = rendered_html.count('class="finding-disclosure"')
+    dom_chip_cves = set(
+        re.findall(r'class="cve-chip"[^>]*>(CVE-\d{4}-\d+)<', rendered_html)
+    )
+
+    # 3. current-findings.json
+    current_manifest = json.loads(
+        (site_dir / "current-findings.json").read_text(encoding="utf-8")
+    )
+    manifest_cves = set(current_manifest["cve_ids"])
+
+    # 4. reports/index.json
+    archive_index = json.loads((reports_dir / "index.json").read_text(encoding="utf-8"))
+    parsed_prior = parse_report_artifact(prior_md)
+    prior_cves = {cve for finding in parsed_prior.findings for cve in finding.cve_ids}
+
+    # 5. reports/trends.json
+    trends = json.loads((reports_dir / "trends.json").read_text(encoding="utf-8"))
+    expected_union_cves = md_cves | prior_cves
+
+    assert html_meta["finding_count"] == md_finding_count == dom_heading_count
+    assert current_manifest["finding_count"] == md_finding_count
+    assert html_meta_cves == md_cves == dom_chip_cves == manifest_cves
+    assert current_manifest["complete_cve_count"] == len(md_cves)
+    assert (
+        current_manifest["markdown_sha256"]
+        == hashlib.sha256(current_md.encode("utf-8")).hexdigest()
+    )
+
+    assert len(archive_index["reports"]) == 1
+    archived_entry = archive_index["reports"][0]
+    assert archived_entry["report_date"] == "2026-08-12"
+    assert archived_entry["finding_count"] == len(parsed_prior.findings)
+    assert archived_entry["cve_count"] == len(prior_cves)
+    assert (
+        archived_entry["markdown_sha256"]
+        == hashlib.sha256(prior_md.encode("utf-8")).hexdigest()
+    )
+    assert trends["current_window"]["distinct_cve_count"] == len(expected_union_cves)

@@ -6,6 +6,8 @@ import { comparePaths, operationId, pathSegments, publicationId, artifactDigest 
 import { JsonRefused, decodeStrictJson, parseStrictJson } from "../src/strict-json.js";
 import { parseAdmission, parseBundle, RequestRefused } from "../src/request.js";
 import { LIMITS, PROJECTION_LIMITS, SCHEMAS } from "../src/config.js";
+import { now, setClock, setClockOffset } from "../src/db.js";
+import { backoff, setRandom } from "../src/timing.js";
 
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 const enc = (s) => new TextEncoder().encode(s);
@@ -203,4 +205,29 @@ test("projected generation attempt lines are bounded labels in the fact record",
     refused.run.attempts = bad;
     assert.throws(() => parseProjection(enc(JSON.stringify(refused))), ProjectionRefused);
   }
+});
+
+test("clock and backoff jitter seams are deterministic when injected and restore cleanly", () => {
+  try {
+    let fakeNow = 1_700_000_000_000;
+    setClock(() => fakeNow);
+    assert.equal(now(), 1_700_000_000_000);
+    setClockOffset(2_500);
+    assert.equal(now(), 1_700_000_002_500);
+    fakeNow += 1_000;
+    assert.equal(now(), 1_700_000_003_500);
+
+    const cfg = { SEND_BACKOFF_BASE_MS: 500 };
+    assert.equal(backoff(cfg, 1, () => 0), 400);
+    assert.equal(backoff(cfg, 1, () => 0.5), 500);
+    assert.equal(backoff(cfg, 1, () => 1), 600);
+    assert.equal(backoff(cfg, 2, () => 0.5), 1000);
+
+    setRandom(() => 0.25);
+    assert.equal(backoff(cfg, 1), 450);
+  } finally {
+    setClock();
+    setRandom();
+  }
+  assert.ok(Math.abs(now() - Date.now()) < 5_000);
 });

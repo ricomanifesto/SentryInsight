@@ -32,7 +32,7 @@ import re
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -56,6 +56,8 @@ MAX_FILE_BYTES = 4 * 1024 * 1024
 RETRY_DELAYS = (2.0, 8.0)
 # Report outcomes from the workflow; only these two leave a run to record.
 OUTCOMES = {"published": "succeeded", "failed": "failed", "cancelled": "failed"}
+ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
 class ProjectionError(Exception):
@@ -68,9 +70,46 @@ class Store:
     token: str
 
 
+def _validate_store_url(raw_url: str) -> str:
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in raw_url):
+        raise ProjectionError(f"invalid {URL_ENV}")
+    try:
+        parsed = httpx.URL(raw_url)
+    except httpx.InvalidURL as error:
+        raise ProjectionError(f"invalid {URL_ENV}") from error
+    if (
+        not parsed.is_absolute_url
+        or not parsed.host
+        or parsed.userinfo
+        or b"@" in parsed.netloc
+        or parsed.query
+        or b"?" in parsed.raw_path
+        or parsed.fragment
+        or "#" in raw_url
+    ):
+        raise ProjectionError(f"invalid {URL_ENV}")
+    host = parsed.host.lower()
+    is_https = parsed.scheme == "https"
+    is_loopback_http = parsed.scheme == "http" and host in LOOPBACK_HOSTS
+    if not (is_https or is_loopback_http):
+        raise ProjectionError(f"invalid {URL_ENV}")
+    return str(parsed).rstrip("/")
+
+
+def _parse_report_date(value: Any) -> str | None:
+    if not isinstance(value, str) or ISO_DATE.fullmatch(value) is None:
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
+
+
 def configured_store(environ: Mapping[str, str] = os.environ) -> Store | None:
     url, token = environ.get(URL_ENV, "").strip(), environ.get(TOKEN_ENV, "").strip()
-    return Store(url.rstrip("/"), token) if url and token else None
+    if not (url and token):
+        return None
+    return Store(_validate_store_url(url), token)
 
 
 def sha256(data: bytes) -> str:
@@ -90,11 +129,11 @@ def report_files(root: Path, read: Callable[[str], bytes | None]) -> dict[str, b
             files[path] = data
     summary = files.get("current-findings.json")
     if summary is not None:
-        date = json.loads(summary).get("report_date")
-        if isinstance(date, str) and len(date) == 10:
-            dated = read(f"reports/{date}.md")
+        report_date = _parse_report_date(json.loads(summary).get("report_date"))
+        if report_date is not None:
+            dated = read(f"reports/{report_date}.md")
             if dated is not None:
-                files[f"reports/{date}.md"] = dated
+                files[f"reports/{report_date}.md"] = dated
     for path, data in files.items():
         if len(data) > MAX_FILE_BYTES:
             raise ProjectionError(f"report file too large: {path}")
@@ -451,12 +490,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     rebuild.add_argument("--repo", type=Path, default=Path("."))
     args = parser.parse_args(argv)
 
-    store = configured_store()
-    if store is None:
-        print(json.dumps({"skipped": "history store not configured"}))
-        return 0
     try:
-        with httpx.Client(timeout=30.0) as http:
+        store = configured_store()
+        if store is None:
+            print(json.dumps({"skipped": "history store not configured"}))
+            return 0
+        with httpx.Client(
+            timeout=30.0, trust_env=False, follow_redirects=False
+        ) as http:
             client = Client(store, http)
             if args.command == "observe-serving":
                 config = json.loads(args.site_config.read_text(encoding="utf-8"))

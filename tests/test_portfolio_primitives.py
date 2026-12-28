@@ -23,7 +23,7 @@ from src.core.public_site import SITES, emitted_origin
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-v4.json"
 VERIFIER_PATH = REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v4.py"
-CONTRACT_SHA256 = "1fa7033e7beb4f9df0df53764a5905a61f41ec6b61618254b64f93139e708ecd"
+CONTRACT_SHA256 = "3e6ceace5edbcc5c134c4f69fd85927dd3059dc49a7c7b42bbf4f7676b12dc90"
 VERIFIER_SHA256 = "04de2703ae13deabd7514ef48632da564c73c69c3cff087e6333b0ca10a113ff"
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
 

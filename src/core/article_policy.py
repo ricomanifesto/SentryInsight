@@ -50,6 +50,36 @@ class _RenderedTextParser(HTMLParser):
             self.parts.append("\n")
 
 
+MIN_VIRTUAL_EVENT_LENGTH = len("[virtual event]")
+_VIRTUAL_EVENT_SUBSEQUENCE = "virtualevent"
+
+
+def _may_contain_virtual_event_tag(decoded: str) -> bool:
+    """Sound necessary-condition pre-filter for entity-free text.
+
+    When no '&' remains, neither CommonMark rendering nor HTML text extraction
+    can synthesize '[' or ']' or reorder letters of 'virtualevent'.
+    """
+    if len(decoded) < MIN_VIRTUAL_EVENT_LENGTH:
+        return False
+    if "&" in decoded:
+        return True
+    start = decoded.find("[")
+    if start == -1:
+        return False
+    end = decoded.rfind("]")
+    if end == -1 or end - start + 1 < MIN_VIRTUAL_EVENT_LENGTH:
+        return False
+    folded = decoded[start + 1 : end].lower().replace("\u0131", "i")
+    pos = 0
+    for char in _VIRTUAL_EVENT_SUBSEQUENCE:
+        pos = folded.find(char, pos)
+        if pos == -1:
+            return False
+        pos += 1
+    return True
+
+
 @lru_cache(maxsize=1024)
 def contains_virtual_event_tag(text: str) -> bool:
     """Match the bracketed marker in source or rendered Markdown/HTML text.
@@ -57,16 +87,22 @@ def contains_virtual_event_tag(text: str) -> bool:
     A pure function of the text, so each distinct title, summary or body is
     rendered once however many stages re-check the same article.
     """
-    decoded = html.unescape(text)
+    if len(text) < MIN_VIRTUAL_EVENT_LENGTH:
+        return False
+    decoded = html.unescape(text) if "&" in text else text
+    if VIRTUAL_EVENT_PATTERN.search(decoded):
+        return True
+    if not _may_contain_virtual_event_tag(decoded):
+        return False
     # A second pass handles escaped Markdown preserved inside raw HTML blocks.
     for _ in range(2):
-        if VIRTUAL_EVENT_PATTERN.search(decoded):
-            return True
         parser = _RenderedTextParser()
         parser.feed(MARKDOWN_PARSER.render(decoded))
         parser.close()
         decoded = "".join(parser.parts)
-    return bool(VIRTUAL_EVENT_PATTERN.search(decoded))
+        if VIRTUAL_EVENT_PATTERN.search(decoded):
+            return True
+    return False
 
 
 def _content_texts(value: Any) -> Iterable[str]:

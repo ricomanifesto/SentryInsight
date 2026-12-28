@@ -50,13 +50,21 @@ export function contentIdentityFor(params: {
     };
   }
   if (site === "SentryInsight") {
-    const findings = JSON.parse(
-      readPayload(payloadDir, "current-findings.json").toString("utf8"),
-    ) as { report_date?: unknown; generated_at?: unknown };
-    return {
+    const findingsBytes = readPayload(payloadDir, "current-findings.json");
+    const findings = JSON.parse(findingsBytes.toString("utf8")) as {
+      report_date?: unknown;
+      generated_at?: unknown;
+    };
+    const identity: Record<string, unknown> = {
       report_date: findings.report_date,
       generated_at: findings.generated_at,
+      current_findings_sha256: sha256(findingsBytes),
     };
+    const reportMarkdownPath = path.join(payloadDir, "index.md");
+    if (fs.existsSync(reportMarkdownPath)) {
+      identity.report_markdown_sha256 = sha256(fs.readFileSync(reportMarkdownPath));
+    }
+    return identity;
   }
   if (site === "GRCInsight") {
     const bytes = readPayload(payloadDir, "publication-state.json");

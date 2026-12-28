@@ -9,6 +9,7 @@ import html
 import json
 from pathlib import Path
 import re
+from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
 from markdown_it import MarkdownIt
@@ -961,6 +962,28 @@ def _template(path: Path, values: dict[str, str]) -> str:
     return rewrite_public_urls(rendered)
 
 
+def _compact_source_coverage(
+    coverage: Mapping[str, Any],
+) -> dict[str, object]:
+    """Return compact inline metadata without embedding the full source plan."""
+    counts = coverage.get("counts")
+    cited = coverage.get("cited_source_keys")
+    compact: dict[str, object] = {
+        "schema_version": coverage["schema_version"],
+        "coverage_id": coverage["coverage_id"],
+        "counts": dict(counts) if isinstance(counts, Mapping) else {},
+        "cited_source_keys": (
+            list(cited)
+            if isinstance(cited, Sequence) and not isinstance(cited, str)
+            else []
+        ),
+    }
+    plan = coverage.get("plan")
+    if isinstance(plan, Mapping) and "plan_id" in plan:
+        compact["plan_id"] = plan["plan_id"]
+    return compact
+
+
 def _render_report_page(
     artifact: ReportArtifact,
     *,
@@ -1019,7 +1042,7 @@ def _render_report_page(
     if artifact.schema_version >= 4:
         metadata["unresolved_version_count"] = artifact.unresolved_version_count
     if artifact.source_coverage is not None:
-        metadata["source_coverage"] = artifact.source_coverage
+        metadata["source_coverage"] = _compact_source_coverage(artifact.source_coverage)
     toc = _toc(headings)
     author: dict[str, object] = (
         dict(CANONICAL_AUTHOR_JSON_LD)

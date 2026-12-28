@@ -3,6 +3,8 @@
   const themeToggle = document.getElementById("theme-toggle");
   const metadataElement = document.getElementById("report-metadata");
   const copyToast = document.getElementById("copy-toast");
+  let copyToastTimer = null;
+  let revealFrameId = null;
 
   function readMetadata() {
     if (!metadataElement) return { findings: [] };
@@ -39,10 +41,14 @@
 
   function showCopyToast(message) {
     if (!copyToast) return;
+    if (copyToastTimer !== null) {
+      window.clearTimeout(copyToastTimer);
+    }
     copyToast.textContent = message;
     copyToast.hidden = false;
-    window.setTimeout(() => {
+    copyToastTimer = window.setTimeout(() => {
       copyToast.hidden = true;
+      copyToastTimer = null;
     }, 1800);
   }
 
@@ -102,7 +108,11 @@
     const disclosure = heading?.querySelector("button.finding-disclosure");
     if (!disclosure) return;
     if (disclosure.getAttribute("aria-expanded") === "false") disclosure.click();
-    window.requestAnimationFrame(() => {
+    if (revealFrameId !== null) {
+      window.cancelAnimationFrame(revealFrameId);
+    }
+    revealFrameId = window.requestAnimationFrame(() => {
+      revealFrameId = null;
       heading.scrollIntoView({ block: "start" });
       disclosure.focus({ preventScroll: true });
     });

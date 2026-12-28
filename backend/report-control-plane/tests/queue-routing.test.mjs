@@ -170,7 +170,7 @@ test("Q10 rows left under one name set proceed under another after a restart, th
   assert.deepEqual({ ...env.stack.queues }, RENAMED);
   assert.deepEqual(await env.row(held), rows.held, "the restart changed no row");
   const delivered = (await env.row(pending)).state !== "enqueued";
-  if (!delivered) await sleep(3200); // ENQUEUED_STALE_MS
+  if (!delivered) await env.advanceClock(3200); // ENQUEUED_STALE_MS
   const settled = await env.waitFor(
     async () => {
       await env.reconcile();

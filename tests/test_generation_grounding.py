@@ -293,6 +293,7 @@ def test_context_assessment_cannot_drop_an_uncited_negative_source():
         ]
     )
     context = finding_evidence.build_finding_detail_context(catalog)
+    assert len(context) == 2
     assert all(
         item["exploitation"] == {"status": "unknown", "conflicting": True}
         for item in context

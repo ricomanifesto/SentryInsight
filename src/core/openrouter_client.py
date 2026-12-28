@@ -521,9 +521,7 @@ class OpenRouterClient:
                     try:
                         # HTTPX timeouts bound inactivity, not a continuously
                         # streaming response. Keep the entire send within budget.
-                        async with asyncio.timeout(
-                            attempt_timeout if alternate else None
-                        ):
+                        async with asyncio.timeout(attempt_timeout):
                             response = await client.post(
                                 "/chat/completions",
                                 json=payload,
