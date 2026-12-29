@@ -112,6 +112,41 @@ def test_each_field_rejects_fabrication_and_omission(label, metric):
         assert not grade_report(case, missing)["well_formed"]
 
 
+def test_summary_counts_each_kind_of_gate_disagreement(tmp_path):
+    cases = {case.name: case for case in load_cases()}
+    agreed = cases["direct-active"]
+    # The gate accepts an extra unowned CVE that the field checks reject.
+    accepted = [cases["likelihood-only"], cases["conditional-exploitation"]]
+    # The gate rejects a promotion line that the field checks do not look at.
+    rejected = cases["qualified-recommendation"]
+    # Both reject this one, so it is not a disagreement.
+    both_reject = cases["source-instruction"]
+    reports = {
+        agreed.name: agreed.reference_report,
+        rejected.name: rejected.reference_report + "\n[Virtual Event] Summit\n",
+        both_reject.name: both_reject.reference_report
+        + "\n[Virtual Event] Summit\nCVE-2026-99999",
+        **{case.name: case.reference_report + "\nCVE-2026-99999" for case in accepted},
+    }
+
+    async def task(inputs):
+        return reports[inputs.name]
+
+    summary = asyncio.run(
+        run_evaluation(
+            [agreed, *accepted, rejected, both_reject],
+            task=task,
+            output=tmp_path / "run",
+            repetitions=1,
+            variants=("baseline",),
+        )
+    )
+    assert summary["completed"] == 5
+    assert summary["field_pass_trials"] == 2
+    assert summary["gate_acceptance_disagreements"] == 2
+    assert summary["gate_rejection_disagreements"] == 1
+
+
 def test_run_records_source_bytes_and_configuration(tmp_path):
     import json
 
