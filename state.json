@@ -2608,6 +2608,13 @@
       "release_key": "712a494a53ca96e7cd82584e0fcb3b0ae91c55f514c913c4a5583873b676db7f",
       "release_ref": "5bf8c98e26460de11542bf3fee199213d768b129",
       "stage": "serving"
+    },
+    {
+      "at": "2026-12-29T05:28:34.438Z",
+      "by": "712a494a53ca96e7cd82584e0fcb3b0ae91c55f514c913c4a5583873b676db7f",
+      "release_key": "945837cb9665998a913ea61c7b38cbfaa364847dc64838bd6a562f0d5b2a3841",
+      "source_revision": "86d3ee1eeefd76e01af6e567537c07f144c680ce",
+      "stage": "superseded"
     }
   ],
   "schema_version": 2,
