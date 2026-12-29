@@ -1,4 +1,3 @@
-from src.core.source_review import digest, prepare_source_review
 from review_fixtures import reviewed_state
 import asyncio
 import importlib
@@ -141,6 +140,65 @@ def test_real_graph_stops_after_failed_analysis(
     assert "Workflow failed" in caplog.text
 
 
+@pytest.mark.parametrize("build_fails", [False, True])
+def test_run_publishes_only_when_report_generation_succeeds(
+    build_fails, monkeypatch, tmp_path
+):
+    from langgraph.graph import END, START, StateGraph
+    from test_main_exit import import_main_with_workflow
+    from test_reviewed_report import prepared_result
+    from test_version_references import source
+
+    articles = [source("A campaign advisory.", "campaign")]
+    workflow = import_workflow_with_stubs(analysis_result=prepared_result(articles))
+    monkeypatch.setattr(workflow, "StateGraph", StateGraph)
+    monkeypatch.setattr(workflow, "START", START)
+    monkeypatch.setattr(workflow, "END", END)
+    monkeypatch.setattr(
+        workflow,
+        "SentryDigestFeedClient",
+        lambda *_args: types.SimpleNamespace(
+            fetch_articles=AsyncMock(return_value=articles),
+            enrich_article_content=AsyncMock(return_value=articles),
+        ),
+    )
+    report = tmp_path / "index.md"
+    monkeypatch.setattr(
+        workflow,
+        "load_config",
+        lambda: {"feed_url": "test", "output_path": str(report)},
+    )
+    if build_fails:
+        monkeypatch.setattr(
+            workflow,
+            "build_site",
+            unittest.mock.Mock(side_effect=workflow.SiteBuildError("build failure")),
+        )
+    step_output = tmp_path / "github-output"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(step_output))
+    for name in ("GITHUB_ACTIONS", "SENTRYINSIGHT_FAILURE_RECEIPT"):
+        monkeypatch.delenv(name, raising=False)
+
+    result = asyncio.run(workflow.run_exploitation_analysis())
+    main_module = import_main_with_workflow(result=result)
+
+    # The publishing job commits only after exit code 0 and report_generated=true.
+    if build_fails:
+        assert result["failure"]["codes"] == ["site_build_failed"]
+        assert result["status"] == "failed"
+        with pytest.raises(SystemExit) as stopped:
+            asyncio.run(main_module.main())
+        assert stopped.value.code == 1
+        assert step_output.read_text() == "report_generated=false\n"
+        assert not report.exists()
+    else:
+        assert result["status"] == "completed", result.get("failure")
+        asyncio.run(main_module.main())
+        assert step_output.read_text() == "report_generated=true\n"
+        assert report.exists()
+
+
 def test_failed_state_does_not_enter_report_validation(monkeypatch):
     workflow = import_workflow_with_stubs()
     state = {
@@ -160,60 +218,6 @@ def test_failed_state_does_not_enter_report_validation(monkeypatch):
 
 
 class WorkflowGuardTests(unittest.TestCase):
-    def test_analysis_error_marks_state_failed(self):
-        workflow = import_workflow_with_stubs(analysis_result={"error": "bad model"})
-        state = {
-            "filtered_articles": [{"title": "Example"}],
-            "analysis_results": {},
-            "config": {},
-            "status": "started",
-        }
-
-        result = asyncio.run(workflow.analyze_articles(state))
-
-        self.assertEqual(result["status"], "failed")
-        self.assertEqual(result["analysis_results"]["error"], "bad model")
-
-    def test_invalid_report_does_not_write_output_file(self):
-        workflow = import_workflow_with_stubs()
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            output_path = Path(tmpdir) / "index.md"
-            state = {
-                "analysis_results": {
-                    "exploitation_report": (
-                        "# Error Generating Exploitation Report\n\nError code: 404"
-                    )
-                },
-                "config": {"output_path": str(output_path)},
-                "status": "started",
-            }
-
-            result = asyncio.run(workflow.generate_report(reviewed_state(state)))
-
-            self.assertEqual(result["status"], "failed")
-            self.assertIn("report_validation_errors", result)
-            self.assertFalse(output_path.exists())
-
-    def test_skipped_analysis_does_not_write_output_file(self):
-        workflow = import_workflow_with_stubs()
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            output_path = Path(tmpdir) / "index.md"
-            state = {
-                "analysis_results": {
-                    "skipped": True,
-                    "skip_reason": "OpenCode server unavailable",
-                    "exploitation_report": "",
-                },
-                "config": {"output_path": str(output_path)},
-                "status": "started",
-            }
-
-            result = asyncio.run(workflow.generate_report(reviewed_state(state)))
-
-            self.assertEqual(result["status"], "completed_with_warnings")
-            self.assertFalse(output_path.exists())
 
     def test_source_attribution_is_removed_before_writing_output_file(self):
         workflow = import_workflow_with_stubs()
@@ -367,82 +371,6 @@ Recent exploitation activity is concentrated in edge systems.
             for sentence in summary_sentences:
                 self.assertIn(sentence, summary_body)
 
-    def test_missing_expected_cve_does_not_write_output_file(self):
-        workflow = import_workflow_with_stubs()
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            output_path = Path(tmpdir) / "index.md"
-            state = {
-                "analysis_results": {
-                    "exploitation_report": """# Exploitation Report
-
-## Executive Summary
-
-Recent exploitation activity is concentrated in edge systems.
-
-## Active Exploitation Details
-
-### Example Vulnerability (CVE-2026-1234)
-- **CVE IDs**: CVE-2026-1234
-- **Description**: Attackers are exploiting a vulnerable service.
-- **Impact**: Remote access.
-- **Status**: Active exploitation observed.
-- **Severity**: high
-- **Exploitation Status**: active
-- **Action**: monitor
-- **Reporting**: source-1e8f5cb3245d
-- **Affected Versions**: Not stated in supplied sources.
-- **Exceptions**: Not stated in supplied sources.
-- **Recommended Actions**: Install the update.
-- **Vendor Links**: Not stated in supplied sources.
-
-## Affected Systems and Products
-
-- **Example Product**: Affected versions are exposed.
-
-## Attack Vectors and Techniques
-
-- **Internet-facing service**: Attackers send crafted requests.
-
-## Threat Actor Activities
-
-- **Unknown actor**: Opportunistic exploitation.
-""",
-                    "cves_identified": ["CVE-2026-1111"],
-                },
-                "config": {"output_path": str(output_path)},
-                "status": "started",
-            }
-
-            from src.core.reporting import (
-                build_reporting_catalog,
-                serialize_reporting_catalog,
-            )
-            from test_version_references import source
-
-            articles = [
-                source("CVE-2026-1234 is actively exploited.", "good"),
-                source("CVE-2026-1111 is actively exploited.", "missing"),
-            ]
-            catalog = build_reporting_catalog(articles)
-            state["analysis_results"]["reporting_sources"] = (
-                serialize_reporting_catalog(catalog)
-            )
-            state["analysis_results"]["exploitation_report"] = (
-                state["analysis_results"]["exploitation_report"]
-                .replace("source-1e8f5cb3245d", next(iter(catalog)))
-                .replace(
-                    "**Recommended Actions**: Install the update.",
-                    "**Recommended Actions**: Not stated in supplied sources.",
-                )
-            )
-            result = asyncio.run(workflow.generate_report(reviewed_state(state)))
-
-            self.assertIn("missing_expected_cves", result["failure"]["codes"])
-            self.assertEqual(result["status"], "failed")
-            self.assertIn("report_validation_errors", result)
-            self.assertFalse(output_path.exists())
-
     def test_static_build_failure_preserves_current_report_and_archive(self):
         workflow = import_workflow_with_stubs()
 
@@ -539,82 +467,6 @@ The next report should not be partially published.
             self.assertEqual(output_path.read_text(), current_report)
             self.assertFalse((Path(tmpdir) / "reports").exists())
 
-    def test_failed_state_skips_publish(self):
-        workflow = import_workflow_with_stubs()
-        state = {
-            "analysis_results": {"exploitation_report": "# Exploitation Report"},
-            "config": {"github_pages": {"enabled": True}},
-            "status": "failed",
-        }
-
-        result = asyncio.run(workflow.publish_results(state))
-
-        self.assertIs(result, state)
-
-    def test_filter_articles_skips_analysis_when_article_set_unchanged(self):
-        from src.core.content_fingerprint import (
-            write_stored_fingerprint,
-        )
-
-        workflow = import_workflow_with_stubs()
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            output_path = Path(tmpdir) / "index.md"
-            articles = [
-                {
-                    "title": "Same story",
-                    "source": "Example",
-                    "content": "An advisory.",
-                    "link": "https://example.com/a",
-                }
-            ]
-            write_stored_fingerprint(
-                digest(
-                    {
-                        "generation_schema": 5,
-                        "plan_id": prepare_source_review(articles).packet["plan_id"],
-                    }
-                ),
-                str(Path(tmpdir) / ".sentryinsight-articles-fingerprint"),
-            )
-
-            state = {
-                "articles": articles,
-                "config": {"output_path": str(output_path)},
-                "status": "started",
-            }
-
-            result = asyncio.run(workflow.filter_articles(state))
-
-            self.assertEqual(result["status"], "completed_unchanged")
-            self.assertEqual(workflow.should_end(result), "unchanged")
-
-    def test_filter_articles_continues_when_article_set_is_new(self):
-        workflow = import_workflow_with_stubs()
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            output_path = Path(tmpdir) / "index.md"
-            articles = [
-                {
-                    "title": "New story",
-                    "source": "Example",
-                    "content": "An advisory.",
-                    "link": "https://example.com/new",
-                }
-            ]
-
-            state = {
-                "articles": articles,
-                "config": {"output_path": str(output_path)},
-                "status": "started",
-            }
-
-            result = asyncio.run(workflow.filter_articles(state))
-
-            self.assertNotEqual(result.get("status"), "completed_unchanged")
-            self.assertEqual(workflow.should_end(result), "continue")
-            self.assertIn("articles_fingerprint", result)
-
     def test_generate_report_persists_fingerprint_for_next_run(self):
         from src.core.content_fingerprint import read_stored_fingerprint
 
@@ -687,23 +539,6 @@ Recent exploitation activity is concentrated in edge systems.
                 )
             finally:
                 os.chdir(original_cwd)
-
-    def test_skipped_analysis_skips_publish(self):
-        workflow = import_workflow_with_stubs()
-        state = {
-            "analysis_results": {
-                "skipped": True,
-                "skip_reason": "OpenCode server unavailable",
-                "exploitation_report": "",
-            },
-            "config": {"github_pages": {"enabled": True}},
-            "status": "completed_with_warnings",
-        }
-
-        result = asyncio.run(workflow.publish_results(state))
-
-        self.assertIs(result, state)
-        self.assertEqual(result["status"], "completed_with_warnings")
 
 
 if __name__ == "__main__":

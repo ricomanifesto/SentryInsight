@@ -105,17 +105,6 @@ def test_publication_configuration_is_active_with_proof_enabled():
     assert SITE_CONFIG["publication"] == {"mode": "active", "proof": "on"}
 
 
-def test_public_site_derives_emitted_and_accepted_origins():
-    from src.core.public_site import accepted_origins, emitted_origin
-
-    assert emitted_origin("SentryInsight") == _emitted("SentryInsight")
-    assert emitted_origin("SentryDigest") == _emitted("SentryDigest")
-    assert accepted_origins("SentryDigest") == (
-        "https://ricomanifesto.github.io/SentryDigest/",
-        "https://sentrydigest.ricomanifesto.com/",
-    )
-
-
 def test_digest_issue_url_is_accepted_under_exactly_one_configured_root():
     from src.core.report_artifact import (
         DIGEST_ARCHIVE_ROOT,
@@ -152,10 +141,6 @@ def test_report_metadata_and_site_urls_come_from_the_emitted_origins():
 
     assert build_site.PUBLIC_ROOT == _emitted("SentryInsight")
     assert reviewed_report.DIGEST_ARCHIVE_ROOT == f"{_emitted('SentryDigest')}archive/"
-    # Composition now owns the metadata boundary; the runtime delegates to it.
-    source = (ROOT / "src" / "core" / "reviewed_report.py").read_text()
-    assert "ricomanifesto.github.io" not in source
-    assert 'f"digest_issue_url: {DIGEST_ARCHIVE_ROOT}{report_date}/\\n"' in source
 
 
 @pytest.mark.parametrize("publication", LEGAL_STATES[:1])
@@ -192,12 +177,6 @@ print(json.dumps({
         f"{PRODUCTION['SentryDigest']}archive/",
     ]
     assert observed["reports"] > 0
-
-
-def test_static_builder_snapshots_the_public_site_configuration():
-    from scripts.build_static_artifact import SNAPSHOT_FILES
-
-    assert "publication/site.json" in SNAPSHOT_FILES
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required")

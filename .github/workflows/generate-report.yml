@@ -9,7 +9,7 @@ on:
   # the source article set and skips report generation when nothing
   # changed, so this only needs to catch a fully missed webhook, not run often.
   schedule:
-    - cron: '30 6 * * *'  # Run once daily at 06:30 UTC
+    - cron: '20 7 * * *'  # Run once daily at 07:20 UTC, after the morning report is usually live
   
   # Allow manual triggering
   workflow_dispatch:

@@ -26,6 +26,7 @@ dev = [
     "pydantic-evals[logfire]>=2.55.0,<3",
     "pytest",
     "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.9.0",
     "ruff",
     "ty",
     "vulture>=2.16",
@@ -92,6 +93,9 @@ files = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "wall_clock: asserts a real time limit, so it runs without parallel workers",
+]
 
 [tool.coverage.report]
 fail_under = 80

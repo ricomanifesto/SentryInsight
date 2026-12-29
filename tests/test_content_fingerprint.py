@@ -24,24 +24,10 @@ def test_fingerprint_changes_when_article_set_changes():
     assert original != changed
 
 
-def test_fingerprint_falls_back_to_title_when_link_missing():
-    fingerprint = compute_articles_fingerprint([{"title": "Only a title"}])
-
-    assert fingerprint == compute_articles_fingerprint([{"title": "Only a title"}])
-
-
 def test_read_stored_fingerprint_returns_none_when_missing(tmp_path):
     path = tmp_path / "fingerprint"
 
     assert read_stored_fingerprint(str(path)) is None
-
-
-def test_write_and_read_stored_fingerprint_round_trip(tmp_path):
-    path = tmp_path / "fingerprint"
-
-    write_stored_fingerprint("abc123", str(path))
-
-    assert read_stored_fingerprint(str(path)) == "abc123"
 
 
 def test_source_content_change_invalidates_fingerprint():

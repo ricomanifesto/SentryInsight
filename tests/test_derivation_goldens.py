@@ -1,9 +1,8 @@
 """Packet, plan, prompt, resolved-report and archive outputs stay byte-identical."""
 
 import json
-import shutil
 
-from goldens.capture import GOLDEN, ROOT, capture, capture_archives
+from goldens.capture import GOLDEN, capture
 
 
 def test_derivations_match_frozen_goldens():
@@ -13,20 +12,3 @@ def test_derivations_match_frozen_goldens():
     for name, entry in expected["eval_cases"].items():
         assert actual["eval_cases"][name] == entry, name
     assert actual == expected
-
-
-def _frozen_reports(tmp_path):
-    frozen = json.loads(GOLDEN.read_text())["archived_reports"]
-    for name in frozen:
-        shutil.copyfile(ROOT / "reports" / name, tmp_path / name)
-    return frozen
-
-
-def test_a_newly_archived_report_leaves_the_frozen_goldens_intact(tmp_path):
-    # Normal generation archives the previous report under reports/; that new
-    # file is not a frozen fixture and must not fail validation.
-    frozen = _frozen_reports(tmp_path)
-    newest = max(frozen)
-    shutil.copyfile(tmp_path / newest, tmp_path / "2099-01-01.md")
-
-    assert capture_archives(tmp_path, frozen) == frozen

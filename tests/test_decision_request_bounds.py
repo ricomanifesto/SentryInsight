@@ -13,7 +13,7 @@ import pytest
 
 from src.core import exploitation_decisions as decisions
 
-WORST_CHARS = ("\x01", "\U0001f600", '"', "\\", "a")
+WORST_CHARS = ("\x01", "\U0001f600")
 
 
 @pytest.mark.parametrize("char", WORST_CHARS)

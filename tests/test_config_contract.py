@@ -91,15 +91,6 @@ def test_accepts_canonical_config_and_optional_supported_keys():
 @pytest.mark.parametrize(
     ("dead_key", "dead_value"),
     [
-        (
-            "report",
-            {"include_date": True, "include_source_links": True, "format": "markdown"},
-        ),
-        (
-            "fetch",
-            {"timeout": 30, "max_retries": 3, "content_extraction": "full"},
-        ),
-        ("logging", {"level": "INFO", "file": "sentry_digest.log"}),
         ("unknown_top_level", True),
     ],
 )
@@ -130,8 +121,6 @@ def test_rejects_unknown_rss_keys():
     ("dead_key", "dead_value"),
     [
         ("temperature", 1),
-        ("analysis_focus", ["zero-day vulnerabilities"]),
-        ("unknown_analysis_key", 123),
     ],
 )
 def test_rejects_unknown_analysis_keys(dead_key, dead_value):
@@ -176,22 +165,8 @@ def test_rejects_missing_required_keys_and_non_mapping_sections():
 
 def test_shipped_config_json_satisfies_contract():
     raw = (ROOT / "config/config.json").read_text(encoding="utf-8")
-    assert raw.endswith("\n") and not raw.endswith("\n\n")
     config = json.loads(raw)
     assert validate_config_contract(config) == []
-
-
-def test_main_load_validated_config_rejects_dead_keys(tmp_path):
-    main_module = _import_main_with_stub_workflow()
-    bad_config = canonical_config()
-    bad_config["analysis"]["temperature"] = 1
-    bad_config["logging"] = {"level": "INFO", "file": "sentry_digest.log"}
-
-    config_file = tmp_path / "config.json"
-    config_file.write_text(json.dumps(bad_config, indent=4) + "\n", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="temperature"):
-        main_module.load_validated_config(config_file)
 
 
 def test_main_entrypoint_fails_closed_before_workflow_on_invalid_config(

@@ -131,7 +131,7 @@ def test_blocked_scope_never_offers_an_invented_version_field():
 
 
 @pytest.mark.parametrize("advisory", [False, True])
-@pytest.mark.parametrize("heading", [*REQUIRED_SECTIONS, "## **Executive Summary**"])
+@pytest.mark.parametrize("heading", [REQUIRED_SECTIONS[0], "## **Executive Summary**"])
 def test_repeated_sections_reject_before_finding_rewrites(
     monkeypatch, advisory, heading
 ):

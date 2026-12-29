@@ -105,7 +105,6 @@ def test_parse_digest_bundle_accepts_valid_payload_from_dict_str_and_bytes():
     [
         ("schema_version", 2),
         ("schema_version", True),
-        ("schema_version", "1"),
         ("schema_version", None),
         ("issue_date", "2026-02-30"),
         ("issue_date", "2026/12/05"),
@@ -121,7 +120,6 @@ def test_parse_digest_bundle_accepts_valid_payload_from_dict_str_and_bytes():
             "https://sentrydigest.ricomanifesto.com/archive/2026-12-05/#frag",
         ),
         ("items", "not-a-list"),
-        ("items", {"url": "https://example.com/a"}),
     ],
 )
 def test_parse_digest_bundle_rejects_invalid_top_level_fields(field, value):

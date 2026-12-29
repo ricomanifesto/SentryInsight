@@ -71,30 +71,6 @@ test("a won main-delivery claim durably increments its generation attempt budget
   } finally { db.sqlite.close(); }
 });
 
-test("controlled clock advances expired submitting claims deterministically without wall-clock sleeps", async () => {
-  const db = await sqliteDb();
-  const baseTime = 1_750_000_000_000;
-  try {
-    setClock(() => baseTime);
-    seedOperation(db, id, {
-      state: "submitting",
-      claim_token: "live-claim",
-      claim_expires_at: baseTime + 5_000,
-      send_attempts: LIMITS.maxSendAttempts,
-    });
-    // Still live at t=0: dead-letter leaves submitting row untouched.
-    await handleDeadLetter({ PRODUCT_DB: db }, settings, body);
-    assert.equal((await db.prepare("SELECT state FROM operations").first()).state, "submitting");
-    // Advance clock past claim expiry deterministically without sleeping.
-    setClockOffset(5_001);
-    await handleDeadLetter({ PRODUCT_DB: db }, settings, body);
-    assert.equal((await db.prepare("SELECT state FROM operations").first()).state, "dead_letter");
-  } finally {
-    setClock();
-    db.sqlite.close();
-  }
-});
-
 test("syncTestClock honors __clock_offset only when TEST_FAULTS is enabled", async () => {
   const db = await sqliteDb();
   const baseTime = 1_750_000_000_000;

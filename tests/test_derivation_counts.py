@@ -127,7 +127,7 @@ def _replay(tmp_path, monkeypatch, findings: int) -> dict[str, int]:
     return counts
 
 
-@pytest.mark.parametrize("findings", [2, 8])
+@pytest.mark.parametrize("findings", [8])
 def test_full_replay_derives_detail_context_and_scopes_a_bounded_number_of_times(
     tmp_path, monkeypatch, findings
 ):

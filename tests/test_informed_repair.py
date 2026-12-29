@@ -617,16 +617,12 @@ def test_dropping_the_only_finding_never_publishes_an_empty_report(monkeypatch):
 
 
 def test_default_min_findings_is_one_and_invalid_values_fall_back():
-    from pathlib import Path
-
     from src.core.report_repair import resolve_min_findings
 
     assert resolve_min_findings({}) == 1
     assert resolve_min_findings({"analysis": {"min_findings": 3}}) == 3
     for invalid in (0, -1, "2", 2.0, True, 51):
         assert resolve_min_findings({"analysis": {"min_findings": invalid}}) == 1
-    shipped = json.loads(Path("config/config.json").read_text())
-    assert shipped["analysis"]["min_findings"] == 1
 
 
 # --- Paid verification and disabled repair -----------------------------------

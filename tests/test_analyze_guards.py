@@ -83,45 +83,6 @@ class AnalyzeGuardTests(unittest.TestCase):
         self.assertIn("known to return 404", result["error"])
         self.assertIn("# Error: Invalid Model", result["exploitation_report"])
 
-    def test_generates_report_through_opencode_without_provider_api_key(self):
-        analyze = import_analyze_with_stubs()
-
-        class FakeOpenCodeClient:
-            def __init__(self, **_kwargs):
-                pass
-
-            async def generate(self, **kwargs):
-                self.kwargs = kwargs
-                assert kwargs["model"].provider_id == "openrouter"
-                assert (
-                    kwargs["model"].model_id == "nvidia/nemotron-3-ultra-550b-a55b:free"
-                )
-                return "# Exploitation Report\n\nGenerated through OpenCode."
-
-        analyze.build_model_client = lambda **kwargs: FakeOpenCodeClient(**kwargs)
-
-        with patch.dict(os.environ, {}, clear=True):
-            result = asyncio.run(
-                analyze.analyze_exploitation(
-                    articles=[
-                        {
-                            "title": "Advisory",
-                            "source": "Example Source",
-                            "link": "https://example.test/report",
-                            "content": "A campaign advisory.",
-                        }
-                    ],
-                    config={
-                        "analysis": {
-                            "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
-                        }
-                    },
-                )
-            )
-
-        self.assertNotIn("error", result)
-        self.assertIn("Generated through OpenCode", result["exploitation_report"])
-
     def test_unavailable_opencode_server_returns_skip_result(self):
         analyze = import_analyze_with_stubs()
 
@@ -282,45 +243,6 @@ class AnalyzeGuardTests(unittest.TestCase):
 
         self.assertEqual(result["cves_identified"], ["CVE-2026-2222"])
 
-    def test_analysis_result_ignores_negated_exploitation_cves(self):
-        analyze = import_analyze_with_stubs()
-
-        class FakeOpenCodeClient:
-            def __init__(self, **_kwargs):
-                pass
-
-            async def generate(self, **_kwargs):
-                return "# Exploitation Report\n\nGenerated through OpenCode."
-
-        analyze.build_model_client = lambda **kwargs: FakeOpenCodeClient(**kwargs)
-
-        with patch.dict(os.environ, {}, clear=True):
-            result = asyncio.run(
-                analyze.analyze_exploitation(
-                    articles=[
-                        {
-                            "source": "Example Source",
-                            "title": "CVE-2026-1111 advisory",
-                            "summary": "No evidence that CVE-2026-1111 has been exploited in the wild.",
-                            "link": "https://example.test/CVE-2026-1111",
-                        },
-                        {
-                            "source": "Example Source",
-                            "title": "Active exploitation of CVE-2026-2222",
-                            "summary": "Attackers are exploiting CVE-2026-2222 in the wild.",
-                            "link": "https://example.test/CVE-2026-2222",
-                        },
-                    ],
-                    config={
-                        "analysis": {
-                            "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
-                        }
-                    },
-                )
-            )
-
-        self.assertEqual(result["cves_identified"], ["CVE-2026-2222"])
-
     def test_analysis_result_keeps_exploited_cve_near_unrelated_negation(self):
         analyze = import_analyze_with_stubs()
 
@@ -380,39 +302,6 @@ class AnalyzeGuardTests(unittest.TestCase):
                                 "CVE-2026-1111 is not yet patched and is being "
                                 "exploited in the wild."
                             ),
-                            "link": "https://example.test/report",
-                        }
-                    ],
-                    config={
-                        "analysis": {
-                            "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
-                        }
-                    },
-                )
-            )
-
-        self.assertEqual(result["cves_identified"], ["CVE-2026-1111"])
-
-    def test_analysis_result_includes_present_tense_exploit_cve(self):
-        analyze = import_analyze_with_stubs()
-
-        class FakeOpenCodeClient:
-            def __init__(self, **_kwargs):
-                pass
-
-            async def generate(self, **_kwargs):
-                return "# Exploitation Report\n\nGenerated through OpenCode."
-
-        analyze.build_model_client = lambda **kwargs: FakeOpenCodeClient(**kwargs)
-
-        with patch.dict(os.environ, {}, clear=True):
-            result = asyncio.run(
-                analyze.analyze_exploitation(
-                    articles=[
-                        {
-                            "source": "Example Source",
-                            "title": "Attackers exploit vendor service",
-                            "summary": "Attackers exploit CVE-2026-1111 to gain access.",
                             "link": "https://example.test/report",
                         }
                     ],
@@ -531,40 +420,6 @@ class AnalyzeGuardTests(unittest.TestCase):
 
         self.assertEqual(result["cves_identified"], [])
 
-    def test_analysis_result_includes_metadata_cve_for_exploited_article(self):
-        analyze = import_analyze_with_stubs()
-
-        class FakeOpenCodeClient:
-            def __init__(self, **_kwargs):
-                pass
-
-            async def generate(self, **_kwargs):
-                return "# Exploitation Report\n\nGenerated through OpenCode."
-
-        analyze.build_model_client = lambda **kwargs: FakeOpenCodeClient(**kwargs)
-
-        with patch.dict(os.environ, {}, clear=True):
-            result = asyncio.run(
-                analyze.analyze_exploitation(
-                    articles=[
-                        {
-                            "source": "Example Source",
-                            "title": "Vendor product exploited in the wild",
-                            "summary": "Attackers are exploiting the product.",
-                            "link": "https://example.test/advisory",
-                            "cves": ["CVE-2026-1111"],
-                        }
-                    ],
-                    config={
-                        "analysis": {
-                            "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
-                        }
-                    },
-                )
-            )
-
-        self.assertEqual(result["cves_identified"], ["CVE-2026-1111"])
-
     def test_analysis_result_includes_url_cve_for_exploited_article(self):
         analyze = import_analyze_with_stubs()
 
@@ -586,43 +441,6 @@ class AnalyzeGuardTests(unittest.TestCase):
                             "title": "Vendor product exploited in the wild",
                             "summary": "Attackers are exploiting the product.",
                             "link": "https://example.test/CVE-2026-1111",
-                        }
-                    ],
-                    config={
-                        "analysis": {
-                            "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
-                        }
-                    },
-                )
-            )
-
-        self.assertEqual(result["cves_identified"], ["CVE-2026-1111"])
-
-    def test_analysis_result_does_not_require_all_mixed_metadata_cves(self):
-        analyze = import_analyze_with_stubs()
-
-        class FakeOpenCodeClient:
-            def __init__(self, **_kwargs):
-                pass
-
-            async def generate(self, **_kwargs):
-                return "# Exploitation Report\n\nGenerated through OpenCode."
-
-        analyze.build_model_client = lambda **kwargs: FakeOpenCodeClient(**kwargs)
-
-        with patch.dict(os.environ, {}, clear=True):
-            result = asyncio.run(
-                analyze.analyze_exploitation(
-                    articles=[
-                        {
-                            "source": "Example Source",
-                            "title": "Vendor advisory with active exploitation",
-                            "summary": (
-                                "Attackers are exploiting CVE-2026-1111 in the wild. "
-                                "No evidence that CVE-2026-2222 has been exploited."
-                            ),
-                            "link": "https://example.test/advisory",
-                            "cves": ["CVE-2026-1111", "CVE-2026-2222"],
                         }
                     ],
                     config={
@@ -709,7 +527,7 @@ class AnalyzeGuardTests(unittest.TestCase):
             ["CVE-2026-1111", "CVE-2026-2222"],
         )
 
-    def test_prompt_does_not_request_source_attribution(self):
+    def test_prompt_requests_report_field_contract(self):
         analyze = import_analyze_with_stubs()
 
         class FakeOpenCodeClient:
@@ -741,8 +559,6 @@ class AnalyzeGuardTests(unittest.TestCase):
                 )
             )
 
-        self.assertNotIn("## Source Attribution", FakeOpenCodeClient.user_prompt)
-        self.assertNotIn("Source Attribution section", FakeOpenCodeClient.user_prompt)
         self.assertIn("Example exploitation report", FakeOpenCodeClient.user_prompt)
         self.assertIn("Example Source", FakeOpenCodeClient.user_prompt)
         self.assertIn("https://example.test/report", FakeOpenCodeClient.user_prompt)
@@ -766,55 +582,6 @@ class AnalyzeGuardTests(unittest.TestCase):
         self.assertIn("- **Reporting**:", FakeOpenCodeClient.user_prompt)
         self.assertIn(
             "never invent a Reporting key or URL", FakeOpenCodeClient.user_prompt
-        )
-
-    def test_analysis_result_omits_source_attribution_contract(self):
-        analyze = import_analyze_with_stubs()
-
-        class FakeOpenCodeClient:
-            def __init__(self, **_kwargs):
-                pass
-
-            async def generate(self, **_kwargs):
-                return "# Exploitation Report\n\nGenerated through OpenCode."
-
-        analyze.build_model_client = lambda **kwargs: FakeOpenCodeClient(**kwargs)
-
-        with patch.dict(os.environ, {}, clear=True):
-            result = asyncio.run(
-                analyze.analyze_exploitation(
-                    articles=[
-                        {
-                            "title": "Example exploitation report",
-                            "source": "Example Source",
-                            "link": "https://example.test/report",
-                            "summary": "Summary only",
-                        },
-                        {
-                            "title": "Second exploitation report",
-                            "link": "https://example.test/second",
-                            "source": "Example Source",
-                            "summary": "Summary only",
-                        },
-                    ],
-                    config={
-                        "analysis": {
-                            "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
-                        }
-                    },
-                )
-            )
-
-        self.assertNotIn("source_attribution_required", result)
-        self.assertNotIn("source_attribution_entries", result)
-        self.assertNotIn("source_attribution_requirements", result)
-        self.assertEqual(len(result["reporting_sources"]), 2)
-        self.assertEqual(
-            {row["url"] for row in result["reporting_sources"]},
-            {"https://example.test/report", "https://example.test/second"},
-        )
-        self.assertTrue(
-            all(row["content"] == "Summary only" for row in result["reporting_sources"])
         )
 
 

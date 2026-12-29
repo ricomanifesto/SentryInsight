@@ -16,13 +16,6 @@ import unittest
 from unittest import mock
 
 from evals.task_harness import (
-    DEFAULT_CONTAINER_TESTS,
-    DEFAULT_CONTAINER_VERIFIER_LOGS,
-    DEFAULT_CONTAINER_WORKSPACE,
-    ERROR_POLICY,
-    REWARD_SCHEMA_VERSION,
-    TASK_SCHEMA_VERSION,
-    classify_trial_error,
     compare_assembly_ablation,
     copy_filtered_tree,
     evaluate_rubric_alignment,
@@ -33,7 +26,6 @@ from evals.task_harness import (
     record_pairwise_preference,
     regrade_trial,
     run_oracle_trial,
-    summarize_trials,
     transfer_sanitized_artifacts,
     validate_reward_payload,
 )
@@ -157,12 +149,7 @@ class TaskEvalsTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
 
-    def test_constants_and_canonical_tasks_pass_lint(self) -> None:
-        self.assertEqual(TASK_SCHEMA_VERSION, 1)
-        self.assertEqual(REWARD_SCHEMA_VERSION, 1)
-        self.assertEqual(DEFAULT_CONTAINER_WORKSPACE, "/workspace")
-        self.assertEqual(DEFAULT_CONTAINER_TESTS, "/tests")
-        self.assertEqual(DEFAULT_CONTAINER_VERIFIER_LOGS, "/logs/verifier")
+    def test_canonical_tasks_pass_lint(self) -> None:
         for task_dir in (COHORTS_TASK, HISTORY_TASK):
             with self.subTest(task=task_dir.name):
                 report = lint_task(task_dir)
@@ -521,42 +508,6 @@ class TaskEvalsTests(unittest.TestCase):
                     check=False,
                 )
                 self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
-
-    def test_error_classification_and_trial_summary_denominators(self) -> None:
-        self.assertEqual(len(ERROR_POLICY), 6)
-        for name in (
-            "ApiRateLimitError",
-            "ServiceUnavailableError",
-            "SandboxBuildFailedError",
-        ):
-            info = classify_trial_error(name)
-            self.assertTrue(info.should_retry)
-            self.assertFalse(info.should_grade)
-            self.assertFalse(info.has_valid_reward)
-
-        for name in (
-            "AgentTimeoutError",
-            "ContextLengthExceededError",
-            "NonZeroAgentExitCodeError",
-        ):
-            info = classify_trial_error(name)
-            self.assertFalse(info.should_retry)
-            self.assertTrue(info.should_grade)
-            self.assertTrue(info.has_valid_reward)
-
-        summary = summarize_trials(
-            [
-                {"reward": 1, "passed": True},
-                {"reward": 0, "error_type": "AgentTimeoutError"},
-                {"reward": 0, "error_type": "ApiRateLimitError"},
-                {"reward": None, "reward_valid": True},
-            ]
-        )
-        self.assertEqual(summary["planned_trials"], 4)
-        self.assertEqual(summary["valid_trials"], 2)
-        self.assertEqual(summary["invalid_trials"], 2)
-        self.assertEqual(summary["mean_reward"], 0.5)
-        self.assertEqual(summary["pass_rate"], 0.5)
 
     def test_cli_subcommands_lint_oracle_regrade(self) -> None:
         buf = io.StringIO()

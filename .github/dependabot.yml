@@ -18,6 +18,16 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Updates that need a change made by hand. Security updates are not held.
+    ignore:
+      # Keep the types on the Node version CI runs, 24.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # The version must match the Playwright container image pinned in the workflows.
+      - dependency-name: "@playwright/test"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
     groups:
       node-dependencies:
         patterns: ["*"]
+        # The viewer copy in site/vendor has to change with the package.
+        exclude-patterns: ["dompurify"]

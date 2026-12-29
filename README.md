@@ -127,7 +127,7 @@ The harness also supports blind A/B preference capture (`pair`, `prefer`, `tune-
 
 ## Validation
 
-`scripts/check.sh` checks formatting, lint and types, runs Python and Node tests, validates the report, builds the public package and tests current and archived pages in Chromium. It enforces coverage thresholds for Python `src/` and the Node control plane. The existing `bash scripts/local_validation.sh` command delegates to the same script.
+`scripts/check.sh` checks formatting, lint and types, runs Python and Node tests, validates the report, builds the public package and tests current and archived pages in Chromium. It enforces coverage thresholds for Python `src/` and the Node control plane. The existing `bash scripts/local_validation.sh` command delegates to the same script. CI runs the script's parts on separate runners at the same time and divides the Python tests between them, then checks the combined coverage.
 
 Validation may download dependencies and tokenizer data. It skips live feeds and model requests. CI also runs `npm audit --audit-level=high`.
 
@@ -153,7 +153,7 @@ STATIC_ARTIFACT_STORE=<store> npx playwright test -c playwright.artifact.config.
 
 ## Publishing
 
-- `.github/workflows/generate-report.yml` runs after a SentryDigest update, once daily as a backup, or by manual trigger. Daily scheduled backup runs execute a zero-token host preflight (`scripts/check_schedule_preflight.mjs`) against `publication-admission` and SentryDigest's live release descriptor before booting the Playwright container, skipping generation when the current release was already conclusively processed while still resuming any interrupted publication.
+- `.github/workflows/generate-report.yml` runs after a SentryDigest update, once daily as a backup, or by manual trigger. Daily scheduled backup runs execute a zero-token host preflight (`scripts/check_schedule_preflight.mjs`) against `publication-admission` and SentryDigest's live release descriptor before booting the Playwright container, skipping generation only when the current release already ended as `published`, `unchanged` or `recovered` and SentryInsight's live release was built from the checked-out commit. After a skip, the publisher still runs in resume mode for the latest release, which does not publish newer source.
 - `.github/workflows/validate.yml` checks pull requests and pushes to `main`.
 - `.github/workflows/publish-production.yml` runs after Validate succeeds for a push to `main`, builds the payload, commits it to `vercel-production`, and verifies the production origin ([static release guide](publication/README.md)). Manual dispatch on `main` supports publish, resume, rollback, or resolve with exact-commit validation.
 - The earlier GitHub Pages workflow (`deploy-pages.yml`) is disabled and kept behind the same Validate guard.

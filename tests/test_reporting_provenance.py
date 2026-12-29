@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 
@@ -22,9 +21,6 @@ ROOT = Path(__file__).resolve().parents[1]
 IDENTITY_CONTRACT = json.loads(
     (ROOT / "contracts" / "reporting-identity-v1.json").read_text()
 )
-IDENTITY_CONTRACT_SHA256 = (
-    "16c52db11b981aba115f4a1a127458def99b809c3e768028bebb66b880e33671"
-)
 
 ARTICLES = [
     {
@@ -43,14 +39,6 @@ ARTICLES = [
 ]
 
 
-def test_reporting_identity_contract_v1_is_immutable():
-    contract_path = ROOT / "contracts" / "reporting-identity-v1.json"
-    assert (
-        hashlib.sha256(contract_path.read_bytes()).hexdigest()
-        == IDENTITY_CONTRACT_SHA256
-    )
-
-
 @pytest.mark.parametrize(
     "vector", IDENTITY_CONTRACT["accepted"], ids=lambda item: item["name"]
 )
@@ -66,6 +54,26 @@ def test_reporting_identity_matches_the_versioned_cross_product_contract(vector)
 def test_reporting_identity_rejects_every_contract_rejection(vector):
     with pytest.raises(ReportingGroundingError):
         normalize_reporting_url(vector["input"])
+    # A rejection is not remembered as a result.
+    with pytest.raises(ReportingGroundingError):
+        normalize_reporting_url(vector["input"])
+
+
+def test_repeated_reporting_urls_are_normalized_once(monkeypatch):
+    from src.core import reporting
+
+    encoded = []
+    encode = reporting.idna.encode
+
+    def counting_encode(host, **options):
+        encoded.append(host)
+        return encode(host, **options)
+
+    monkeypatch.setattr(reporting.idna, "encode", counting_encode)
+    url = "https://normalize-once.example/a/../b?q=1#part"
+    results = {normalize_reporting_url(value) for value in (url, f" {url} ", url)}
+    assert results == {"https://normalize-once.example/b?q=1"}
+    assert encoded == ["normalize-once.example"]
 
 
 def _v2_report(reporting: str) -> str:

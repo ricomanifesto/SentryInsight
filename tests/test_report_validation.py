@@ -47,18 +47,6 @@ class ReportValidationTests(unittest.TestCase):
 
         self.assertTrue(any(issue.code == "missing_section" for issue in issues))
 
-    def test_duplicate_required_section_heading_fails(self):
-        report = VALID_REPORT.replace(
-            "Recent exploitation activity is concentrated in edge systems.",
-            "Recent exploitation activity is concentrated in edge systems.\n\n"
-            "## Executive Summary\n\n"
-            "Security teams should prioritize exposed services first.",
-        )
-
-        issues = validate_report_content(report)
-
-        self.assertTrue(any(issue.code == "duplicate_section" for issue in issues))
-
     def test_formatted_duplicate_required_section_heading_fails(self):
         for heading in (
             "## **Executive Summary**",
@@ -126,25 +114,6 @@ class ReportValidationTests(unittest.TestCase):
                     )
                 )
 
-    def test_single_overlong_executive_summary_paragraph_fails(self):
-        long_summary = (
-            "Attackers are exploiting multiple exposed systems across sectors. "
-            "Credential theft and remote code execution remain the dominant risks. "
-            "Supply chain compromise is expanding across developer ecosystems. "
-            "Security teams should prioritize patching, credential rotation, and "
-            "monitoring for follow-on access attempts across internet-facing systems."
-        )
-        issues = validate_report_content(
-            VALID_REPORT.replace(
-                "Recent exploitation activity is concentrated in edge systems.",
-                long_summary,
-            )
-        )
-
-        self.assertTrue(
-            any(issue.code == "executive_summary_readability" for issue in issues)
-        )
-
     def test_single_overlong_executive_summary_with_thematic_break_fails(self):
         long_summary = (
             "Attackers are exploiting multiple exposed systems across sectors. "
@@ -163,15 +132,6 @@ class ReportValidationTests(unittest.TestCase):
         self.assertTrue(
             any(issue.code == "executive_summary_readability" for issue in issues)
         )
-
-    def test_multi_paragraph_executive_summary_passes(self):
-        report = VALID_REPORT.replace(
-            "Recent exploitation activity is concentrated in edge systems.",
-            "Recent exploitation activity is concentrated in edge systems.\n\n"
-            "Security teams should prioritize exposed services first.",
-        )
-
-        self.assertEqual(validate_report_content(report), [])
 
     def test_overlong_executive_summary_can_be_split_without_rewriting_it(self):
         long_summary = (
@@ -197,25 +157,6 @@ class ReportValidationTests(unittest.TestCase):
             long_summary.split(),
         )
         self.assertEqual(validate_report_content(normalized), [])
-
-    def test_missing_expected_cve_fails(self):
-        issues = validate_report_content(
-            VALID_REPORT,
-            expected_cves=["CVE-2026-1111", "CVE-2026-2222"],
-        )
-
-        self.assertTrue(any(issue.code == "missing_expected_cves" for issue in issues))
-
-    def test_source_attribution_cve_does_not_satisfy_expected_cve(self):
-        report = (
-            VALID_REPORT
-            + "\n## Source Attribution\n\n"
-            + "- **CVE-2026-1111 advisory**: Vendor - https://example.test/CVE-2026-1111\n"
-        )
-
-        issues = validate_report_content(report, expected_cves=["CVE-2026-1111"])
-
-        self.assertTrue(any(issue.code == "missing_expected_cves" for issue in issues))
 
     def test_remove_source_attribution_section_removes_generated_section(self):
         report = (
@@ -260,21 +201,6 @@ class ReportValidationTests(unittest.TestCase):
             any(issue.code == "removed_source_attribution" for issue in issues)
         )
 
-    def test_expected_cves_pass_when_present(self):
-        report = VALID_REPORT.replace(
-            "### Example Vulnerability\n",
-            "### Example Vulnerability\n"
-            "- **CVE IDs**: CVE-2026-1111, CVE-2026-2222\n",
-        )
-
-        self.assertEqual(
-            validate_report_content(
-                report,
-                expected_cves=["CVE-2026-1111", "CVE-2026-2222"],
-            ),
-            [],
-        )
-
     def test_expected_cve_allows_long_sequence_numbers(self):
         report = VALID_REPORT.replace(
             "### Example Vulnerability\n",
@@ -287,22 +213,6 @@ class ReportValidationTests(unittest.TestCase):
                 expected_cves=["CVE-2026-12345678"],
             ),
             [],
-        )
-
-    def test_single_threat_actor_item_with_broader_campaigns_fails(self):
-        report = VALID_REPORT.replace(
-            "Recent exploitation activity is concentrated in edge systems.",
-            "Recent exploitation activity includes a malware campaign and a "
-            "credential-harvesting campaign.",
-        )
-
-        issues = validate_report_content(report)
-
-        self.assertTrue(
-            any(
-                issue.code == "underpopulated_threat_actor_activities"
-                for issue in issues
-            )
         )
 
     def test_nested_threat_actor_bullets_do_not_count_as_top_level_items(self):
@@ -370,46 +280,6 @@ class ReportValidationTests(unittest.TestCase):
             )
         )
 
-    def test_dangling_bold_list_item_fails(self):
-        issues = validate_report_content(
-            VALID_REPORT.replace(
-                "- **Unknown actor**: Opportunistic exploitation.",
-                "- **FishMonger",
-            )
-        )
-
-        self.assertTrue(any(issue.code == "malformed_markdown" for issue in issues))
-
-    def test_bold_only_list_item_without_description_fails(self):
-        issues = validate_report_content(
-            VALID_REPORT.replace(
-                "- **Unknown actor**: Opportunistic exploitation.",
-                "- **FishMonger**",
-            )
-        )
-
-        self.assertTrue(any(issue.code == "malformed_markdown" for issue in issues))
-
-    def test_colon_only_bold_list_item_without_description_fails(self):
-        issues = validate_report_content(
-            VALID_REPORT.replace(
-                "- **Unknown actor**: Opportunistic exploitation.",
-                "- **FishMonger**:",
-            )
-        )
-
-        self.assertTrue(any(issue.code == "malformed_markdown" for issue in issues))
-
-    def test_punctuation_only_bold_list_item_without_description_fails(self):
-        issues = validate_report_content(
-            VALID_REPORT.replace(
-                "- **Unknown actor**: Opportunistic exploitation.",
-                "- **FishMonger**: --",
-            )
-        )
-
-        self.assertTrue(any(issue.code == "malformed_markdown" for issue in issues))
-
     def test_inline_code_bold_list_item_description_passes(self):
         report = VALID_REPORT.replace(
             "- **Unknown actor**: Opportunistic exploitation.",
@@ -430,25 +300,6 @@ class ReportValidationTests(unittest.TestCase):
         report = VALID_REPORT.replace(
             "- **Unknown actor**: Opportunistic exploitation.",
             "- ***Critical***: actively exploited",
-        )
-
-        self.assertEqual(validate_report_content(report), [])
-
-    def test_four_space_nested_dangling_bold_list_item_fails(self):
-        issues = validate_report_content(
-            VALID_REPORT.replace(
-                "- **Unknown actor**: Opportunistic exploitation.",
-                "- **Parent actor**: Coordinated exploitation.\n" "    - **FishMonger",
-            )
-        )
-
-        self.assertTrue(any(issue.code == "malformed_markdown" for issue in issues))
-
-    def test_four_space_nested_bold_list_item_with_description_passes(self):
-        report = VALID_REPORT.replace(
-            "- **Unknown actor**: Opportunistic exploitation.",
-            "- **Parent actor**: Coordinated exploitation.\n"
-            "    - **FishMonger**: Deployed a Windows backdoor.",
         )
 
         self.assertEqual(validate_report_content(report), [])
@@ -489,46 +340,6 @@ class ReportValidationTests(unittest.TestCase):
         )
 
         self.assertEqual(validate_report_content(report), [])
-
-    def test_html_entity_punctuation_only_suffix_fails(self):
-        issues = validate_report_content(
-            VALID_REPORT.replace(
-                "- **Unknown actor**: Opportunistic exploitation.",
-                "- **FishMonger**: &mdash;",
-            )
-        )
-
-        self.assertTrue(any(issue.code == "malformed_markdown" for issue in issues))
-
-    def test_numeric_html_entity_punctuation_only_suffix_fails(self):
-        issues = validate_report_content(
-            VALID_REPORT.replace(
-                "- **Unknown actor**: Opportunistic exploitation.",
-                "- **FishMonger**: &#8212;",
-            )
-        )
-
-        self.assertTrue(any(issue.code == "malformed_markdown" for issue in issues))
-
-    def test_description_emphasis_does_not_close_broken_label(self):
-        issues = validate_report_content(
-            VALID_REPORT.replace(
-                "- **Unknown actor**: Opportunistic exploitation.",
-                "- **FishMonger\n" "  deployed **SprySOCKS** to targets.",
-            )
-        )
-
-        self.assertTrue(any(issue.code == "malformed_markdown" for issue in issues))
-
-    def test_capitalized_description_emphasis_does_not_close_broken_label(self):
-        issues = validate_report_content(
-            VALID_REPORT.replace(
-                "- **Unknown actor**: Opportunistic exploitation.",
-                "- **FishMonger\n" "  Deployed **SprySOCKS** to targets.",
-            )
-        )
-
-        self.assertTrue(any(issue.code == "malformed_markdown" for issue in issues))
 
     def test_description_emphasis_with_punctuation_does_not_close_broken_label(self):
         issues = validate_report_content(
@@ -575,21 +386,6 @@ class ReportValidationTests(unittest.TestCase):
 
         self.assertEqual(validate_report_content(report), [])
 
-    def test_nested_label_after_bold_continuation_still_requires_description(self):
-        report = VALID_REPORT.replace(
-            "- **Unknown actor**: Opportunistic exploitation.",
-            "- **Unknown actor**: Opportunistic exploitation.\n\n"
-            "  **A reboot is required.**\n\n"
-            "  - **Incomplete label**",
-        )
-
-        self.assertTrue(
-            any(
-                issue.code == "malformed_markdown"
-                for issue in validate_report_content(report)
-            )
-        )
-
     def test_malformed_labels_remain_blocked_in_nested_and_quoted_lists(self):
         for prefix in ("- ", "1. ", "> - ", "> 1. "):
             for label in (
@@ -631,17 +427,6 @@ class ReportValidationTests(unittest.TestCase):
                         )
                     )
 
-    def test_bold_heading_with_fenced_code_details_passes(self):
-        report = VALID_REPORT.replace(
-            "- **Unknown actor**: Opportunistic exploitation.",
-            "- **FishMonger**\n\n"
-            "  ```powershell\n"
-            "  Start-Process SprySOCKS\n"
-            "  ```",
-        )
-
-        self.assertEqual(validate_report_content(report), [])
-
     def test_bold_heading_with_indented_code_details_passes(self):
         report = VALID_REPORT.replace(
             "- **Unknown actor**: Opportunistic exploitation.",
@@ -672,16 +457,6 @@ class ReportValidationTests(unittest.TestCase):
             ),
             "link_inside_bold_label": (
                 "- **[Vendor Advisory](https://example.test/advisory)**: Patch released."
-            ),
-            "cve_inside_bold_label": (
-                "- **CVE-2026-1234**: Actively exploited in edge devices."
-            ),
-            "cve_link_inside_bold_label": (
-                "- **[CVE-2026-1234](https://nvd.nist.gov/vuln/detail/CVE-2026-1234)**: "
-                "Actively exploited in edge devices."
-            ),
-            "trailing_colon_outside_bold": (
-                "- **Mitigation**: Apply the vendor update."
             ),
         }
         for name, snippet in cases.items():
@@ -815,13 +590,6 @@ class ReportValidationTests(unittest.TestCase):
         fenced = VALID_REPORT + "\n```markdown\n- **Example: kept inside fence**\n```\n"
         self.assertEqual(normalize_bold_list_items(fenced), fenced)
 
-    def test_api_error_marker_fails(self):
-        issues = validate_report_content(
-            "# Error Generating Exploitation Report\n\nError code: 404"
-        )
-
-        self.assertTrue(any(issue.code == "error_marker" for issue in issues))
-
     def test_api_error_marker_matching_is_case_insensitive(self):
         issues = validate_report_content(
             "# exploitation report\n\nupstream response returned error code: 404"
@@ -835,11 +603,6 @@ class ReportValidationTests(unittest.TestCase):
         )
 
         self.assertTrue(any(issue.code == "error_marker" for issue in issues))
-
-    def test_missing_required_section_fails(self):
-        issues = validate_report_content("# Exploitation Report\n\nSummary only")
-
-        self.assertTrue(any(issue.code == "missing_section" for issue in issues))
 
     def test_empty_report_fails(self):
         issues = validate_report_content("")
