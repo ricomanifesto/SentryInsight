@@ -362,6 +362,14 @@ def test_validation_uses_one_gate_and_audits_the_lockfile():
     assert "node_modules/.bin/tsc" in validation
     assert "npm test" in validation
     assert "--cov=src" in validation
+    # The two runs together select every test. Parallel workers do not inherit
+    # the interpreter's warning option, so each run also passes it to pytest.
+    commands = validation.replace("\\\n", "").split("-m pytest tests ")[1:]
+    timed, parallel = (command.split("\n", 1)[0] for command in commands)
+    assert "-W error" in timed and "-m wall_clock " in timed
+    assert "-W error" in parallel and '-m "not wall_clock"' in parallel
+    assert "-n auto" in parallel and "-n " not in timed
+    assert "--cov-append" in parallel and "--cov-fail-under" not in parallel
 
 
 def test_pages_checks_out_only_the_exact_trusted_main_revision():

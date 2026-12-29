@@ -151,6 +151,7 @@ def test_bulk_quarantine_constants_and_diagnostic_codes():
         assert diag["codes"] == [code]
 
 
+@pytest.mark.wall_clock
 def test_production_shaped_bulk_rollups_quarantined_and_isolated_in_advisory_mode():
     shared_rollup_cve = "CVE-2026-10001"
     shared_feed_cve = "CVE-2026-20001"

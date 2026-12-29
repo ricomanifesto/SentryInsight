@@ -16,7 +16,14 @@ uv run vulture src scripts main.py --min-confidence 90
 # verification workflow, including on clean CI runners with no inherited cache.
 export TIKTOKEN_CACHE_DIR="${TIKTOKEN_CACHE_DIR:-$PWD/test-results/tokenizer}"
 uv run python -B -c 'import tiktoken; tiktoken.get_encoding("cl100k_base")'
-uv run python -B -W error -m pytest tests -q -p no:cacheprovider --cov=src
+# Tests with a real time limit run alone, so busy workers cannot slow them down.
+# The second run covers every other test and reports coverage for both.
+uv run python -B -W error -m pytest tests -q -p no:cacheprovider --cov=src \
+  -W error -m wall_clock --cov-report= --cov-fail-under=0
+# The interpreter's -W error does not reach pytest-xdist workers, so pytest needs
+# its own. worksteal keeps every worker busy when a few tests are much longer.
+uv run python -B -W error -m pytest tests -q -p no:cacheprovider --cov=src \
+  -W error -m "not wall_clock" --cov-append -n auto --dist worksteal
 uv run python -B scripts/validate_report.py index.md
 uv run python -B scripts/build_site.py --check
 uv run python -B scripts/package_pages.py --output test-results/pages
