@@ -312,6 +312,11 @@ def test_generate_report_workflow_wires_host_preflight_before_container_generati
         step for step in preflight["steps"] if step.get("name") == "Checkout code"
     )
     assert checkout["with"]["persist-credentials"] == "false"
+    # The skip compares the live release with this checkout, so it must be main's
+    # current tip, not the commit that was main when the schedule fired.
+    assert checkout["with"]["ref"] == (
+        "${{ github.ref == 'refs/heads/main' && github.ref || github.sha }}"
+    )
     node_setup = next(
         step for step in preflight["steps"] if step.get("name") == "Set up Node"
     )

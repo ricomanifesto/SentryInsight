@@ -46,6 +46,20 @@ def _descriptor_payload(
     }
 
 
+def _head_revision(repo: Path = ROOT) -> str:
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def _live_payload(source_revision: object, *, site: str = "SentryInsight") -> dict:
+    return {"site": site, "kind": "release", "source_revision": source_revision}
+
+
 def _make_git_repo_with_admission(tmp_path: Path, records: list[dict]) -> Path:
     remote = tmp_path / "remote.git"
     repo = tmp_path / "repo"
@@ -199,7 +213,7 @@ def test_schedule_skips_when_live_digest_already_conclusively_completed(
     code = """
     const { runCli } = await import(process.argv[1]);
     const descriptor = process.argv[2];
-    let fetchedUrl = null;
+    const fetchedUrls = [];
     await runCli({
       argv: [
         '--event-name', 'schedule',
@@ -211,12 +225,17 @@ def test_schedule_skips_when_live_digest_already_conclusively_completed(
       env: process.env,
       now: () => new Date('2026-12-06T06:30:00.000Z'),
       fetchUrl: async (url) => {
-        fetchedUrl = url;
-        return { status: 200, body: Buffer.from(descriptor, 'utf8') };
+        fetchedUrls.push(url);
+        const body = fetchedUrls.length === 1 ? descriptor : process.argv[6];
+        return { status: 200, body: Buffer.from(body, 'utf8') };
       },
     });
-    if (fetchedUrl !== 'https://sentrydigest.ricomanifesto.com/_release/descriptor.json') {
-      throw new Error('Unexpected descriptor URL: ' + fetchedUrl);
+    const expectedUrls = [
+      'https://sentrydigest.ricomanifesto.com/_release/descriptor.json',
+      'https://sentryinsight.ricomanifesto.com/_release/descriptor.json',
+    ];
+    if (JSON.stringify(fetchedUrls) !== JSON.stringify(expectedUrls)) {
+      throw new Error('Unexpected descriptor URLs: ' + fetchedUrls);
     }
     """
     res = _run_node(
@@ -226,6 +245,7 @@ def test_schedule_skips_when_live_digest_already_conclusively_completed(
         str(repo),
         str(output),
         str(summary),
+        json.dumps(_live_payload(_head_revision(repo))),
         env={
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -244,6 +264,7 @@ def test_schedule_skips_when_live_digest_already_conclusively_completed(
         "digest_content_digest": DIGEST_A,
         "matched_admission_key": f"digest:{SOURCE_SHA}",
         "matched_outcome": outcome,
+        "live_source_revision": _head_revision(repo),
     }
     assert output.read_text() == "should_run=false\nreason=digest_already_completed\n"
     receipt = summary.read_text()
@@ -253,6 +274,7 @@ def test_schedule_skips_when_live_digest_already_conclusively_completed(
     assert DIGEST_A in receipt
     assert f"digest:{SOURCE_SHA}" in receipt
     assert outcome in receipt
+    assert _head_revision(repo) in receipt
     assert "`0` model tokens spent" in receipt
 
 
@@ -514,13 +536,22 @@ def test_schedule_skips_only_three_of_the_ledger_outcomes():
             },
           ],
         }),
-        fetchUrl: async () => ({ status: 200, body: process.argv[3] }),
+        fetchUrl: async (url) => ({
+          status: 200,
+          body: process.argv[url.includes('//sentryinsight.') ? 4 : 3],
+        }),
       });
       decided[outcome] = decision.should_run;
     }
     process.stdout.write(JSON.stringify(decided));
     """
-    res = _run_node(code, SCRIPT.as_uri(), str(ROOT), json.dumps(_descriptor_payload()))
+    res = _run_node(
+        code,
+        SCRIPT.as_uri(),
+        str(ROOT),
+        json.dumps(_descriptor_payload()),
+        json.dumps(_live_payload(_head_revision())),
+    )
     assert res.returncode == 0, res.stdout + res.stderr
     assert json.loads(res.stdout) == {
         "published": False,
@@ -625,6 +656,94 @@ def test_schedule_runs_when_release_state_is_not_a_success(records, reason):
     assert decision["reason"] == reason
 
 
+def _decide_with_live_response(live_response: dict | None, repo: Path = ROOT) -> dict:
+    """Decide for a published release; a None response raises a fetch error."""
+    code = """
+    const { evaluateSchedulePreflight } = await import(process.argv[1]);
+    const live = JSON.parse(process.argv[4]);
+    const decision = await evaluateSchedulePreflight({
+      eventName: 'schedule',
+      repoRoot: process.argv[2],
+      readAdmissionState: async () => ({
+        records: [
+          {
+            stage: 'completed',
+            outcome: 'published',
+            digest_content_digest: 'a'.repeat(64),
+          },
+        ],
+      }),
+      fetchUrl: async (url) => {
+        if (!url.includes('//sentryinsight.')) {
+          return { status: 200, body: process.argv[3] };
+        }
+        if (live === null) throw new Error('network failed');
+        return live;
+      },
+    });
+    process.stdout.write(JSON.stringify(decision));
+    """
+    res = _run_node(
+        code,
+        SCRIPT.as_uri(),
+        str(repo),
+        json.dumps(_descriptor_payload()),
+        json.dumps(live_response),
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    return json.loads(res.stdout)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_schedule_skips_when_live_release_was_built_from_head():
+    decision = _decide_with_live_response(
+        {"status": 200, "body": json.dumps(_live_payload(_head_revision()))}
+    )
+    assert decision["should_run"] is False
+    assert decision["live_source_revision"] == _head_revision()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_schedule_runs_when_published_report_is_not_live():
+    decision = _decide_with_live_response(
+        {"status": 200, "body": json.dumps(_live_payload("f" * 40))}
+    )
+    assert decision["should_run"] is True
+    assert decision["reason"] == "live_release_not_current"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+@pytest.mark.parametrize(
+    "status,body",
+    [
+        pytest.param(404, _live_payload("HEAD"), id="http_404"),
+        pytest.param(200, "{bad json", id="malformed_json"),
+        pytest.param(200, [], id="not_an_object"),
+        pytest.param(200, {"site": "SentryInsight"}, id="missing_revision"),
+        pytest.param(200, _live_payload("abc123"), id="short_revision"),
+        pytest.param(200, _live_payload(None), id="null_revision"),
+        pytest.param(200, _live_payload("HEAD", site="SentryDigest"), id="wrong_site"),
+        pytest.param(None, None, id="fetch_error"),
+    ],
+)
+def test_schedule_runs_when_live_release_is_unavailable(status, body):
+    text = body if isinstance(body, str) else json.dumps(body)
+    response = {"status": status, "body": text.replace("HEAD", _head_revision())}
+    decision = _decide_with_live_response(response if status else None)
+    assert decision["should_run"] is True
+    assert decision["reason"] == "live_release_unavailable"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_schedule_runs_when_head_cannot_be_read(tmp_path):
+    (tmp_path / "publication").mkdir()
+    shutil.copy2(ROOT / "publication" / "site.json", tmp_path / "publication")
+    decision = _decide_with_live_response(
+        {"status": 200, "body": json.dumps(_live_payload(_head_revision()))}, tmp_path
+    )
+    assert decision["should_run"] is True
+
+
 # Runs defaultFetchUrl through the real https.request against a local TLS
 # server. A test cannot bind the public address the guard demands, so the wrapper
 # records what the production lookup answers, then redirects that same answer
@@ -633,23 +752,30 @@ TLS_HARNESS = """
 import fs from 'node:fs';
 import https from 'node:https';
 const { defaultFetchUrl, evaluateSchedulePreflight } = await import(process.argv[1]);
-const [, , repoRoot, tlsDir, descriptor] = process.argv;
+const [, , repoRoot, tlsDir, descriptor, live] = process.argv;
 const cert = fs.readFileSync(tlsDir + '/cert.pem');
 const key = fs.readFileSync(tlsDir + '/key.pem');
 const url = 'https://sentrydigest.ricomanifesto.com/_release/descriptor.json';
 let hits = 0;
-const server = https.createServer({ cert, key }, (_req, res) => {
+let stallLive = false;
+const server = https.createServer({ cert, key }, (req, res) => {
   hits += 1;
-  res.end(descriptor);
+  if (!req.headers.host.startsWith('sentryinsight.')) res.end(descriptor);
+  else if (!stallLive) res.end(live);
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const loopback = { address: '127.0.0.1', family: 4 };
 
-async function fetchVia(answers, requestOptions = {}) {
+async function fetchVia(
+  answers,
+  requestOptions = {},
+  { target = url, timeoutMs = 10_000 } = {},
+) {
   const seen = { answers: [], resolutions: 0, hits: 0 };
   const before = hits;
   try {
-    const response = await defaultFetchUrl(url, {
+    const response = await defaultFetchUrl(target, {
+      timeoutMs,
       lookupAll: async () => answers[seen.resolutions++],
       requestImpl: (options, onResponse) =>
         https.request(
@@ -687,7 +813,7 @@ def tls_dir(tmp_path_factory):
         [
             *("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes"),
             *("-days", "2", "-subj", "/CN=sentrydigest.ricomanifesto.com"),
-            *("-addext", "subjectAltName=DNS:sentrydigest.ricomanifesto.com"),
+            *("-addext", "subjectAltName=DNS:*.ricomanifesto.com"),
             *("-keyout", str(directory / "key.pem")),
             *("-out", str(directory / "cert.pem")),
         ],
@@ -704,6 +830,7 @@ def _run_tls(tls_dir: Path, code: str) -> dict | list:
         str(ROOT),
         str(tls_dir),
         json.dumps(_descriptor_payload()),
+        json.dumps(_live_payload(_head_revision())),
     )
     assert res.returncode == 0, res.stdout + res.stderr
     return json.loads(res.stdout)
@@ -783,12 +910,13 @@ def test_descriptor_fetch_over_https_refuses_unvetted_peers(tls_dir):
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
-def test_schedule_decides_from_a_descriptor_fetched_over_https(tls_dir):
+def test_schedule_decides_from_descriptors_fetched_over_https(tls_dir):
     decisions = _run_tls(
         tls_dir,
         f"""
         const decisions = {{}};
-        for (const outcome of ['published', 'not-published']) {{
+        for (const outcome of ['published', 'not-published', 'stalled']) {{
+          stallLive = outcome === 'stalled';
           const decision = await evaluateSchedulePreflight({{
             eventName: 'schedule',
             repoRoot,
@@ -796,13 +924,19 @@ def test_schedule_decides_from_a_descriptor_fetched_over_https(tls_dir):
               records: [
                 {{
                   stage: 'completed',
-                  outcome,
+                  outcome: stallLive ? 'published' : outcome,
                   digest_content_digest: {json.dumps(DIGEST_A)},
                 }},
               ],
             }}),
-            fetchUrl: async () =>
-              (await fetchVia([[{json.dumps(PUBLIC_V4)}]])).response,
+            fetchUrl: async (target) => {{
+              const seen = await fetchVia([[{json.dumps(PUBLIC_V4)}]], {{}}, {{
+                target,
+                timeoutMs: stallLive ? 1_000 : 10_000,
+              }});
+              if (seen.error) throw new Error(seen.error);
+              return seen.response;
+            }},
           }});
           decisions[outcome] = [decision.should_run, decision.reason];
         }}
@@ -812,6 +946,7 @@ def test_schedule_decides_from_a_descriptor_fetched_over_https(tls_dir):
     assert decisions == {
         "published": [False, "digest_already_completed"],
         "not-published": [True, "digest_unprocessed"],
+        "stalled": [True, "live_release_unavailable"],
     }
 
 
