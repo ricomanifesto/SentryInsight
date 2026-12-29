@@ -623,6 +623,101 @@ class TaskEvalsTests(unittest.TestCase):
         self.assertEqual(after["reversal_rate"], 0.0)
         self.assertEqual(after["unexplained_ties"], [])
 
+    def test_rubric_alignment_counts_reversals_ties_and_undecided_pairs(self) -> None:
+        def pair(pair_id: str, winner: str, digest_b: str = "b") -> dict[str, str]:
+            return {
+                "pair_id": pair_id,
+                "winner": winner,
+                "trial_a_digest": "a",
+                "trial_b_digest": digest_b,
+            }
+
+        scores = {
+            "a": {"cites_scope": True},
+            "b": {"cites_scope": False},
+            "same-as-a": {"cites_scope": True},
+        }
+        undecided = [pair("tied", "tie"), pair("rejected", "both_reject")]
+
+        mixed = evaluate_rubric_alignment(
+            [
+                pair("agrees-1", "a"),
+                pair("agrees-2", "a"),
+                pair("reverses", "b"),
+                pair("unexplained", "a", "same-as-a"),
+                *undecided,
+            ],
+            scores,
+        )
+        self.assertEqual(mixed["total_pairs"], 6)
+        self.assertEqual(mixed["decisive_pairs"], 4)
+        self.assertEqual((mixed["agreement_count"], mixed["reversal_count"]), (2, 1))
+        self.assertEqual((mixed["agreement_rate"], mixed["reversal_rate"]), (0.5, 0.25))
+        self.assertEqual(
+            [tie["pair_id"] for tie in mixed["unexplained_ties"]], ["unexplained"]
+        )
+
+        # With no decided pair there is no rate to report, good or bad.
+        none_decided = evaluate_rubric_alignment(undecided, scores)
+        self.assertEqual(none_decided["decisive_pairs"], 0)
+        self.assertIsNone(none_decided["agreement_rate"])
+        self.assertIsNone(none_decided["reversal_rate"])
+
+    def test_verdict_needs_full_reward_no_blocking_failure_and_every_step(self) -> None:
+        minimum = "min_reward = { reward = 1.0, checks_passed = 1 }\n"
+        # Each case breaks one condition: (failing step, blocking, config edits, expected).
+        cases = {
+            # The final step alone sets the reward, which can hide a step-one failure.
+            "blocking": (
+                "step-1",
+                1,
+                {'"mean"': '"final"', minimum: ""},
+                (1.0, 1, False),
+            ),
+            "reward": ("step-2", 0, {'"mean"': '"final"'}, (0.0, 0, False)),
+            "minimum": (
+                None,
+                0,
+                {
+                    'id = "step-2"\n': 'id = "step-2"\nmin_reward = { checks_passed = 2 }\n'
+                },
+                (1.0, 0, True),
+            ),
+        }
+        for name, (failing_step, blocking, edits, expected) in cases.items():
+            root = self.root / name
+            task = _create_minimal_task(root, multi_step=True)
+            config = (task / "task.toml").read_text(encoding="utf-8")
+            for old, new in edits.items():
+                self.assertIn(old, config)
+                config = config.replace(old, new)
+            _write(task / "task.toml", config)
+            if failing_step is not None:
+                step = task / "steps" / failing_step
+                solve = (step / "solution" / "solve.sh").read_text(encoding="utf-8")
+                _write(
+                    step / "solution" / "solve.sh",
+                    solve.replace("${SOLUTION:-1}", "fail"),
+                )
+                grader = (step / "tests" / "test.sh").read_text(encoding="utf-8")
+                _write(
+                    step / "tests" / "test.sh",
+                    grader.replace(
+                        '"blocking_failures": 1', f'"blocking_failures": {blocking}'
+                    ),
+                )
+
+            for result in (
+                run_oracle_trial(task, root / "trial"),
+                regrade_trial(task, root / "trial", root / "regrade"),
+            ):
+                with self.subTest(case=name, regraded_from=result.regraded_from):
+                    self.assertEqual(
+                        (result.reward, result.blocking_failures, result.stopped_early),
+                        expected,
+                    )
+                    self.assertFalse(result.passed)
+
     def test_assembly_fingerprint_and_single_lever_ablation_check(self) -> None:
         base_dir = self.root / "ablate-base"
         cand_single_dir = self.root / "ablate-single"
