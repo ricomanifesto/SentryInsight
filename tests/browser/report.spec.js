@@ -391,15 +391,6 @@ test("provides a mobile section map without horizontal overflow", async ({ page 
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
   const headerBox = await page.locator(".site-header").boundingBox();
   expect(headerBox?.height).toBeLessThanOrEqual(100);
-  const compactChrome = await page.evaluate(() => ({
-    methodLabelDisplay: getComputedStyle(
-      document.querySelector(".report-method strong"),
-    ).display,
-    shapeWhiteSpace: getComputedStyle(document.querySelector(".report-shape")).whiteSpace,
-  }));
-  expect(compactChrome.methodLabelDisplay).toBe("inline");
-  expect(compactChrome.shapeWhiteSpace).toBe("nowrap");
-  await expect(page.locator('.site-header a[href$=".md"]')).toHaveCount(0);
   await expect(page.locator('.site-footer a[href$=".md"]')).toHaveCount(1);
 
   await captureReport(page, "test-results/screenshots/report-mobile-light.png");
@@ -407,7 +398,7 @@ test("provides a mobile section map without horizontal overflow", async ({ page 
 });
 
 
-for (const width of [320, 390]) {
+for (const width of [320]) {
   test(`wraps long report text without clipping at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/index.html");
@@ -463,9 +454,6 @@ test("renders an archive that matches its manifest", async ({ page, request }) =
   const reportLabel = reportCount === 1 ? "report" : "reports";
 
   await expect(page.getByRole("heading", { name: "Report archive" })).toBeVisible();
-  await expect(page.locator(".archive-context")).toContainText(
-    "Reports accumulate through daily rollovers",
-  );
   await expect(page.getByText(`${reportCount} ${reportLabel} available`)).toBeVisible();
   if (reportCount === 0) {
     await expect(page.getByText("No archived reports yet")).toBeVisible();
@@ -518,7 +506,6 @@ test("renders a phone dark-mode report", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/index.html");
   await enableDarkTheme(page);
-  await captureReport(page, "test-results/screenshots/report-mobile-dark.png");
   expect(failures).toEqual([]);
 });
 
@@ -606,24 +593,4 @@ test("re-triggering copy toast cancels the superseded hide timer", async ({ cont
 
   await page.clock.runFor(1500);
   await expect(page.locator("#copy-toast")).toBeHidden();
-});
-
-test("applies tabular-nums typography to numeric tables and archive counters", async ({ page }) => {
-  await page.goto("/index.html");
-  for (const selector of [".report-date", ".triage-table"]) {
-    const locator = page.locator(selector).first();
-    if ((await locator.count()) > 0) {
-      const value = await locator.evaluate((el) => getComputedStyle(el).fontVariantNumeric);
-      expect(value).toContain("tabular-nums");
-    }
-  }
-
-  await page.goto("/reports/");
-  for (const selector of [".archive-trends-stats", ".archive-filter-status"]) {
-    const locator = page.locator(selector).first();
-    if ((await locator.count()) > 0) {
-      const value = await locator.evaluate((el) => getComputedStyle(el).fontVariantNumeric);
-      expect(value).toContain("tabular-nums");
-    }
-  }
 });

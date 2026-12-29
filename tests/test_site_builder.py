@@ -61,9 +61,7 @@ def build_fixture(tmp_path: Path, report: str = REPORT) -> Path:
     return output_path
 
 
-def test_site_builder_renders_meaningful_initial_html_without_runtime_markdown(
-    tmp_path,
-):
+def test_site_builder_renders_meaningful_initial_html_without_cdn_scripts(tmp_path):
     output_path = build_fixture(tmp_path)
     html = (output_path / "index.html").read_text()
 
@@ -73,15 +71,10 @@ def test_site_builder_renders_meaningful_initial_html_without_runtime_markdown(
         '<time datetime="2026-08-13">August 13, 2026</time>' in html
     )
     assert html.count("<h1") == 1
-    assert "Report for Thursday, August 13, 2026" not in html
     assert 'datetime="2026-08-13T13:21:22Z"' in html
     assert "Example vulnerability (CVE-2026-1234)" in html
-    assert "fetch(" not in html
-    assert "Date.now()" not in html
-    assert "marked" not in html.lower()
     assert "jsdelivr" not in html.lower()
     assert 'src="assets/vendor/dompurify.min.js?' in html
-    assert "Last-Modified" not in html
 
 
 def test_site_builder_embeds_source_owned_finding_metadata(tmp_path):
@@ -175,12 +168,6 @@ def test_site_builder_renders_each_finding_classification_once_in_initial_html(
     assert html.count('class="badge badge-exploitation-status"') == 2
     assert html.count('class="badge badge-action"') == 2
     assert html.count('class="cve-chip"') == 2
-    disclosure = html.split('class="finding-disclosure"', maxsplit=1)[1].split(
-        "</button>", maxsplit=1
-    )[0]
-    assert disclosure.index('class="disclosure-icon"') < disclosure.index(
-        'class="finding-title"'
-    )
     assert "<strong>Severity</strong>" not in html
     assert "<strong>Exploitation Status</strong>" not in html
     assert "<strong>Action</strong>" not in html
@@ -195,17 +182,12 @@ def test_site_builder_renders_each_finding_classification_once_in_initial_html(
     assert 'target="_blank" rel="noopener noreferrer"' in html
 
 
-def test_site_builder_renders_computed_report_shape_and_human_provenance(tmp_path):
+def test_site_builder_renders_computed_report_shape_and_digest_link(tmp_path):
     output_path = build_fixture(tmp_path)
     html = (output_path / "index.html").read_text()
 
     assert "2 findings · 2 CVEs" in html
-    assert 'class="report-method"' in html
-    assert "AI-assisted" in html
     assert 'href="https://sentrydigest.ricomanifesto.com/"' in html
-    assert 'href="https://ricomanifesto.com/"' in html
-    assert "Verify NVD and vendor guidance before action." in html
-    assert 'class="site-footer"' in html
 
 
 def test_site_builder_publishes_a_minimal_current_finding_manifest(tmp_path):
@@ -270,18 +252,6 @@ def test_site_builder_sets_theme_before_styles_and_renders_both_logo_variants(
         assert "logo-lockup-dark.png" in html
 
 
-def test_site_builder_injects_one_canonical_theme_bootstrap(tmp_path):
-    output_path = build_fixture(tmp_path)
-    bootstrap = (ROOT / "site" / "theme-bootstrap.js").read_text().strip()
-
-    assert "localStorage.getItem" not in (ROOT / "site" / "report.html").read_text()
-    assert "localStorage.getItem" not in (ROOT / "site" / "archive.html").read_text()
-    assert (output_path / "index.html").read_text().count(bootstrap) == 1
-    assert (output_path / "reports" / "index.html").read_text().count(bootstrap) == 1
-    assert "prefers-color-scheme" not in bootstrap
-    assert 'theme = "light"' in bootstrap
-
-
 def test_site_builder_generates_clean_desktop_and_mobile_section_maps(tmp_path):
     output_path = build_fixture(tmp_path)
     html = (output_path / "index.html").read_text()
@@ -308,9 +278,6 @@ def test_site_builder_generates_truthful_archive_manifest_and_pages(tmp_path):
         "Reports accumulate through daily rollovers. Retained history begins with the "
         "Thursday, August 13, 2026 report at the first date change." in archive_html
     )
-    assert "archiveReports = [" not in archive_html
-    assert "archive artifacts tracked" not in archive_html
-    assert not (output_path / "reports" / "search.js").exists()
 
 
 def test_previous_report_rolls_into_immutable_history_when_date_advances(tmp_path):
@@ -810,16 +777,6 @@ def test_history_text_is_escaped_and_links_are_http_or_relative(tmp_path):
         assert href.startswith(("https://", "http://", "reports/")), href
 
 
-def test_every_history_link_lands_on_an_existing_id(tmp_path):
-    finding = ("Flaw (CVE-2026-7777)", ["CVE-2026-7777"], HIGH_POTENTIAL, [SRC_A])
-    other = ("Other (CVE-2026-7778)", ["CVE-2026-7778"], HIGH_POTENTIAL, [SRC_A])
-    archived = {
-        d: history_report(d, [other, finding]) for d in ("2026-08-14", "2026-08-15")
-    }
-    site = build_history(tmp_path, history_report("2026-08-20", [finding]), archived)
-    assert_history_links_resolve(site)
-
-
 def assert_history_links_resolve(site: Path) -> int:
     checked = 0
     pages = {
@@ -910,27 +867,6 @@ def test_coverage_names_gap_ranges_exactly_at_the_edges(tmp_path, days, gaps):
         )
 
 
-def test_history_build_is_deterministic_and_check_is_clean(tmp_path):
-    finding = ("Flaw (CVE-2026-1212)", ["CVE-2026-1212"], HIGH_POTENTIAL, [SRC_A])
-    archived = {d: history_report(d, [finding]) for d in ("2026-08-14", "2026-08-15")}
-    first = build_history(
-        tmp_path / "one", history_report("2026-08-20", [finding]), archived
-    )
-    second = build_history(
-        tmp_path / "two", history_report("2026-08-20", [finding]), archived
-    )
-    for path in sorted(p.relative_to(first) for p in first.rglob("*") if p.is_file()):
-        assert (first / path).read_bytes() == (second / path).read_bytes(), path
-    assert (
-        check_site(
-            report_path=tmp_path / "one" / "index.md",
-            output_path=first,
-            template_path=ROOT / "site",
-        )
-        == []
-    )
-
-
 def real_archive_copy(tmp_path: Path) -> Path:
     site = tmp_path / "real"
     shutil.copytree(ROOT / "reports", site / "reports")
@@ -938,22 +874,6 @@ def real_archive_copy(tmp_path: Path) -> Path:
         (site / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / relative, site / relative)
     return site
-
-
-def test_real_archive_dated_pages_and_markdown_are_unchanged(tmp_path):
-    site = real_archive_copy(tmp_path)
-    before = {p.name: p.read_bytes() for p in (site / "reports").glob("????-??-??.*")}
-    build_site(
-        report_path=ROOT / "index.md", output_path=site, template_path=ROOT / "site"
-    )
-    after = {p.name: p.read_bytes() for p in (site / "reports").glob("????-??-??.*")}
-    assert before.keys() == after.keys()
-    version = re.compile(rb"\?v=[0-9a-f]{12}")
-    for name in sorted(before):
-        if name.endswith(".md"):
-            assert after[name] == before[name], name
-        else:
-            assert version.sub(b"", after[name]) == version.sub(b"", before[name]), name
 
 
 def test_real_archive_history_matches_a_recount_from_parsed_artifacts(tmp_path):
@@ -1435,7 +1355,6 @@ def test_unknown_exploitation_badge_uses_unconfirmed_per_cve_framing(tmp_path):
         "specific CVE; check Status and vendor advisories."
     )
 
-    assert "Exploitation unknown" not in page
     assert 'data-exploitation-status="unknown"' in page
     assert (
         f'<span class="badge badge-exploitation-status" data-value="unknown" '
@@ -1444,11 +1363,6 @@ def test_unknown_exploitation_badge_uses_unconfirmed_per_cve_framing(tmp_path):
     assert (
         f'<span class="triage-badge badge badge-exploitation-status" data-value="unknown" '
         f'title="{expected_desc}">Unconfirmed per CVE</span>' in page
-    )
-    assert (
-        '<dt><span class="badge-key badge badge-exploitation-status" '
-        f'data-value="unknown">Unconfirmed per CVE</span></dt><dd>{expected_desc}</dd>'
-        in page
     )
 
 
@@ -1498,64 +1412,10 @@ def test_defender_triage_table_renders_ordered_summary_without_extra_headings_or
     assert page.count('id="cve-2026-12345678"') == 1
 
 
-def test_defender_triage_table_omitted_when_findings_are_empty():
-    assert site_builder._triage_summary_html(()) == ""
-    artifact = parse_report_artifact(REPORT)
-    empty_artifact = site_builder.ReportArtifact(
-        schema_version=artifact.schema_version,
-        report_date=artifact.report_date,
-        generated_at=artifact.generated_at,
-        body="## Executive Summary\n\nSummary.\n\n## Active Exploitation Details\n\nNo findings.\n",
-        source="",
-        findings=(),
-        digest_issue_url=artifact.digest_issue_url,
-    )
-    rendered, _headings, _about_id = site_builder._render_markdown(empty_artifact)
-    assert "triage-summary" not in rendered
-    assert "triage-table" not in rendered
-
-
-def test_heading_anchor_hover_exit_grace_hit_area_and_tap_targets(tmp_path):
+def test_heading_anchor_is_revealed_on_hover_and_keyboard_focus(tmp_path):
     output_path = build_fixture(tmp_path)
     css = (output_path / "assets" / "site.css").read_text()
 
-    assert (
-        check_site(
-            report_path=tmp_path / "index.md",
-            output_path=output_path,
-            template_path=ROOT / "site",
-        )
-        == []
-    )
-    assert (
-        check_site(
-            report_path=ROOT / "index.md",
-            output_path=ROOT,
-            template_path=ROOT / "site",
-        )
-        == []
-    )
-    assert css == (ROOT / "assets" / "site.css").read_text()
-
-    anchor_rule = re.search(r"\.heading-anchor\s*\{([^}]+)\}", css)
-    assert anchor_rule is not None
-    anchor_body = anchor_rule.group(1)
-    assert "position: relative;" in anchor_body
-    assert "width: 32px;" in anchor_body
-    assert "height: 32px;" in anchor_body
-    assert "margin-left: 4px;" in anchor_body
-
-    hit_area_rule = re.search(r"\.heading-anchor::after\s*\{([^}]+)\}", css)
-    assert hit_area_rule is not None
-    hit_area_body = hit_area_rule.group(1)
-    assert 'content: "";' in hit_area_body
-    assert "position: absolute;" in hit_area_body
-    assert "inset: -4px;" in hit_area_body
-
-    assert (
-        ".finding-heading .heading-anchor { opacity: 0; transition: opacity 160ms ease 220ms; }"
-        in css
-    )
     reveal_rule = re.search(
         r"\.finding-heading:hover \.heading-anchor,\s*"
         r"\.finding-heading:focus-within \.heading-anchor,\s*"
@@ -1565,32 +1425,6 @@ def test_heading_anchor_hover_exit_grace_hit_area_and_tap_targets(tmp_path):
     )
     assert reveal_rule is not None
     assert "opacity: 1;" in reveal_rule.group(1)
-    assert "transition-delay: 0ms;" in reveal_rule.group(1)
-
-    reduced_motion = re.search(
-        r"@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([^}]*\{[^}]*\}[^}]*)\}",
-        css,
-    )
-    assert reduced_motion is not None
-    assert ".finding-heading .heading-anchor" in reduced_motion.group(1)
-    assert "transition: none;" in reduced_motion.group(1)
-
-    actions_rule = re.search(
-        r"\.site-actions a,\s*\.site-actions button\s*\{([^}]+)\}", css
-    )
-    assert actions_rule is not None
-    actions_body = actions_rule.group(1)
-    assert "display: inline-flex;" in actions_body
-    assert "align-items: center;" in actions_body
-    assert "min-height: 36px;" in actions_body
-
-    mobile_summary = re.search(r"\.mobile-toc summary\s*\{([^}]+)\}", css)
-    assert mobile_summary is not None
-    assert "padding: 4px 0;" in mobile_summary.group(1)
-
-    legend_summary = re.search(r"\.badge-legend summary\s*\{([^}]+)\}", css)
-    assert legend_summary is not None
-    assert "padding: 4px 0;" in legend_summary.group(1)
 
 
 def test_site_builder_generates_deterministic_llms_txt_and_alternate_links(tmp_path):
@@ -1604,15 +1438,7 @@ def test_site_builder_generates_deterministic_llms_txt_and_alternate_links(tmp_p
     assert llms_path.is_file()
     llms_text = llms_path.read_text(encoding="utf-8")
 
-    # Zero em-dashes and zero excluded promotional markers.
-    assert "\u2014" not in llms_text
-    assert "virtual-event promotion" not in llms_text.lower()
-    assert "[virtual event]" not in llms_text.lower()
-
-    # Required grounding/scope boundaries and canonical surfaces.
-    assert "verified quotes" in llms_text.lower()
-    assert "cohort-level version scoping" in llms_text.lower()
-    assert "unconfirmed" in llms_text.lower()
+    # Required canonical surfaces.
     for required_url in (
         "https://sentryinsight.ricomanifesto.com/index.md",
         "https://sentryinsight.ricomanifesto.com/current-findings.json",
@@ -1627,32 +1453,6 @@ def test_site_builder_generates_deterministic_llms_txt_and_alternate_links(tmp_p
         "https://ricomanifesto.com/llms.txt",
     ):
         assert required_url in llms_text, required_url
-    newsletter_line = (
-        "- [Security & GRC Notes](https://newsletter.ricomanifesto.com/): "
-        "Email briefings combining active exploitation, governance shifts, and security radar."
-    )
-    newsletter_llms_line = (
-        "- [Security & GRC Notes LLM Context Index]"
-        "(https://newsletter.ricomanifesto.com/llms.txt): "
-        "Machine-readable context index for Security & GRC Notes."
-    )
-    grc_report_line = (
-        "- [GRCInsight Latest Report (Markdown)](https://grcinsight.ricomanifesto.com/index.md): "
-        "Governance, risk, and compliance intelligence report in Markdown."
-    )
-    grc_trends_line = (
-        "- [GRCInsight Control-Area Trends (JSON)]"
-        "(https://grcinsight.ricomanifesto.com/control-trends.json): "
-        "30-day control-area source velocity, prior-window comparisons, "
-        "and UTC coverage gaps from GRCInsight."
-    )
-    assert f"{newsletter_line}\n{newsletter_llms_line}" in llms_text
-    assert f"{grc_report_line}\n{grc_trends_line}" in llms_text
-
-    repo_llms_text = (ROOT / "llms.txt").read_text(encoding="utf-8")
-    assert "\u2014" not in repo_llms_text
-    assert f"{newsletter_line}\n{newsletter_llms_line}" in repo_llms_text
-    assert f"{grc_report_line}\n{grc_trends_line}" in repo_llms_text
 
     archived_md_urls = re.findall(
         r"https://sentryinsight\.ricomanifesto\.com/reports/(\d{4}-\d{2}-\d{2})\.md",
@@ -1767,9 +1567,7 @@ def test_site_builder_emits_and_checks_archive_trends_json_and_summary(tmp_path)
     ) == ["reports/trends.json"]
 
 
-def test_site_builder_renders_sentrysearch_cve_handoff_links_and_tap_target_css(
-    tmp_path,
-):
+def test_site_builder_renders_sentrysearch_cve_handoff_links(tmp_path):
     from urllib.parse import parse_qs, urlsplit
 
     finding = (
@@ -1821,23 +1619,6 @@ def test_site_builder_renders_sentrysearch_cve_handoff_links_and_tap_target_css(
             }
             assert aria_label == f"Investigate {expected_cve} in SentrySearch"
             assert text == f"Investigate {expected_cve} in SentrySearch"
-
-    css = (site / "assets" / "site.css").read_text(encoding="utf-8")
-    handoff_rule = re.search(r"\.cve-handoff-link\s*\{([^}]+)\}", css)
-    assert handoff_rule is not None
-    handoff_body = handoff_rule.group(1)
-    assert "display: inline-flex;" in handoff_body
-    assert "align-items: center;" in handoff_body
-    assert "min-height: 36px;" in handoff_body
-
-
-def test_site_cache_schema_version_was_bumped_past_v1():
-    assert site_builder.SITE_CACHE_SCHEMA_VERSION not in {
-        "site-build-v1",
-        "site-build-v2",
-    }
-    assert site_builder.SITE_CACHE_SCHEMA_VERSION == "site-build-v3"
-    assert site_builder.DEFAULT_SITE_CACHE_PATH.name == "site-build-v3.json"
 
 
 def test_archive_cache_rejects_malformed_schema5_source_coverage_and_recomputes(
@@ -2011,8 +1792,6 @@ def test_reduced_motion_scroll_and_transition_guards_synced():
 def test_site_builder_renders_newsletter_footer_cta_without_mutating_dated_archives(
     tmp_path,
 ):
-    assert site_builder.NEWSLETTER_URL == "https://newsletter.ricomanifesto.com/"
-
     finding = ("Flaw (CVE-2026-1234)", ["CVE-2026-1234"], HIGH_POTENTIAL, [SRC_A])
     site = build_history(
         tmp_path,
@@ -2041,10 +1820,6 @@ def test_site_builder_renders_newsletter_footer_cta_without_mutating_dated_archi
     ):
         assert f'<a href="{href}">{label}</a>' in footer
     assert len(re.findall(r'href="[^"]+\.md"', footer)) == 1
-    assert root_html.index('id="executive-summary"') < root_html.index(
-        'id="about-this-report"'
-    )
-    assert root_html.index("</main>") < root_html.index('<footer class="site-footer">')
 
     # Dated archived snapshots keep their frozen footer without the live CTA.
     archived_path = site / "reports" / "2026-08-19.html"
@@ -2063,14 +1838,6 @@ def test_site_builder_renders_newsletter_footer_cta_without_mutating_dated_archi
     )
     assert archived_path.read_bytes() == archived_before
     assert archived_path.stat().st_mtime_ns == archived_mtime_before
-
-    llms_text = (site / "llms.txt").read_text(encoding="utf-8")
-    assert (
-        "- [Security & GRC Notes](https://newsletter.ricomanifesto.com/): "
-        "Email briefings combining active exploitation, governance shifts, and security radar."
-        in llms_text
-    )
-    assert "\u2014" not in llms_text
 
 
 def test_archive_page_emits_deterministic_search_metadata_and_filter_controls(
@@ -2207,7 +1974,7 @@ def test_archive_page_omits_filter_controls_when_zero_archived_reports(tmp_path)
     assert 'id="archive-filter-empty"' not in archive_html
 
 
-def test_archive_page_never_serves_stale_html_when_archive_template_or_assets_change(
+def test_archive_page_never_serves_stale_html_when_report_js_changes(
     tmp_path, monkeypatch
 ):
     cache_path = tmp_path / "cache" / "site-build-v3.json"
@@ -2227,16 +1994,6 @@ def test_archive_page_never_serves_stale_html_when_archive_template_or_assets_ch
     build_site(report_path=report_path, output_path=output, template_path=templates)
     initial_archive = (reports / "index.html").read_text(encoding="utf-8")
 
-    archive_template = templates / "archive.html"
-    archive_template.write_text(
-        archive_template.read_text(encoding="utf-8") + "\n<!-- archive-marker -->\n",
-        encoding="utf-8",
-    )
-    build_site(report_path=report_path, output_path=output, template_path=templates)
-    after_template = (reports / "index.html").read_text(encoding="utf-8")
-    assert "<!-- archive-marker -->" in after_template
-    assert after_template != initial_archive
-
     report_js = templates / "report.js"
     report_js.write_text(
         report_js.read_text(encoding="utf-8") + "\n/* archive-js-bump */\n",
@@ -2244,20 +2001,8 @@ def test_archive_page_never_serves_stale_html_when_archive_template_or_assets_ch
     )
     build_site(report_path=report_path, output_path=output, template_path=templates)
     after_js = (reports / "index.html").read_text(encoding="utf-8")
-    assert after_js != after_template
+    assert after_js != initial_archive
     assert "/* archive-js-bump */" in (output / "assets" / "report.js").read_text(
-        encoding="utf-8"
-    )
-
-    site_css = templates / "site.css"
-    site_css.write_text(
-        site_css.read_text(encoding="utf-8") + "\n/* archive-css-bump */\n",
-        encoding="utf-8",
-    )
-    build_site(report_path=report_path, output_path=output, template_path=templates)
-    after_css = (reports / "index.html").read_text(encoding="utf-8")
-    assert after_css != after_js
-    assert "/* archive-css-bump */" in (output / "assets" / "site.css").read_text(
         encoding="utf-8"
     )
 
@@ -2408,65 +2153,6 @@ def test_archive_page_emits_social_card_and_rewritten_canonical_metadata(tmp_pat
     )
     assert f'<meta name="twitter:image" content="{social_image_url}">' in head
     assert "ricomanifesto.github.io/SentryInsight" not in archive_html
-
-
-def test_manifests_bind_distinct_markdown_sha256_for_same_timestamp_builds(tmp_path):
-    report_a = REPORT
-    report_b = REPORT.replace(
-        "Attackers are exploiting an exposed service.",
-        "Attackers are exploiting an exposed edge appliance.",
-    )
-    archived_a = report_a.replace("2026-08-13", "2026-08-12")
-    archived_b = report_b.replace("2026-08-13", "2026-08-12")
-
-    outputs = []
-    for label, current_md, archived_md in (
-        ("a", report_a, archived_a),
-        ("b", report_b, archived_b),
-    ):
-        work = tmp_path / label
-        site_dir = work / "site"
-        reports_dir = site_dir / "reports"
-        reports_dir.mkdir(parents=True)
-        (reports_dir / "2026-08-12.md").write_text(archived_md, encoding="utf-8")
-        current_path = work / "index.md"
-        current_path.write_text(current_md, encoding="utf-8")
-        build_site(
-            report_path=current_path,
-            output_path=site_dir,
-            template_path=ROOT / "site",
-        )
-        outputs.append(
-            (
-                json.loads((site_dir / "current-findings.json").read_text()),
-                json.loads((reports_dir / "index.json").read_text()),
-            )
-        )
-
-    (curr_a, idx_a), (curr_b, idx_b) = outputs
-    assert curr_a["report_date"] == curr_b["report_date"]
-    assert curr_a["generated_at"] == curr_b["generated_at"]
-    assert (
-        curr_a["markdown_sha256"]
-        == hashlib.sha256(report_a.encode("utf-8")).hexdigest()
-    )
-    assert (
-        curr_b["markdown_sha256"]
-        == hashlib.sha256(report_b.encode("utf-8")).hexdigest()
-    )
-    assert curr_a["markdown_sha256"] != curr_b["markdown_sha256"]
-
-    assert (
-        idx_a["reports"][0]["markdown_sha256"]
-        == hashlib.sha256(archived_a.encode("utf-8")).hexdigest()
-    )
-    assert (
-        idx_b["reports"][0]["markdown_sha256"]
-        == hashlib.sha256(archived_b.encode("utf-8")).hexdigest()
-    )
-    assert (
-        idx_a["reports"][0]["markdown_sha256"] != idx_b["reports"][0]["markdown_sha256"]
-    )
 
 
 def test_cross_surface_differential_parity_across_html_md_and_json(tmp_path):

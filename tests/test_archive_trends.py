@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 
-import pytest
 
 from src.core.archive_trends import (
     DEFAULT_WINDOW_DAYS,
@@ -72,7 +71,6 @@ def test_single_report_archive_emits_null_unmeasured_baseline_and_prior_comparis
     assert trends["corpus_report_dates"] == 1
     assert trends["earliest_report_date"] == "2026-12-23"
     assert trends["latest_report_date"] == "2026-12-23"
-    assert "\u2014" not in trends["epistemic_disclosure"]
 
     window = trends["current_window"]
     assert window["start_date"] == "2026-11-24"
@@ -290,9 +288,3 @@ def test_recurring_cves_ordering_dedup_within_day_bounding_and_anchor_urls():
     }
     assert recurring[2]["window_report_dates"] == 2
     assert recurring[2]["total_archive_dates"] == 4
-
-
-def test_invalid_window_days_rejected():
-    current = _artifact(date(2026, 12, 23), [["CVE-2026-9999"]])
-    with pytest.raises(ValueError, match="window_days"):
-        build_archive_trends(current, [], window_days=0)

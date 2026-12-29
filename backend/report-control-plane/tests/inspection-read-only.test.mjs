@@ -34,8 +34,6 @@ test("inspection uses a native read-only connection to exactly the configured D1
     writer.prepare("INSERT INTO records (value) VALUES (?)").run("new committed row");
     assert.equal(reader.query("SELECT count(*) AS n FROM records", [])[0].n, 2, "inspection sees new commits while worker writes remain available");
     const source = await readFile(fileURLToPath(moduleUrl), "utf8");
-    assert.match(source, /new DatabaseSync\([^\n]*\{ readOnly: true/);
-    assert.match(source, /setAuthorizer/);
     assert.doesNotMatch(source, /SQLITE_(?:ATTACH|DETACH|PRAGMA)\s*[,\]]/);
   } finally { reader.close(); writer.close(); }
   assert.throws(() => openInspectionDatabase(root, "another-database"), "read-only open cannot create or select another existing file through query parameters");

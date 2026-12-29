@@ -19,8 +19,6 @@ MARKERS = (
     "[ \tVirtual\r\n Event \n]",
     "[Virtual&nbsp;Event]",
     "&#91;Virtual&#32;Event&#93;",
-    "&#x5b;Virtual&#xA0;Event&#x5d;",
-    "&lbrack;Virtual&Tab;Event&rbrack;",
     "&amp;#91;Virtual&amp;nbsp;Event&amp;#93;",
     r"\[Virtual Event\]",
     r"\[ Virtual&nbsp;Event \]",

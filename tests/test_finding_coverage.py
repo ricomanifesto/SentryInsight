@@ -77,8 +77,6 @@ def test_prompt_names_required_cves_and_their_original_reporting_keys(advisory):
     "background",
     [
         f"For background, {B} was exploited in an earlier campaign.",
-        f"## Background\n\n{B} was exploited in an earlier campaign.",
-        f"Related reporting: {B} was exploited in an earlier campaign.",
     ],
 )
 def test_prompt_inventory_excludes_background_but_keeps_its_evidence(

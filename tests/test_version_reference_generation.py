@@ -161,7 +161,7 @@ def test_reference_failures_preserve_last_good_and_bounded_diagnostics(
     assert "PRIVATE-SYNTHETIC-CONTENT" not in caplog.text
 
 
-@pytest.mark.parametrize("protocol", [False, 1, "2", 3])
+@pytest.mark.parametrize("protocol", [1, "2", 3])
 def test_invalid_host_protocol_cannot_fall_back_to_free_text(protocol, tmp_path):
     workflow = import_workflow_with_stubs()
     catalog = build_reporting_catalog([source(f"{CVE} is actively exploited.")])

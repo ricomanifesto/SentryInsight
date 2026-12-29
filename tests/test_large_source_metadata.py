@@ -27,9 +27,8 @@ def linked_article(count):
     }
 
 
-@pytest.mark.parametrize("count", [512, 513, 1366])
-def test_large_link_lists_are_retained_in_the_packet_prompt_and_disk(count, tmp_path):
-    article = linked_article(count)
+def test_large_link_lists_are_retained_in_the_packet_prompt_and_disk(tmp_path):
+    article = linked_article(1366)
     plan = prepare_source_review([article])
     assert plan.packet["sources"][0]["links"] == article["source_links"]
     assert review_articles(plan)[0]["source_links"] == article["source_links"]

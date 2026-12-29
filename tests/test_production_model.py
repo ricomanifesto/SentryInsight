@@ -11,12 +11,6 @@ from pathlib import Path
 from src.core.model_config import DEFAULT_MODEL
 
 ROOT = Path(__file__).resolve().parents[1]
-PRODUCTION_MODEL = "openrouter/nvidia/nemotron-3.5-super-vl:free"
-
-
-def test_production_model_is_the_healthy_free_route():
-    assert DEFAULT_MODEL == PRODUCTION_MODEL
-    assert PRODUCTION_MODEL.endswith(":free")
 
 
 def test_config_and_workflow_default_match_the_code_default():

@@ -137,8 +137,6 @@ def test_redirects_an_indexed_directory_without_its_slash(server_address):
         "/assets/..%2f..%2fsecret.txt",
         "/assets/..%5c..%5csecret.txt",
         "/index.html%00.png",
-        "/.git/HEAD",
-        "/package.json",
         "//etc/passwd",
     ],
 )

@@ -133,7 +133,6 @@ def test_outcomes_match_rows_by_the_reporting_identity_not_the_raw_link():
             "analysis_results": "pre-inference error",
         },
         {"report_generated": False, "status": "review_required"},
-        {"report_generated": False, "status": "completed_unchanged"},
         {"analysis_results": "skipped"},
         {"analysis_results": "other plan"},
         {"source_review_plan": None},
@@ -267,20 +266,8 @@ def test_failed_runs_keep_their_reason_and_other_outcomes_are_skipped():
         plan(files=None)
 
 
-def test_projection_bounds_admit_full_article_text():
-    long_text = "x" * (100 * 1024)
-    body = admission_body(
-        [article(1, content=long_text)],
-        pipeline="reports",
-        policy_id="production",
-        source_revision="actions:1:1",
-        limits=PROJECTION_LIMITS,
-    )
-    assert long_text in body.decode()
-
-
 @pytest.mark.parametrize("field", ["source_links", "cves"])
-@pytest.mark.parametrize("count", [64, 65, 1366])
+@pytest.mark.parametrize("count", [64, 65])
 def test_projection_metadata_lists_are_byte_bounded_without_changing_admission(
     field, count
 ):

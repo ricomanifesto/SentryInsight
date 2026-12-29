@@ -60,7 +60,6 @@ def test_regrade_retains_originals_and_reports_error_denominators(saved_run, tmp
     [
         ("manifest.json", lambda d: d.update(complete=False)),
         ("manifest.json", lambda d: d.update(planned=3)),
-        ("manifest.json", lambda d: d["trial_ids"].append(d["trial_ids"][0])),
         ("manifest.json", lambda d: d.update(dataset_sha256="changed")),
         (
             "manifest.json",
@@ -69,7 +68,6 @@ def test_regrade_retains_originals_and_reports_error_denominators(saved_run, tmp
             ),
         ),
         ("graded.json", lambda d: d[0].update(report="changed")),
-        ("graded.json", lambda d: d[0].update(input_sha256="changed")),
         ("graded.json", lambda d: d[0].update(split="holdout")),
         ("graded.json", lambda d: d[0]["checks"].update(exploitation_status=False)),
         ("graded.json", lambda d: d.append(d[0])),

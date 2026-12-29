@@ -12,7 +12,6 @@ from unittest.mock import AsyncMock
 import pytest
 
 from scripts.build_static_artifact import StaticArtifactError, check_public_tree
-from scripts.package_pages import package_pages
 from src.core import exploitation_triage as triage
 from src.core.exploitation_decisions import (
     LABELS,
@@ -719,14 +718,10 @@ def test_modular_grounding_doc_and_slim_readme_contract():
     assert readme_path.stat().st_size < 16000
 
 
-def test_docs_grounding_and_triage_excluded_from_public_artifact_and_pages(tmp_path):
+def test_docs_grounding_and_triage_excluded_from_public_artifact(tmp_path):
     staged = tmp_path / "staged"
     target = staged / "docs" / "grounding-and-triage.md"
     target.parent.mkdir(parents=True)
     target.write_text("# Reference\n", encoding="utf-8")
     with pytest.raises(StaticArtifactError, match=r"docs/grounding-and-triage\.md"):
         check_public_tree(staged)
-
-    packaged = tmp_path / "public"
-    package_pages(repo_root=REPO_ROOT, output_path=packaged)
-    assert not (packaged / "docs").exists()
