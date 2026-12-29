@@ -311,6 +311,13 @@ def test_handled_exception_logging_records_only_its_type(production_capfire):
     payload = json.dumps(exported(production_capfire))
     assert CREDENTIAL not in payload
     assert '"error.type": "ValueError"' in payload
+    [log] = [
+        span
+        for span in production_capfire.exporter.exported_spans
+        if span.name == "handled failure"
+    ]
+    assert log.status.status_code is StatusCode.ERROR
+    assert log.status.description == "ValueError"
 
 
 @pytest.mark.parametrize("value", [None, "   "])

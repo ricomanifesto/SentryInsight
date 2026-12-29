@@ -267,19 +267,20 @@ def most_reported(
         return answer
     articles = _articles_by_cve(digest, month)
     no_issues = MonthStatus.INSUFFICIENT_COVERAGE.value
-    answer["cves"] = sorted(
-        (
-            {
-                "cve_id": cve_id,
-                "report_dates": dates,
-                "digest_articles": (
-                    articles[cve_id] if issues["issue_dates"] else no_issues
-                ),
-            }
-            for cve_id, dates in _report_dates_by_cve(reports, month).items()
-        ),
-        key=lambda row: (-len(row["report_dates"]), row["cve_id"]),
+    ranked = sorted(
+        _report_dates_by_cve(reports, month).items(),
+        key=lambda item: (-len(item[1]), item[0]),
     )
+    answer["cves"] = [
+        {
+            "cve_id": cve_id,
+            "report_dates": dates,
+            "digest_articles": (
+                articles[cve_id] if issues["issue_dates"] else no_issues
+            ),
+        }
+        for cve_id, dates in ranked
+    ]
     return answer
 
 
@@ -347,7 +348,7 @@ def rose(
     digest_counts = [_articles_by_cve(digest, m, shared) for m in (month, against)]
     current, earlier = (_report_dates_by_cve(reports, m) for m in (month, against))
     totals = [len(item["report_dates"]) for item in coverage]
-    rows = []
+    rows: list[dict[str, Any]] = []
     for cve_id, dates in current.items():
         counts = [len(dates), len(earlier.get(cve_id, []))]
         share, share_against = (Fraction(n, total) for n, total in zip(counts, totals))

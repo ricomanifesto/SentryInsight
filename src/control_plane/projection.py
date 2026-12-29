@@ -156,13 +156,10 @@ def projection_request(
 ) -> dict[str, Any]:
     listing = None
     if files is not None:
-        listing = sorted(
-            (
-                {"path": path, "sha256": sha256(data), "bytes": len(data)}
-                for path, data in files.items()
-            ),
-            key=lambda f: _segments_key(f["path"]),
-        )
+        listing = [
+            {"path": path, "sha256": sha256(files[path]), "bytes": len(files[path])}
+            for path in sorted(files, key=_segments_key)
+        ]
     run_payload: dict[str, Any] = {
         "execution_id": execution_id,
         "source_commit": source_commit,

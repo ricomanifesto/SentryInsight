@@ -28,11 +28,15 @@ StateT = TypeVar("StateT", bound=Mapping[str, Any])
 
 
 def record_exception_type(helper: ExceptionCallbackHelper) -> None:
-    """Replace a recorded exception with its type alone."""
+    """Replace a recorded exception with its type alone.
+
+    Logfire puts the exception message in the status of an error span unless this
+    callback has set a status, so set one whether or not the span has it yet.
+    """
     exception_type = type(helper.exception).__qualname__
     helper.no_record_exception()
     helper.span.set_attribute("error.type", exception_type)
-    if helper.span.status.status_code is StatusCode.ERROR:
+    if helper.level >= "error" or helper.span.status.status_code is StatusCode.ERROR:
         helper.span.set_status(Status(StatusCode.ERROR, exception_type))
 
 
