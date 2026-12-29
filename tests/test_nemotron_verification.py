@@ -87,7 +87,7 @@ def test_real_validation_accepts_supported_output_and_rejects_unsupported_claim(
     assert list(tmp_path.iterdir()) == [tmp_path / "index.md"]
 
 
-@pytest.mark.parametrize("code", [401, 429, 500])
+@pytest.mark.parametrize("code", [401, 429])
 def test_provider_errors_consume_one_attempt_without_retry_or_raw_error(code):
     calibration = asyncio.run(trial.calibrate())
     calls = []

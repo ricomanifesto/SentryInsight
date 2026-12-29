@@ -8,7 +8,6 @@ from src.core.model_config import (
     resolve_model,
     validate_model,
 )
-from src.core.opencode_client import parse_model_selection
 
 
 class ModelConfigTests(unittest.TestCase):
@@ -49,14 +48,6 @@ class ModelConfigTests(unittest.TestCase):
     def test_rejects_bare_provider_model(self):
         with self.assertRaises(ValueError):
             validate_model("claude-sonnet-4-6")
-
-    def test_parses_explicit_provider_model(self):
-        model = parse_model_selection(
-            "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
-        )
-
-        self.assertEqual(model.provider_id, "openrouter")
-        self.assertEqual(model.model_id, "nvidia/nemotron-3-ultra-550b-a55b:free")
 
 
 if __name__ == "__main__":

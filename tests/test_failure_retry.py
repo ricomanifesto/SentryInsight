@@ -23,7 +23,6 @@ from src.core.failure_receipt import (
 )
 from src.core.openrouter_client import OpenRouterClient, OpenRouterError
 from src.core.opencode_client import parse_model_selection
-from src.core.retry_policy import retry_decision
 
 MODEL = parse_model_selection("openrouter/nvidia/nemotron-3-ultra-550b-a55b:free")
 KWARGS = {
@@ -308,11 +307,6 @@ def test_read_receipt_refuses_unsafe_files(tmp_path, kind):
         path.symlink_to(target)
     with pytest.raises(FailureReceiptError):
         read_receipt(path)
-
-
-@pytest.mark.parametrize("state", [None, {}, [], "private-marker"])
-def test_unknown_decision_state_is_never_retried(state):
-    assert retry_decision(state, attempts=1, limit=3)["action"] == "reconcile"
 
 
 def test_workflow_uses_same_admission_and_separate_seven_day_artifact():

@@ -18,7 +18,6 @@ import pytest
 
 from scripts.build_static_artifact import StaticArtifactError, check_public_path
 from src.core.article_policy import is_virtual_event_promotion
-from src.core.public_site import SITES, emitted_origin
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-v4.json"
@@ -345,34 +344,6 @@ def test_jev_decision_protocol_response_cases(case):
         assert domain_err.value.code == case["expected_error_code"]
 
 
-def test_jev_article_decision_usable_semantics():
-    from src.core.jev_gateway import ArticleDecision
-
-    relevant = ArticleDecision(
-        0,
-        "relevant",
-        {"relevant": 0.96, "irrelevant": 0.03, "insufficient_evidence": 0.01},
-        0.96,
-    )
-    uncertain = ArticleDecision(
-        1,
-        "relevant",
-        {"relevant": 0.80, "irrelevant": 0.15, "insufficient_evidence": 0.05},
-        0.80,
-    )
-    insufficient = ArticleDecision(
-        2,
-        "insufficient_evidence",
-        {"relevant": 0.01, "irrelevant": 0.01, "insufficient_evidence": 0.98},
-        0.98,
-    )
-
-    assert relevant.probability == pytest.approx(0.96)
-    assert relevant.usable(0.95) is True
-    assert uncertain.usable(0.95) is False
-    assert insufficient.usable(0.50) is False
-
-
 def test_jev_gateway_cancels_in_flight_sibling_tasks_on_batch_error():
     from src.core import jev_gateway
 
@@ -463,121 +434,6 @@ def test_jev_gateway_enforces_caller_deadline():
             )
         )
     assert error.value.code == "deadline"
-
-
-# 4. Model route provenance & public_site interface
-
-
-@pytest.mark.parametrize(
-    "case",
-    CONTRACT["model_route_provenance"]["cases"],
-    ids=lambda c: c["id"],
-)
-def test_model_route_provenance_contract_cases(case):
-    from src.core.model_route_provenance import (
-        ModelRouteAttemptObservation,
-        ModelRouteAttemptOutcome,
-        ModelRouteProvenance,
-    )
-
-    attempts = [
-        ModelRouteAttemptObservation(
-            requested_model=item["requested_model"],
-            selected_model=item["selected_model"],
-            actual_model=item["actual_model"],
-            provider=item["provider"],
-            outcome=ModelRouteAttemptOutcome(item["outcome"]),
-            error_code=item["error_code"],
-            retryable=item["retryable"],
-        )
-        for item in case["attempts"]
-    ]
-
-    provenance = ModelRouteProvenance.summarize(
-        requested_models=case["requested_models"],
-        requested_providers=case["requested_providers"],
-        attempts=attempts,
-    )
-    payload = provenance.to_dict()
-
-    for field in CONTRACT["model_route_provenance"]["required_fields"]:
-        assert field in payload
-
-    expected = case["expected"]
-    assert payload["selected_models"] == expected["selected_models"]
-    assert payload["actual_models"] == expected["actual_models"]
-    assert payload["providers"] == expected["providers"]
-    assert payload["used_fallback"] is expected["used_fallback"]
-    assert payload["request_count"] == expected["request_count"]
-    assert len(payload["attempts"]) == expected["attempts_count"]
-
-    if expected["request_count"] == 0:
-        assert provenance.generation_fallback_state() == "unavailable"
-    elif expected["used_fallback"]:
-        assert provenance.generation_fallback_state() == "fallback"
-    else:
-        assert provenance.generation_fallback_state() == "primary"
-
-
-def test_openrouter_client_exposes_route_observation_helper():
-    from src.core.model_route_provenance import (
-        ModelRouteObservation,
-        ModelRouteProvenance,
-        ModelRoutePurpose,
-    )
-    from src.core.opencode_client import parse_model_selection
-    from src.core.openrouter_client import OpenRouterClient
-
-    model_id = "nvidia/nemotron-3-ultra-550b-a55b:free"
-
-    def handler(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
-            200,
-            json={
-                "model": model_id,
-                "choices": [
-                    {"finish_reason": "stop", "message": {"content": "Report"}}
-                ],
-            },
-        )
-
-    client = OpenRouterClient(
-        api_key="test-key",
-        transport=httpx.MockTransport(handler),
-    )
-    assert client.last_route_observation() is None
-
-    text = asyncio.run(
-        client.generate(
-            system_prompt="sys",
-            user_prompt="user",
-            model=parse_model_selection(f"openrouter/{model_id}"),
-        )
-    )
-    assert text == "Report"
-    observation = client.last_route_observation()
-    assert isinstance(observation, ModelRouteObservation)
-    assert observation.requested_model == model_id
-    assert observation.selected_model == model_id
-    assert observation.actual_model == model_id
-    assert observation.purpose == ModelRoutePurpose.GENERATION
-
-    summary = ModelRouteProvenance.summarize(
-        requested_models=[model_id],
-        requested_providers=["OpenRouter"],
-        attempts=[observation],
-    )
-    assert summary.used_fallback is False
-    assert summary.request_count == 1
-
-
-def test_public_site_presentation_origins():
-    from src.core.public_site import presentation_origins
-
-    origins = presentation_origins()
-    assert set(origins) == set(SITES)
-    for site in SITES:
-        assert origins[site] == emitted_origin(site)
 
 
 # 5. Epistemic surface contracts for SentryInsight

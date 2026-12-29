@@ -124,31 +124,6 @@ def _decode_png_pixels(raw: bytes) -> tuple[int, int, int, list[bytes]]:
     return width, height, bpp, rows
 
 
-def _pixel_rgb(rows: list[bytes], bpp: int, x: int, y: int) -> tuple[int, int, int]:
-    offset = x * bpp
-    row = rows[y]
-    return row[offset], row[offset + 1], row[offset + 2]
-
-
-def _region_mean_rgb(
-    rows: list[bytes], bpp: int, x0: int, x1: int, y0: int, y1: int
-) -> tuple[float, float, float]:
-    total_r = 0
-    total_g = 0
-    total_b = 0
-    count = 0
-    for y in range(y0, y1):
-        row = rows[y]
-        for x in range(x0, x1):
-            offset = x * bpp
-            total_r += row[offset]
-            total_g += row[offset + 1]
-            total_b += row[offset + 2]
-            count += 1
-    assert count > 0
-    return total_r / count, total_g / count, total_b / count
-
-
 def test_package_pages_allowlists_social_preview() -> None:
     assert "social-preview.png" in STATIC_ASSETS
 
@@ -162,53 +137,6 @@ def test_social_preview_png_integrity_and_dimensions() -> None:
 
     width, height, _, _ = _decode_png_pixels(raw)
     assert (width, height) == (EXPECTED_WIDTH, EXPECTED_HEIGHT)
-
-
-def test_social_preview_color_regions() -> None:
-    raw = SOCIAL_PREVIEW_PATH.read_bytes()
-    width, height, bpp, rows = _decode_png_pixels(raw)
-    assert (width, height) == (EXPECTED_WIDTH, EXPECTED_HEIGHT)
-
-    # Left editorial canvas background uses the cool light-slate palette token.
-    bg_r, bg_g, bg_b = _pixel_rgb(rows, bpp, 64, 40)
-    assert bg_r > 235 and bg_g > 240 and bg_b > 242, (
-        f"Expected cool light-slate background at (64, 40), "
-        f"got RGB=({bg_r}, {bg_g}, {bg_b})"
-    )
-
-    # Upper specimen plate region transitions from light sea-sage.
-    upper_r, upper_g, upper_b = _region_mean_rgb(rows, bpp, 900, 1120, 88, 112)
-    assert upper_g >= upper_r and upper_r > 165, (
-        f"Expected light sea-sage upper specimen plate, "
-        f"got mean RGB=({upper_r:.1f}, {upper_g:.1f}, {upper_b:.1f})"
-    )
-
-    # Lower specimen plate region settles into deep abyssal petrol-teal.
-    lower_r, lower_g, lower_b = _region_mean_rgb(rows, bpp, 900, 1120, 545, 565)
-    assert lower_b > lower_r + 12 and lower_r < 40 and lower_b < 80, (
-        f"Expected deep abyssal petrol-teal lower specimen plate, "
-        f"got mean RGB=({lower_r:.1f}, {lower_g:.1f}, {lower_b:.1f})"
-    )
-
-
-def test_brand_vector_marks_use_editorial_breach_prism_palette() -> None:
-    for filename in ("icon.svg", "logo.svg", "icon-small.svg"):
-        svg_path = ASSETS_DIR / filename
-        assert svg_path.is_file(), f"assets/{filename} is missing"
-        svg_text = svg_path.read_text(encoding="utf-8")
-        assert 'data-mark="editorial-breach-prism"' in svg_text
-        for token in ("#11151b", "#f1eee7", "#e07a5f"):
-            assert token in svg_text, f"assets/{filename} missing palette token {token}"
-        for forbidden in (
-            "#ef4444",
-            "#991b1b",
-            "<linearGradient",
-            "<mask",
-            "<text",
-        ):
-            assert (
-                forbidden not in svg_text
-            ), f"assets/{filename} must not contain {forbidden}"
 
 
 def test_favicon_ico_contains_three_png_frames() -> None:

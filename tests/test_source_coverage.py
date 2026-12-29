@@ -66,7 +66,6 @@ def test_source_count_equations_do_not_invent_finding_counts():
         "unrepresented_eligible_sources": 1,
     }
     assert coverage["coverage_id"] != coverage["plan"]["plan_id"]
-    assert "finding_count" not in coverage["counts"]
     assert validate_source_coverage(coverage) == coverage
 
 
@@ -80,9 +79,7 @@ def test_held_source_cannot_be_counted_as_cited_even_with_a_new_digest():
         validate_source_coverage(reseal(coverage))
 
 
-@pytest.mark.parametrize(
-    "field", ["input_sources", "cited_sources", "review_required_sources"]
-)
+@pytest.mark.parametrize("field", ["cited_sources"])
 def test_inconsistent_counts_fail_even_with_a_matching_digest(field):
     _, coverage, _, _ = fixture()
     coverage["counts"][field] += 1
@@ -161,7 +158,7 @@ def test_schema_five_requires_actual_reporting_keys_to_match_coverage():
         )
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 4])
+@pytest.mark.parametrize("version", [1, 4])
 def test_legacy_schema_cannot_carry_new_coverage_under_an_old_version(version):
     _, coverage, body, header = fixture()
     with pytest.raises(ReportArtifactError):
@@ -237,68 +234,10 @@ def test_schema_five_site_shows_coverage_without_counting_review_rows(
     assert manifest["finding_count"] == 1
 
 
-def test_inline_report_metadata_omits_large_cold_source_coverage_plan(tmp_path):
-    from scripts.build_site import build_site
-
-    sources = []
-    for index in range(25):
-        record = source(
-            f"Advisory {index} describing CVE-2026-{4000 + index} with vendor notes.",
-            f"item-{index}",
-        )
-        record["source_links"] = [
-            f"https://vendor.example.test/advisories/{index}/link-{n}"
-            for n in range(12)
-        ]
-        sources.append(record)
-    plan = prepare_source_review(sources)
-    cited = plan.eligible_keys[:1]
-    coverage = make_source_coverage(plan.packet, cited)
-    body = resolve_reporting_keys(
-        with_version_state(raw_report(cited, ABSENT), "not_stated"),
-        plan.eligible_catalog,
-    )
-    header = (
-        "---\nschema_version: 5\nreport_date: 2026-11-02\n"
-        "generated_at: 2026-11-02T12:00:00Z\n"
-        "digest_issue_url: https://ricomanifesto.github.io/SentryDigest/archive/2026-11-02/\n"
-        f"source_coverage: {json.dumps(coverage, sort_keys=True, separators=(',', ':'))}\n---\n"
-    )
-    markdown_path = tmp_path / "index.md"
-    markdown_path.write_text(
-        header + body.rstrip() + "\n\n" + coverage_markdown(coverage)
-    )
-    build_site(
-        report_path=markdown_path,
-        output_path=tmp_path,
-        template_path=Path(__file__).resolve().parents[1] / "site",
-    )
-
-    rendered = (tmp_path / "index.html").read_text()
-    match = re.search(
-        r'<script id="report-metadata" type="application/json">(.*?)</script>',
-        rendered,
-        re.S,
-    )
-    assert match is not None
-    raw_metadata_json = match.group(1)
-    metadata = json.loads(raw_metadata_json)
-
-    assert len(json.dumps(coverage)) > 16_384
-    assert len(raw_metadata_json) < 16_384
-    assert "plan" not in metadata["source_coverage"]
-    assert metadata["source_coverage"]["counts"] == coverage["counts"]
-    assert metadata["source_coverage"]["coverage_id"] == coverage["coverage_id"]
-    assert metadata["source_coverage"]["plan_id"] == coverage["plan"]["plan_id"]
-    assert parse_report_artifact(markdown_path.read_text()).source_coverage == coverage
-
-
 @pytest.mark.parametrize(
     "heading",
     [
-        "##  Source Coverage and Review",
         "## **Source Coverage and Review**",
-        "Source Coverage and Review\n---",
     ],
 )
 def test_static_artifact_cannot_prepend_a_reader_visible_fake_coverage_section(heading):

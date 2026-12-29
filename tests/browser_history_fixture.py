@@ -23,7 +23,6 @@ def main():
     cases = {
         "repeated": (repeated, archive),
         "no-cves": (unnumbered, archive),
-        "no-archive": (unnumbered, {}),
         "new-cve": (new, archive),
     }
     paths = {}

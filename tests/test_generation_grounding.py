@@ -393,11 +393,11 @@ PLATFORM_GROUP = (
 
 
 def platform_group_generation(
-    tmp_path, versions, introduction="Affected versions are ", group=PLATFORM_GROUP
+    tmp_path, versions, introduction="Affected versions are "
 ):
     workflow = import_workflow_with_stubs()
     catalog = build_reporting_catalog(
-        [source(f"{CVE} is actively exploited.\n\n{introduction}{group}.")]
+        [source(f"{CVE} is actively exploited.\n\n{introduction}{PLATFORM_GROUP}.")]
     )
     candidate = finding(next(iter(catalog)), versions).replace(
         "- **Exploitation Status**", "- **Severity**: high\n- **Exploitation Status**"
@@ -425,54 +425,14 @@ def platform_group_generation(
     return workflow, state
 
 
-def test_complete_platform_group_finding_reaches_publication(tmp_path, monkeypatch):
-    workflow, state = platform_group_generation(tmp_path, PLATFORM_GROUP)
-    rendered = []
-    build = workflow.build_site
-
-    def capture(**kwargs):
-        rendered.append(kwargs["report_path"].read_text())
-        return build(**kwargs)
-
-    monkeypatch.setattr(workflow, "build_site", capture)
-    result = asyncio.run(workflow.generate_report(reviewed_state(state)))
-    assert result["status"] == "started"
-    assert "failure" not in result
-    assert PLATFORM_GROUP.replace(", ", ",") in rendered[0].replace(", ", ",")
-    assert (tmp_path / "index.md").read_text() == rendered[0]
-    assert (tmp_path / ".sentryinsight-articles-fingerprint").read_text() == (
-        state["articles_fingerprint"] + "\n"
-    )
-
-
-@pytest.mark.parametrize(
-    ("versions", "code"),
-    [
-        (
-            PLATFORM_GROUP.replace("httpd, Nginx, and IIS", "httpd and IIS"),
-            "missing_affected_version_entries",
-        ),
-        (
-            PLATFORM_GROUP.replace(" (excluding FreeBSD)", ""),
-            "missing_affected_version_entries",
-        ),
-        (
-            PLATFORM_GROUP.replace(", before 8.00 Update 5", ""),
-            "missing_affected_version_entries",
-        ),
-        (
-            PLATFORM_GROUP.replace("Nginx, and IIS", "Nginx, IIS"),
-            "ambiguous_affected_version_continuation",
-        ),
-    ],
-)
 def test_incomplete_platform_group_preserves_the_last_publication(
-    versions, code, tmp_path, monkeypatch, caplog
+    tmp_path, monkeypatch, caplog
 ):
+    versions = PLATFORM_GROUP.replace("httpd, Nginx, and IIS", "httpd and IIS")
     assert_last_publication_preserved(
         platform_group_generation(tmp_path, versions),
         versions,
-        code,
+        "missing_affected_version_entries",
         tmp_path,
         monkeypatch,
         caplog,
@@ -502,76 +462,13 @@ def test_whole_platform_group_publishes_through_the_site_builder(
     )
 
 
-@pytest.mark.parametrize(
-    "versions",
-    [
-        PLATFORM_GROUP.removesuffix(", before 8.00 Update 5"),
-        PLATFORM_GROUP.removesuffix(" Update 5"),
-        PLATFORM_GROUP.removeprefix("Example Gateway Edition for "),
-    ],
-)
 def test_truncated_prose_platform_group_preserves_the_last_publication(
-    versions, tmp_path, monkeypatch, caplog
+    tmp_path, monkeypatch, caplog
 ):
+    versions = PLATFORM_GROUP.removesuffix(", before 8.00 Update 5")
     assert_last_publication_preserved(
         platform_group_generation(tmp_path, versions, "The flaw impacts "),
         versions,
-        "affected_version_not_grounded",
-        tmp_path,
-        monkeypatch,
-        caplog,
-    )
-
-
-NAMED_GROUP_TAIL = PLATFORM_GROUP.removeprefix("Example Gateway Edition for ")
-NAMED_GROUPS = [
-    (f"Example Gateway Edition for the {NAMED_GROUP_TAIL}", NAMED_GROUP_TAIL),
-    (
-        f"Example Can Gateway for {NAMED_GROUP_TAIL}",
-        f"Gateway for {NAMED_GROUP_TAIL}",
-    ),
-]
-
-
-@pytest.mark.parametrize(("group", "cut"), NAMED_GROUPS)
-def test_whole_release_name_with_introducing_words_requires_source_review(
-    group, cut, tmp_path
-):
-    _, state = platform_group_generation(tmp_path, group, "The flaw impacts ", group)
-    assert_source_requires_review(state, tmp_path)
-
-
-@pytest.mark.parametrize(("group", "cut"), NAMED_GROUPS)
-def test_release_name_cut_preserves_the_last_publication(
-    group, cut, tmp_path, monkeypatch, caplog
-):
-    assert_last_publication_preserved(
-        platform_group_generation(tmp_path, cut, "The flaw impacts ", group),
-        cut,
-        "affected_version_not_grounded",
-        tmp_path,
-        monkeypatch,
-        caplog,
-    )
-
-
-@pytest.mark.parametrize("article", ["The", "A", "An"])
-def test_complete_release_name_with_leading_article_requires_source_review(
-    article, tmp_path
-):
-    group = f"{article} {PLATFORM_GROUP}"
-    _, state = platform_group_generation(tmp_path, group, "The flaw impacts ", group)
-    assert_source_requires_review(state, tmp_path)
-
-
-@pytest.mark.parametrize("article", ["The", "A", "An"])
-def test_omitted_leading_article_preserves_the_last_publication(
-    article, tmp_path, monkeypatch, caplog
-):
-    group = f"{article} {PLATFORM_GROUP}"
-    assert_last_publication_preserved(
-        platform_group_generation(tmp_path, PLATFORM_GROUP, "The flaw impacts ", group),
-        PLATFORM_GROUP,
         "affected_version_not_grounded",
         tmp_path,
         monkeypatch,

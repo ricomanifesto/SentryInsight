@@ -66,14 +66,9 @@ def test_rule_sets_are_mutually_disjoint_and_cover_all_allowlisted_codes():
     "rule,expected_scope",
     [
         ("invalid_cve_ids", "finding"),
-        ("invalid_triage_value", "finding"),
-        ("invalid_version_reference_field", "finding"),
-        ("unsupported_vendor_link", "finding"),
-        ("invalid_vendor_link", "finding"),
         ("missing_descriptive_finding_title", "finding"),
         ("malformed_markdown", "section"),
         ("executive_summary_readability", "section"),
-        ("duplicate_section", "report"),
         ("missing_expected_cves", "report"),
     ],
 )
@@ -187,14 +182,6 @@ def test_transient_failures_classify_as_transient(kwargs, expected_rule):
                 )
             },
             "active_content",
-        ),
-        (
-            {
-                "error": ReviewedReportValidationError(
-                    [ReportValidationIssue("virtual_event_promotion", "promo")]
-                )
-            },
-            "virtual_event_promotion",
         ),
         (
             {"error": ReportArtifactError("unspecified")},

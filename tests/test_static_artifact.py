@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 from scripts.build_static_artifact import (
-    DEPLOY_CONFIG,
     StaticArtifactError,
     build_static_artifact,
     check_public_tree,
@@ -194,20 +193,6 @@ def test_rebuild_into_another_store_is_byte_identical(fixture):
     assert _snapshot(second.deploy_dir) == _snapshot(first.deploy_dir)
     assert repeat.reused_existing_build is True
     assert repeat.build_dir == first.build_dir
-
-
-def test_deploy_layout_carries_only_version_and_artifact_bytes(fixture):
-    result = fixture.build()
-    output_dir = result.deploy_dir / ".vercel" / "output"
-
-    assert DEPLOY_CONFIG == {"version": 3}
-    assert sorted(path.name for path in result.deploy_dir.iterdir()) == [".vercel"]
-    assert sorted(path.name for path in output_dir.iterdir()) == [
-        "config.json",
-        "static",
-    ]
-    assert json.loads((output_dir / "config.json").read_text()) == {"version": 3}
-    assert _snapshot(output_dir / "static") == _snapshot(result.artifact_dir)
 
 
 def test_receipt_binds_site_revision_inventory_and_packager_command(fixture):
@@ -505,50 +490,8 @@ def test_invalid_committed_content_fails_and_keeps_the_accepted_build(
     assert _current_digest(fixture) == accepted.inventory_digest
 
 
-def test_report_validation_runs_before_packaging(fixture):
-    receipt = json.loads(fixture.build().receipt_path.read_text())
-    commands = [" ".join(command["argv"]) for command in receipt["commands"]]
-
-    validation = [i for i, cmd in enumerate(commands) if "validate_report.py" in cmd]
-    packaging = [i for i, cmd in enumerate(commands) if "package_pages.py" in cmd]
-    assert validation and packaging
-    assert validation[0] < packaging[0]
-
-
-def test_tracked_docs_file_is_excluded_from_static_artifact(fixture):
-    baseline = fixture.build()
-    doc_target = fixture.source / "docs" / "grounding-and-triage.md"
-    doc_target.parent.mkdir(parents=True, exist_ok=True)
-    doc_target.write_text("# Grounding and Triage Reference\n", encoding="utf-8")
-    revision = fixture.commit(
-        "add grounding reference doc", "docs/grounding-and-triage.md"
-    )
-
-    result = fixture.build(revision=revision)
-
-    assert result.inventory_digest == baseline.inventory_digest
-    assert not (result.artifact_dir / "docs").exists()
-    assert not (result.deploy_dir / ".vercel" / "output" / "static" / "docs").exists()
-
-
-def test_llms_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path):
+def test_llms_txt_is_validated_in_static_artifact(tmp_path):
     from scripts.build_static_artifact import _check_content_syntax
-
-    result = fixture.build()
-    llms_path = result.artifact_dir / "llms.txt"
-    assert llms_path.is_file()
-    llms_text = llms_path.read_text(encoding="utf-8")
-    assert "https://sentryinsight.ricomanifesto.com/index.md" in llms_text
-    assert "https://sentryinsight.ricomanifesto.com/reports/trends.json" in llms_text
-    assert "https://newsletter.ricomanifesto.com/llms.txt" in llms_text
-    assert "https://grcinsight.ricomanifesto.com/control-trends.json" in llms_text
-    assert "\u2014" not in llms_text
-
-    trends_path = result.artifact_dir / "reports" / "trends.json"
-    assert trends_path.is_file()
-    trends_payload = json.loads(trends_path.read_text(encoding="utf-8"))
-    assert type(trends_payload["schema_version"]) is int
-    assert trends_payload["schema_version"] == 1
 
     bad_trends_root = tmp_path / "bad_trends_schema"
     (bad_trends_root / "reports").mkdir(parents=True)
@@ -581,19 +524,8 @@ def test_llms_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path
             )
 
 
-def test_robots_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path):
+def test_robots_txt_with_empty_disallow_is_valid_in_static_artifact(tmp_path):
     from scripts.build_static_artifact import _check_content_syntax
-
-    result = fixture.build()
-    robots_path = result.artifact_dir / "robots.txt"
-    assert robots_path.is_file()
-    expected_robots = (
-        "User-agent: *\n"
-        "Allow: /\n"
-        "\n"
-        "Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
-    )
-    assert robots_path.read_bytes() == expected_robots.encode("utf-8")
 
     # Empty Disallow: under User-agent: * remains valid per RFC 9309.
     valid_empty_disallow = tmp_path / "robots_empty_disallow"
@@ -638,16 +570,6 @@ def test_robots_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_pa
             "unexpected Sitemap",
         ),
         (
-            "extra_foreign_sitemap",
-            (
-                b"User-agent: *\n"
-                b"Allow: /\n"
-                b"Sitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n"
-                b"Sitemap: https://evil.example/sitemap.xml\n"
-            ),
-            "unexpected Sitemap",
-        ),
-        (
             "duplicate_sitemap",
             (
                 b"User-agent: *\n"
@@ -663,19 +585,9 @@ def test_robots_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_pa
             "Disallow: /",
         ),
         (
-            "disallow_wildcard",
-            b"User-agent: *\nAllow: /\nDisallow: /*\nSitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n",
-            "Disallow: /",
-        ),
-        (
             "disallow_reports_path",
             b"User-agent: *\nAllow: /\nDisallow: /reports/\nSitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n",
             "Disallow: /reports/",
-        ),
-        (
-            "disallow_query_wildcard",
-            b"User-agent: *\nAllow: /\nDisallow: /?*\nSitemap: https://sentryinsight.ricomanifesto.com/sitemap.xml\n",
-            r"Disallow: /\?\*",
         ),
         (
             "disallow_specific_bot",

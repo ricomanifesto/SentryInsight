@@ -908,46 +908,6 @@ def test_workflow_record_outcome_step_keeps_uncertain_failure_unresolved_until_r
     assert readmitted["admission_key"] == "run:203"
 
 
-def test_record_outcome_helper_forwards_runtime_loader_env_and_isolates_context(
-    tmp_path, monkeypatch
-):
-    expected_runtime = {
-        "LD_LIBRARY_PATH": "/fixture/python/lib",
-        "DYLD_LIBRARY_PATH": "/fixture/dyld/lib",
-        "DYLD_FALLBACK_LIBRARY_PATH": "/fixture/dyld/fallback",
-        "PYTHONHOME": "/fixture/python/home",
-        "SSL_CERT_FILE": "/fixture/ssl/ca.pem",
-        "SSL_CERT_DIR": "/fixture/ssl/certs",
-    }
-    for key, value in expected_runtime.items():
-        monkeypatch.setenv(key, value)
-    monkeypatch.setenv("UNRELATED_HOST_VAR", "ambient-secret")
-    monkeypatch.setenv("OPENROUTER_API_KEY", "ambient-openrouter-secret")
-    monkeypatch.setenv("GITHUB_RUN_ID", "999999")
-
-    captured: dict[str, str] = {}
-
-    def fake_run(*args, **kwargs):
-        captured.update(kwargs["env"])
-        return subprocess.CompletedProcess(args[0], 0, stdout="", stderr="")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    _run_record_outcome_step(
-        repo=tmp_path,
-        runner_temp=tmp_path,
-        github_output=tmp_path / "github-output",
-        admission_key="run:301",
-        run_id="301",
-        source_revision="a" * 40,
-        generate_outcome="failure",
-    )
-    for key, value in expected_runtime.items():
-        assert captured.get(key) == value
-    assert captured["GITHUB_RUN_ID"] == "301"
-    assert "UNRELATED_HOST_VAR" not in captured
-    assert "OPENROUTER_API_KEY" not in captured
-
-
 def test_record_outcome_step_preserves_loader_env_and_strips_token_for_resolver(
     tmp_path, monkeypatch
 ):

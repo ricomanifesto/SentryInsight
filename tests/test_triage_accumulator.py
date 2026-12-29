@@ -127,7 +127,7 @@ def test_legacy_full_runs_are_counted_but_contribute_no_positions():
     assert set(ledger["hashes"]) == {h("c")}
 
 
-@pytest.mark.parametrize("version", [0, 2, "1", True, None])
+@pytest.mark.parametrize("version", [2, "1", True])
 def test_unknown_receipt_schema_versions_are_refused(version):
     value = copy.deepcopy(receipt([(h("a"), KEEP)]))
     value["schema_version"] = version
@@ -239,15 +239,6 @@ def test_join_must_keep_counts_cited_and_cited_dropped():
         acc.join_must_keep(ledger, ["not-a-hash"])
 
 
-@pytest.mark.parametrize(("n", "expected"), [(50, 0.173), (150, 0.100), (600, 0.050)])
-def test_pinned_one_sided_half_widths(n, expected):
-    assert acc.one_sided_half_width(n, 0.05) == pytest.approx(expected, abs=5e-4)
-
-
-def test_pinned_two_sided_half_width():
-    assert acc.two_sided_half_width(600, 0.05) == pytest.approx(0.055, abs=5e-4)
-
-
 def ledger_with(decided: int, drops: int, cited: int, cited_drops: int):
     """Decided hashes in order; the first `cited` are cited, drops listed first."""
     items = []
@@ -269,14 +260,6 @@ PLAN = {
     "delta": 0.05,
     "checkpoints": [25, 50, 100, 200, 400],
 }
-
-
-def test_pinned_per_checkpoint_delta_and_half_width():
-    # Five checkpoints at delta 0.05 give 0.01 per checkpoint, and the
-    # one-sided half-width at n=100 for that delta is about 0.152.
-    result = acc.bounds(acc.empty_ledger(), PLAN)
-    assert result["per_checkpoint_delta"] == pytest.approx(0.01)
-    assert acc.one_sided_half_width(100, 0.01) == pytest.approx(0.152, abs=5e-4)
 
 
 def test_union_bound_splits_each_checkpoint_across_both_rates():

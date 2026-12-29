@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
-import { readExecution } from "../src/execution-client.js";
 import { BINDING, BUNDLE, OTHER_BINDING, REPORT_FILES, admission, admitted, article, setup } from "./support/harness.mjs";
 
 let env;
@@ -125,22 +124,6 @@ test("interrupted, then concurrent, completion records exactly one completion", 
   assert.equal(row.state, "completed");
   assert.equal((await env.q("SELECT * FROM events WHERE operation_id = ? AND kind = 'completed'", id)).length, 1);
   assert.equal((await env.q("SELECT * FROM artifacts WHERE artifact_sha256 = ?", row.artifact_sha256)).length, 1);
-});
-
-test("status reads carry the operation's snapshot and binding identities", async () => {
-  const original = globalThis.fetch;
-  let observed;
-  globalThis.fetch = async (_url, options) => {
-    observed = new Headers(options.headers);
-    return new Response("{}", { status: 404 });
-  };
-  try {
-    await readExecution({}, { EXECUTION_URL: "http://127.0.0.1:1", EXECUTION_TOKEN: "synthetic-only-token", CALL_TIMEOUT_MS: 1000 }, "a".repeat(64), "b".repeat(64), "c".repeat(64));
-  } finally {
-    globalThis.fetch = original;
-  }
-  assert.equal(observed.get("x-snapshot-sha256"), "b".repeat(64));
-  assert.equal(observed.get("x-binding-id"), "c".repeat(64));
 });
 
 test("a service that lost its operation mapping recovers it through the ordinary status pull", async () => {

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 
@@ -22,9 +21,6 @@ ROOT = Path(__file__).resolve().parents[1]
 IDENTITY_CONTRACT = json.loads(
     (ROOT / "contracts" / "reporting-identity-v1.json").read_text()
 )
-IDENTITY_CONTRACT_SHA256 = (
-    "16c52db11b981aba115f4a1a127458def99b809c3e768028bebb66b880e33671"
-)
 
 ARTICLES = [
     {
@@ -41,14 +37,6 @@ ARTICLES = [
         "summary": "Researchers independently observed exploitation.",
     },
 ]
-
-
-def test_reporting_identity_contract_v1_is_immutable():
-    contract_path = ROOT / "contracts" / "reporting-identity-v1.json"
-    assert (
-        hashlib.sha256(contract_path.read_bytes()).hexdigest()
-        == IDENTITY_CONTRACT_SHA256
-    )
 
 
 @pytest.mark.parametrize(

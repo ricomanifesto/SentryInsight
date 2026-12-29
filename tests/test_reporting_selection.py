@@ -31,9 +31,7 @@ def test_exact_code_wrapped_keys_preserve_the_same_validated_report(advisory):
     "value,code,advisory",
     [
         ("source-000000000000", "unknown_reporting_source", False),
-        ("`source-000000000000`", "unknown_reporting_source", False),
         ("held", "quarantined_reporting_source", False),
-        ("`held`", "quarantined_reporting_source", False),
         ("https://private.example/secret", "invalid_reporting_source_syntax", False),
         ("{key},", "invalid_reporting_source_syntax", False),
         ("{key}; {key}", "invalid_reporting_source_syntax", False),

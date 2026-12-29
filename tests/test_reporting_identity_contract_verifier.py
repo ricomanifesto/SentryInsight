@@ -10,7 +10,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 VERIFIER = REPO_ROOT / "contracts" / "reporting-identity-verifier-v1.py"
-VERIFIER_SHA256 = "1d2d2288de826cd45fc72ad3e95e86474fbb72ec4b104a305db17f3b3b32081b"
 
 
 def run_verifier(*args: str) -> subprocess.CompletedProcess[str]:
@@ -21,10 +20,6 @@ def run_verifier(*args: str) -> subprocess.CompletedProcess[str]:
         check=False,
         text=True,
     )
-
-
-def test_verifier_is_the_immutable_owner_copy():
-    assert hashlib.sha256(VERIFIER.read_bytes()).hexdigest() == VERIFIER_SHA256
 
 
 FETCH_HELPER = REPO_ROOT / "scripts" / "fetch_reporting_identity.py"

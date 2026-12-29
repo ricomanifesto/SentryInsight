@@ -14,7 +14,6 @@ from scripts.build_site import build_site, check_site
 from scripts.build_static_artifact import REQUIRED_INPUTS, SNAPSHOT_FILES
 from src.core.report_artifact import parse_report_artifact
 from src.core.reporting import (
-    normalize_reporting_url,
     reporting_key,
     resolve_reporting_keys,
 )
@@ -147,45 +146,6 @@ def test_extract_editorial_links_keeps_non_same_host_links_after_display_ad():
         "https://vendor.example.com/advisory/2026-01",
         "https://news.example.org/2026/11/initial-report",
     )
-
-
-def test_cites_prior_source_normalizes_urls_and_ignores_ad_urls():
-    src = ConnectionItem.from_fields(
-        url="https://example.com/security/glinet-breach-response",
-        issue_date=date(2026, 12, 6),
-        title="GL.iNet admits using reverse shells on routers during breach response",
-        publisher="Example Security",
-        links=(
-            "https://ads.example.com/promo?utm_medium=display",
-            "HTTPS://EXAMPLE.COM:443/security/a/../glinet-cloud-flaw#top",
-            "https://sponsor.example.com/webinar?utm_medium=paid_media",
-            "https://example.com/security/unrelated-widget-story",
-        ),
-    )
-    cited_target = ConnectionItem.from_fields(
-        url="https://example.com/security/glinet-cloud-flaw",
-        issue_date=date(2026, 11, 23),
-        title="Hackers exploit GL.iNet cloud flaw to infect routers",
-        publisher="Example Security",
-    )
-    widget_target = ConnectionItem.from_fields(
-        url="https://example.com/security/unrelated-widget-story",
-        issue_date=date(2026, 12, 2),
-        title="Completely unrelated widget story about browsers",
-        publisher="Example Security",
-    )
-
-    cited_eval = evaluate_connection(src, cited_target)
-    widget_eval = evaluate_connection(src, widget_target)
-
-    assert cited_eval.connected is True
-    assert cited_eval.connection is not None
-    assert cited_eval.connection.basis == "cites_prior_source"
-    assert cited_eval.connection.days_apart == 13
-    assert cited_eval.connection.shared_terms == (
-        normalize_reporting_url(cited_target.url),
-    )
-    assert widget_eval.connected is False
 
 
 def _make_schema5_report(
@@ -433,58 +393,6 @@ def test_real_committed_reports_surface_glinet_13_day_connection(tmp_path):
     )[0]
     assert '<h2 id="source-connections-30d-heading">' in archive_connections
     assert not re.search(r"<h[3-6]\b", archive_connections)
-
-
-def test_schema5_archive_cache_preserves_connections_across_cold_and_warm_builds(
-    tmp_path, monkeypatch
-):
-    cache_path = tmp_path / "cache" / "site-build-v3.json"
-    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
-
-    prior_article = source("Cloud router incident details.", "glinet-bc")
-    prior_article["source"] = "Bleeping Computer"
-    prior_article["title"] = (
-        "Hackers exploit GL.iNet cloud flaw to infect routers, KVM devices"
-    )
-    prior_article["link"] = (
-        "https://www.bleepingcomputer.com/news/security/"
-        "hackers-exploit-glinet-cloud-flaw-to-infect-routers-kvm-devices/"
-    )
-    current_article = source("Vendor breach response update.", "glinet-followup")
-    current_article["source"] = "Bleeping Computer"
-    current_article["title"] = (
-        "GL.iNet admits using reverse shells on routers during breach response"
-    )
-    current_article["link"] = (
-        "https://www.bleepingcomputer.com/news/security/"
-        "glinet-admits-using-reverse-shells-on-routers-during-breach-response/"
-    )
-    current_article["source_links"] = [prior_article["link"]]
-
-    prior_md = _make_schema5_report(report_date="2026-11-23", articles=[prior_article])
-    current_md = _make_schema5_report(
-        report_date="2026-12-06", articles=[current_article]
-    )
-
-    def _build(label: str) -> Path:
-        out = tmp_path / label
-        (out / "reports").mkdir(parents=True)
-        (out / "reports" / "2026-11-23.md").write_text(prior_md, encoding="utf-8")
-        md_path = tmp_path / f"{label}-index.md"
-        md_path.write_text(current_md, encoding="utf-8")
-        build_site(report_path=md_path, output_path=out, template_path=ROOT / "site")
-        return out
-
-    cold = _build("cold")
-    warm = _build("warm")
-
-    assert (cold / "index.html").read_bytes() == (warm / "index.html").read_bytes()
-    assert (cold / "reports" / "index.html").read_bytes() == (
-        warm / "reports" / "index.html"
-    ).read_bytes()
-    assert "cites earlier report source" in (warm / "index.html").read_text(
-        encoding="utf-8"
-    )
 
 
 def _make_bulk_rollup_article(

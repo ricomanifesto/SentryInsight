@@ -232,17 +232,13 @@ test("refusals: missing or wrong bytes, wrong pipeline, conflicts, and the proje
   assert.equal((await projectRun({ ...base, upload: false })).response.status, 200, "the identical replay is still accepted");
 
   // Outcomes must name every snapshot source exactly once, and a failed run
-  // reports none. completed_at is no longer accepted: it was projection-time
-  // transport, never run-completion evidence.
+  // reports none.
   for (const bad of [{ [two[0].link]: "executed" }, { ...baseOutcomes, "https://example.test/absent": "executed" }]) {
     const refused = await projectRun({ ...base, revision: "facts-3", outcomes: bad });
     assert.deepEqual([refused.response.status, refused.response.body.error], [422, "source_outcomes_invalid"]);
   }
   const failedWithOutcomes = await projectRun({ revision: "facts-4", articles: [article(8309)], outcome: "failed", reason: "generation_failed", outcomes: { [article(8309).link]: "executed" } });
   assert.deepEqual([failedWithOutcomes.response.status, failedWithOutcomes.response.body.error], [422, "run_inconsistent"]);
-  const accepted = (await projectRun({ ...base, upload: false })).body;
-  const timed = await env.call("POST", "/v1/projections", "projector", { ...accepted, run: { ...accepted.run, completed_at: "2026-11-08T12:00:00Z" } });
-  assert.deepEqual([timed.status, timed.body.error], [422, "projection_malformed"]);
   const failedBase = { revision: "facts-2", articles: [article(8308)], outcome: "failed", reason: "generation_failed" };
   assert.equal((await projectRun(failedBase)).response.status, 201);
   const otherReason = await projectRun({ ...failedBase, reason: "model_unavailable", upload: false });

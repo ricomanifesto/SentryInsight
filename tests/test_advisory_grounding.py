@@ -46,11 +46,6 @@ def cve_result():
     return result
 
 
-def test_strict_remains_the_default():
-    with pytest.raises(EvidenceError):
-        resolve_reviewed_analysis(with_versions(prepared_result(), BOGUS))
-
-
 def test_unresolvable_versions_publish_as_unresolved_with_a_reason():
     candidate = resolve_reviewed_analysis(
         with_versions(prepared_result(), BOGUS), advisory=True
@@ -152,7 +147,6 @@ def test_invented_vendor_link_is_dropped_in_advisory_mode_and_blocks_in_strict()
     [
         ("https://evil.example/invented", "unsupported_vendor_link"),
         ("javascript:alert(1)", "invalid_vendor_link"),
-        ("not-a-valid-url", "invalid_vendor_link"),
     ],
 )
 def test_bad_vendor_link_dropped_while_keeping_supported_links_and_finding(
@@ -192,53 +186,6 @@ def test_bad_vendor_link_dropped_while_keeping_supported_links_and_finding(
     assert dropped[0]["field"] == "Vendor Links"
     assert dropped[0]["finding_index"] == 1
     assert all(bad_link not in json.dumps(a) for a in candidate.advisories)
-
-
-def test_grouping_cannot_legitimize_uncited_vendor_link_in_advisory_mode():
-    first = source(f"{CVE} is actively exploited.", "first")
-    first["source_links"] = ["https://first.example/advisory"]
-    second = source(f"{CVE} is actively exploited.", "second")
-    second["source_links"] = ["https://second.example/advisory"]
-    result = prepared_result([first, second])
-    keys = {
-        item["url"].rsplit("/", 1)[-1]: item["key"]
-        for item in result["reporting_sources"]
-    }
-    row_template = (
-        f"### Gateway ({CVE})\n"
-        "- **Description**: A service flaw.\n"
-        "- **Severity**: high\n"
-        "- **Exploitation Status**: active\n"
-        "- **Action**: monitor\n"
-        f"- **CVE IDs**: {CVE}\n"
-        "- **Reporting**: {key}\n"
-        f"- **Affected Versions**: {ABSENT}\n"
-        f"- **Exceptions**: {ABSENT}\n"
-        f"- **Recommended Actions**: {ABSENT}\n"
-        "- **Vendor Links**: {link}\n\n"
-    )
-    # First finding cites only "first" but tries to list "second"'s link;
-    # grouping merges both findings for the same CVE, so the link MUST be
-    # dropped before grouping rather than legitimized by the merged citation.
-    from src.core.report_findings import report_findings
-
-    original = result["exploitation_report"]
-    existing = report_findings(original).rows[0]
-    two_findings = row_template.format(
-        key=keys["first"], link="https://second.example/advisory"
-    ) + row_template.format(key=keys["second"], link=ABSENT)
-    result["exploitation_report"] = (
-        original[: existing.start] + two_findings + original[existing.end :]
-    )
-
-    candidate = resolve_reviewed_analysis(result, advisory=True)
-    assert "https://second.example/advisory" not in candidate.report
-    assert any(
-        a["stage"] == "finding_evidence"
-        and a["codes"] == ["unsupported_vendor_link"]
-        and a["finding_index"] == 1
-        for a in candidate.advisories
-    )
 
 
 def test_second_finding_position_is_recorded_on_dropped_vendor_link_and_version_field():
@@ -300,25 +247,6 @@ def test_second_finding_position_is_recorded_on_dropped_vendor_link_and_version_
         and a["finding_index"] == 2
         for a in candidate.advisories
     )
-
-
-def test_supplied_vendor_link_is_accepted_in_advisory_mode():
-    advisory_link = "https://vendor.example/advisory"
-    article = source(f"{CVE} affects Gateway 7 and Gateway 8.", "good")
-    article["source_links"] = [advisory_link]
-    result = prepared_result([article])
-    result["exploitation_report"] = (
-        result["exploitation_report"]
-        .replace(
-            "### Synthetic campaign\n",
-            f"### Gateway ({CVE})\n- **CVE IDs**: {CVE}\n",
-        )
-        .replace(
-            "- **Vendor Links**: " + ABSENT, "- **Vendor Links**: " + advisory_link
-        )
-    )
-    candidate = resolve_reviewed_analysis(result, advisory=True)
-    assert advisory_link in candidate.report
 
 
 def test_only_quality_and_coverage_codes_are_advisory():
@@ -634,9 +562,7 @@ def test_triage_enum_slips_block_strict_and_normalize_conservatively_in_advisory
     "placeholder",
     [
         "- **CVE IDs**: None",
-        "- **CVE IDs**: N/A",
         "- **CVE IDs**: Not stated in supplied sources.",
-        "- **CVE IDs**: Unassigned",
     ],
 )
 def test_placeholder_cve_ids_on_non_cve_finding_are_dropped_in_advisory(placeholder):

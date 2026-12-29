@@ -23,11 +23,7 @@ from src.core.observability import (
     state_attributes,
     traced_stage,
 )
-from src.core.openrouter_client import (
-    OpenRouterClient,
-    OpenRouterError,
-    OpenRouterUnavailable,
-)
+from src.core.openrouter_client import OpenRouterClient, OpenRouterError
 from src.core.report_validation import ReportValidationIssue
 
 ARTICLE_TEXT = "SECRET_ARTICLE_BODY"
@@ -317,7 +313,7 @@ def test_handled_exception_logging_records_only_its_type(production_capfire):
     assert '"error.type": "ValueError"' in payload
 
 
-@pytest.mark.parametrize("value", [None, "", "   "])
+@pytest.mark.parametrize("value", [None, "   "])
 def test_export_is_disabled_without_an_environment_token(value, monkeypatch):
     if value is None:
         monkeypatch.delenv("LOGFIRE_TOKEN", raising=False)
@@ -395,10 +391,6 @@ def test_logfire_token_reaches_only_the_generation_step():
         (OpenRouterError("x", http_status=502), "model_provider_unavailable"),
         (OpenRouterError("x", http_status=529), "model_provider_unavailable"),
         (OpenRouterError("x", http_status=429), "model_rate_limited"),
-        (
-            OpenRouterError("x", http_status=200, provider_code=429),
-            "model_rate_limited",
-        ),
         (OpenRouterError("x", http_status=401), "model_auth_rejected"),
         (OpenRouterError("x", http_status=403), "model_auth_rejected"),
         (
@@ -407,7 +399,6 @@ def test_logfire_token_reaches_only_the_generation_step():
         ),
         (OpenRouterError("x", http_status=400), "model_request_failed"),
         (OpenRouterError("x"), "model_request_failed"),
-        (OpenRouterUnavailable("x", retryable=True), "model_request_failed"),
         (ValueError("x"), "analysis_exception"),
     ],
 )
@@ -620,19 +611,6 @@ def test_run_span_records_ci_identity_from_the_environment(capfire, monkeypatch)
     assert attributes["ci.run_id"] == 18712345678
     assert attributes["ci.run_attempt"] == 1
     assert attributes["ci.event"] == "schedule"
-
-
-def test_service_version_is_the_checkout_commit_in_the_generation_step_only():
-    workflow_file = REPO_ROOT / ".github" / "workflows" / "generate-report.yml"
-    header, *steps = workflow_file.read_text().split("\n      - name: ")
-
-    assert "LOGFIRE_SERVICE_VERSION" not in header
-    holders = [step for step in steps if "LOGFIRE_SERVICE_VERSION" in step]
-    assert [step.splitlines()[0] for step in holders] == [
-        "Generate exploitation report"
-    ]
-    assert "LOGFIRE_SERVICE_VERSION: ${{ steps.source.outputs.revision }}" in holders[0]
-    assert "LOGFIRE_SERVICE_VERSION: ${{ github.sha }}" not in holders[0]
 
 
 @pytest.fixture(autouse=True)

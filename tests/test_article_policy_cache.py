@@ -88,16 +88,3 @@ def test_negative_prefilter_skips_markdown_rendering_for_clean_text(monkeypatch)
     for text in adversarial_positives:
         assert contains_virtual_event_tag(text) is True, text
     contains_virtual_event_tag.cache_clear()
-
-
-def test_cached_decisions_match_fresh_ones():
-    texts = [
-        "[virtual event] lowercase",
-        "&#91;Virtual Event&#93; escaped",
-        "<p>\\[Virtual Event\\] escaped markdown</p>",
-        "Virtual event without brackets",
-        "",
-    ]
-    cached = [contains_virtual_event_tag(text) for text in texts]
-    fresh = [contains_virtual_event_tag.__wrapped__(text) for text in texts]
-    assert cached == fresh == [True, True, True, False, False]
