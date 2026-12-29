@@ -16,7 +16,7 @@ Callers receive values that cannot alias the cached copy.
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, Callable, Hashable, Iterator, TypeVar
+from typing import Any, Callable, Generator, Hashable, TypeVar
 
 T = TypeVar("T")
 
@@ -26,7 +26,7 @@ _ACTIVE: ContextVar[dict[Hashable, Any] | None] = ContextVar(
 
 
 @contextmanager
-def derivation_scope() -> Iterator[None]:
+def derivation_scope() -> Generator[None, None, None]:
     """Share derivations until the outermost scope exits; nested scopes reuse it."""
     if _ACTIVE.get() is not None:
         yield
