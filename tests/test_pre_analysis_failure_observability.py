@@ -456,6 +456,7 @@ def test_partition_content_spans_keeps_evidence_errors_uncached():
 # Measure the production path without line tracing. The five-second bound
 # and all cache, scope and evidence assertions still run under pytest-cov.
 @pytest.mark.no_cover
+@pytest.mark.wall_clock
 def test_multi_hundred_cve_opaque_table_scoping_is_fast_and_cache_stable():
     cve_count = 600
     article = _opaque_multi_cve_article(cve_count)

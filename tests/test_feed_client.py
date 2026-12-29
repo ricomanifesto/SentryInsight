@@ -524,6 +524,7 @@ def test_fetch_articles_does_not_retry_deterministic_4xx(status_code):
     assert sleeps == []
 
 
+@pytest.mark.wall_clock
 def test_enrichment_per_host_bulkhead_prevents_slow_host_from_starving_healthy_host(
     monkeypatch,
 ):
@@ -617,6 +618,7 @@ def test_enrichment_per_host_circuit_breaker_trips_on_429_and_consecutive_failur
         assert result[-1]["content"] == "Healthy body"
 
 
+@pytest.mark.wall_clock
 def test_enrichment_overall_deadline_cancels_stalled_tasks_and_keeps_fallbacks(
     monkeypatch,
 ):
