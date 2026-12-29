@@ -46,6 +46,20 @@ def _descriptor_payload(
     }
 
 
+def _head_revision(repo: Path = ROOT) -> str:
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def _live_payload(source_revision: object, *, site: str = "SentryInsight") -> dict:
+    return {"site": site, "kind": "release", "source_revision": source_revision}
+
+
 def _make_git_repo_with_admission(tmp_path: Path, records: list[dict]) -> Path:
     remote = tmp_path / "remote.git"
     repo = tmp_path / "repo"
@@ -199,7 +213,7 @@ def test_schedule_skips_when_live_digest_already_conclusively_completed(
     code = """
     const { runCli } = await import(process.argv[1]);
     const descriptor = process.argv[2];
-    let fetchedUrl = null;
+    const fetchedUrls = [];
     await runCli({
       argv: [
         '--event-name', 'schedule',
@@ -211,12 +225,17 @@ def test_schedule_skips_when_live_digest_already_conclusively_completed(
       env: process.env,
       now: () => new Date('2026-12-06T06:30:00.000Z'),
       fetchUrl: async (url) => {
-        fetchedUrl = url;
-        return { status: 200, body: Buffer.from(descriptor, 'utf8') };
+        fetchedUrls.push(url);
+        const body = fetchedUrls.length === 1 ? descriptor : process.argv[6];
+        return { status: 200, body: Buffer.from(body, 'utf8') };
       },
     });
-    if (fetchedUrl !== 'https://sentrydigest.ricomanifesto.com/_release/descriptor.json') {
-      throw new Error('Unexpected descriptor URL: ' + fetchedUrl);
+    const expectedUrls = [
+      'https://sentrydigest.ricomanifesto.com/_release/descriptor.json',
+      'https://sentryinsight.ricomanifesto.com/_release/descriptor.json',
+    ];
+    if (JSON.stringify(fetchedUrls) !== JSON.stringify(expectedUrls)) {
+      throw new Error('Unexpected descriptor URLs: ' + fetchedUrls);
     }
     """
     res = _run_node(
@@ -226,6 +245,7 @@ def test_schedule_skips_when_live_digest_already_conclusively_completed(
         str(repo),
         str(output),
         str(summary),
+        json.dumps(_live_payload(_head_revision(repo))),
         env={
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -244,6 +264,7 @@ def test_schedule_skips_when_live_digest_already_conclusively_completed(
         "digest_content_digest": DIGEST_A,
         "matched_admission_key": f"digest:{SOURCE_SHA}",
         "matched_outcome": outcome,
+        "live_source_revision": _head_revision(repo),
     }
     assert output.read_text() == "should_run=false\nreason=digest_already_completed\n"
     receipt = summary.read_text()
@@ -253,6 +274,7 @@ def test_schedule_skips_when_live_digest_already_conclusively_completed(
     assert DIGEST_A in receipt
     assert f"digest:{SOURCE_SHA}" in receipt
     assert outcome in receipt
+    assert _head_revision(repo) in receipt
     assert "`0` model tokens spent" in receipt
 
 
@@ -451,8 +473,10 @@ def test_schedule_fails_open_when_admission_state_unavailable():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
-@pytest.mark.parametrize("outcome", ["failed", "cancelled", ""])
-def test_schedule_runs_when_matching_completed_record_is_not_conclusive(outcome):
+@pytest.mark.parametrize(
+    "outcome", ["not-published", "retained", "failed", "cancelled", "future", ""]
+)
+def test_schedule_runs_when_matching_completed_record_is_not_skippable(outcome):
     code = """
     const { evaluateSchedulePreflight } = await import(process.argv[1]);
     const decision = await evaluateSchedulePreflight({
@@ -487,6 +511,443 @@ def test_schedule_runs_when_matching_completed_record_is_not_conclusive(outcome)
     decision = json.loads(res.stdout)
     assert decision["should_run"] is True
     assert decision["reason"] == "digest_unprocessed"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_schedule_skips_only_three_of_the_ledger_outcomes():
+    # Reads the kit's own set, so a new ledger outcome has to be classified here.
+    code = """
+    import { createRequire } from 'node:module';
+    const require = createRequire(import.meta.url);
+    const { CONCLUSIVE_OUTCOMES } = require(process.argv[2] + '/publication/kit/admission');
+    const { evaluateSchedulePreflight } = await import(process.argv[1]);
+    const decided = {};
+    for (const outcome of CONCLUSIVE_OUTCOMES) {
+      const decision = await evaluateSchedulePreflight({
+        eventName: 'schedule',
+        repoRoot: process.argv[2],
+        readAdmissionState: async () => ({
+          records: [
+            {
+              stage: 'completed',
+              admission_key: 'digest:' + '1'.repeat(40),
+              outcome,
+              digest_content_digest: 'a'.repeat(64),
+            },
+          ],
+        }),
+        fetchUrl: async (url) => ({
+          status: 200,
+          body: process.argv[url.includes('//sentryinsight.') ? 4 : 3],
+        }),
+      });
+      decided[outcome] = decision.should_run;
+    }
+    process.stdout.write(JSON.stringify(decided));
+    """
+    res = _run_node(
+        code,
+        SCRIPT.as_uri(),
+        str(ROOT),
+        json.dumps(_descriptor_payload()),
+        json.dumps(_live_payload(_head_revision())),
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert json.loads(res.stdout) == {
+        "published": False,
+        "unchanged": False,
+        "recovered": False,
+        "not-published": True,
+        "retained": True,
+    }
+
+
+def _release_record(stage: str, **fields) -> dict:
+    return {
+        "stage": stage,
+        "admission_key": f"digest:{SOURCE_SHA}",
+        "run_id": "101",
+        **fields,
+    }
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+@pytest.mark.parametrize(
+    "records,reason",
+    [
+        pytest.param([], "digest_unprocessed", id="no_record"),
+        pytest.param(
+            [
+                _release_record("admitted", digest_content_digest=DIGEST_A),
+                _release_record("invoked"),
+                _release_record("unresolved", outcome="failed"),
+            ],
+            "unresolved_invocation_present",
+            id="failed",
+        ),
+        pytest.param(
+            [
+                _release_record("admitted", digest_content_digest=DIGEST_A),
+                _release_record("invoked"),
+            ],
+            "unresolved_invocation_present",
+            id="running",
+        ),
+        pytest.param(
+            [
+                _release_record("admitted", digest_content_digest=DIGEST_A),
+                _release_record("abandoned", outcome="cancelled"),
+            ],
+            "digest_unprocessed",
+            id="abandoned",
+        ),
+        pytest.param(
+            [
+                _release_record(
+                    "completed", outcome="published", digest_content_digest=DIGEST_A
+                ),
+                _release_record("admitted", digest_content_digest=DIGEST_A),
+            ],
+            "digest_unprocessed",
+            id="admitted_again_after_publication",
+        ),
+        pytest.param(
+            [
+                _release_record(
+                    "completed", outcome="published", digest_content_digest=DIGEST_A
+                ),
+                _release_record(
+                    "completed", outcome="published", digest_content_digest=None
+                ),
+            ],
+            "digest_unprocessed",
+            id="malformed_latest_digest",
+        ),
+        pytest.param(
+            [_release_record("completed", digest_content_digest=DIGEST_A)],
+            "digest_unprocessed",
+            id="missing_outcome",
+        ),
+        pytest.param({"not": "a list"}, "admission_state_unavailable", id="malformed"),
+        pytest.param(None, "admission_state_unavailable", id="missing"),
+    ],
+)
+def test_schedule_runs_when_release_state_is_not_a_success(records, reason):
+    code = """
+    const { evaluateSchedulePreflight } = await import(process.argv[1]);
+    const decision = await evaluateSchedulePreflight({
+      eventName: 'schedule',
+      repoRoot: process.argv[2],
+      readAdmissionState: async () => ({ records: JSON.parse(process.argv[3]) }),
+      fetchUrl: async () => ({ status: 200, body: process.argv[4] }),
+    });
+    process.stdout.write(JSON.stringify(decision));
+    """
+    res = _run_node(
+        code,
+        SCRIPT.as_uri(),
+        str(ROOT),
+        json.dumps(records),
+        json.dumps(_descriptor_payload()),
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    decision = json.loads(res.stdout)
+    assert decision["should_run"] is True
+    assert decision["reason"] == reason
+
+
+def _decide_with_live_response(live_response: dict | None, repo: Path = ROOT) -> dict:
+    """Decide for a published release; a None response raises a fetch error."""
+    code = """
+    const { evaluateSchedulePreflight } = await import(process.argv[1]);
+    const live = JSON.parse(process.argv[4]);
+    const decision = await evaluateSchedulePreflight({
+      eventName: 'schedule',
+      repoRoot: process.argv[2],
+      readAdmissionState: async () => ({
+        records: [
+          {
+            stage: 'completed',
+            outcome: 'published',
+            digest_content_digest: 'a'.repeat(64),
+          },
+        ],
+      }),
+      fetchUrl: async (url) => {
+        if (!url.includes('//sentryinsight.')) {
+          return { status: 200, body: process.argv[3] };
+        }
+        if (live === null) throw new Error('network failed');
+        return live;
+      },
+    });
+    process.stdout.write(JSON.stringify(decision));
+    """
+    res = _run_node(
+        code,
+        SCRIPT.as_uri(),
+        str(repo),
+        json.dumps(_descriptor_payload()),
+        json.dumps(live_response),
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    return json.loads(res.stdout)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_schedule_skips_when_live_release_was_built_from_head():
+    decision = _decide_with_live_response(
+        {"status": 200, "body": json.dumps(_live_payload(_head_revision()))}
+    )
+    assert decision["should_run"] is False
+    assert decision["live_source_revision"] == _head_revision()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_schedule_runs_when_published_report_is_not_live():
+    decision = _decide_with_live_response(
+        {"status": 200, "body": json.dumps(_live_payload("f" * 40))}
+    )
+    assert decision["should_run"] is True
+    assert decision["reason"] == "live_release_not_current"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+@pytest.mark.parametrize(
+    "status,body",
+    [
+        pytest.param(404, _live_payload("HEAD"), id="http_404"),
+        pytest.param(200, "{bad json", id="malformed_json"),
+        pytest.param(200, [], id="not_an_object"),
+        pytest.param(200, {"site": "SentryInsight"}, id="missing_revision"),
+        pytest.param(200, _live_payload("abc123"), id="short_revision"),
+        pytest.param(200, _live_payload(None), id="null_revision"),
+        pytest.param(200, _live_payload("HEAD", site="SentryDigest"), id="wrong_site"),
+        pytest.param(None, None, id="fetch_error"),
+    ],
+)
+def test_schedule_runs_when_live_release_is_unavailable(status, body):
+    text = body if isinstance(body, str) else json.dumps(body)
+    response = {"status": status, "body": text.replace("HEAD", _head_revision())}
+    decision = _decide_with_live_response(response if status else None)
+    assert decision["should_run"] is True
+    assert decision["reason"] == "live_release_unavailable"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_schedule_runs_when_head_cannot_be_read(tmp_path):
+    (tmp_path / "publication").mkdir()
+    shutil.copy2(ROOT / "publication" / "site.json", tmp_path / "publication")
+    decision = _decide_with_live_response(
+        {"status": 200, "body": json.dumps(_live_payload(_head_revision()))}, tmp_path
+    )
+    assert decision["should_run"] is True
+
+
+# Runs defaultFetchUrl through the real https.request against a local TLS
+# server. A test cannot bind the public address the guard demands, so the wrapper
+# records what the production lookup answers, then redirects that same answer
+# shape to loopback for Node to connect to.
+TLS_HARNESS = """
+import fs from 'node:fs';
+import https from 'node:https';
+const { defaultFetchUrl, evaluateSchedulePreflight } = await import(process.argv[1]);
+const [, , repoRoot, tlsDir, descriptor, live] = process.argv;
+const cert = fs.readFileSync(tlsDir + '/cert.pem');
+const key = fs.readFileSync(tlsDir + '/key.pem');
+const url = 'https://sentrydigest.ricomanifesto.com/_release/descriptor.json';
+let hits = 0;
+let stallLive = false;
+const server = https.createServer({ cert, key }, (req, res) => {
+  hits += 1;
+  if (!req.headers.host.startsWith('sentryinsight.')) res.end(descriptor);
+  else if (!stallLive) res.end(live);
+});
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const loopback = { address: '127.0.0.1', family: 4 };
+
+async function fetchVia(
+  answers,
+  requestOptions = {},
+  { target = url, timeoutMs = 10_000 } = {},
+) {
+  const seen = { answers: [], resolutions: 0, hits: 0 };
+  const before = hits;
+  try {
+    const response = await defaultFetchUrl(target, {
+      timeoutMs,
+      lookupAll: async () => answers[seen.resolutions++],
+      requestImpl: (options, onResponse) =>
+        https.request(
+          {
+            ...options,
+            agent: false,
+            port: server.address().port,
+            ca: cert,
+            ...requestOptions,
+            lookup: (host, opts, cb) =>
+              options.lookup(host, opts, (err, answer, family) => {
+                seen.answers.push({ all: Boolean(opts.all), answer, family });
+                if (Array.isArray(answer)) cb(err, answer.map(() => loopback));
+                else cb(err, loopback.address, loopback.family);
+              }),
+          },
+          onResponse,
+        ),
+    });
+    seen.response = response;
+    seen.status = response.status;
+  } catch (error) {
+    seen.error = error.code ?? error.message;
+  }
+  seen.hits = hits - before;
+  return seen;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def tls_dir(tmp_path_factory):
+    directory = tmp_path_factory.mktemp("descriptor-tls")
+    subprocess.run(
+        [
+            *("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes"),
+            *("-days", "2", "-subj", "/CN=sentrydigest.ricomanifesto.com"),
+            *("-addext", "subjectAltName=DNS:*.ricomanifesto.com"),
+            *("-keyout", str(directory / "key.pem")),
+            *("-out", str(directory / "cert.pem")),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return directory
+
+
+def _run_tls(tls_dir: Path, code: str) -> dict | list:
+    res = _run_node(
+        TLS_HARNESS + code + "\nserver.close();",
+        SCRIPT.as_uri(),
+        str(ROOT),
+        str(tls_dir),
+        json.dumps(_descriptor_payload()),
+        json.dumps(_live_payload(_head_revision())),
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    return json.loads(res.stdout)
+
+
+PUBLIC_V4 = {"address": "93.184.216.34", "family": 4}
+PUBLIC_V6 = {"address": "2606:2800:220:1:248:1893:25c8:1946", "family": 6}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+@pytest.mark.parametrize("all_addresses", [True, False])
+@pytest.mark.parametrize(
+    "vetted",
+    [[PUBLIC_V4], [PUBLIC_V6], [PUBLIC_V6, PUBLIC_V4]],
+    ids=["ipv4", "ipv6", "dual"],
+)
+def test_descriptor_fetch_over_https_connects_only_to_vetted_addresses(
+    tls_dir, vetted, all_addresses
+):
+    # A second resolution would answer with a private address: the fetch must
+    # resolve once and keep the addresses it checked.
+    rebound = [{"address": "127.0.0.1", "family": 4}]
+    seen = _run_tls(
+        tls_dir,
+        f"""
+        const seen = await fetchVia(
+          {json.dumps([vetted, rebound])},
+          {{ autoSelectFamily: {json.dumps(all_addresses)} }},
+        );
+        delete seen.response;
+        process.stdout.write(JSON.stringify(seen));
+        """,
+    )
+    expected = (
+        {"all": True, "answer": vetted}
+        if all_addresses
+        else {
+            "all": False,
+            "answer": vetted[0]["address"],
+            "family": vetted[0]["family"],
+        }
+    )
+    assert seen == {"answers": [expected], "resolutions": 1, "hits": 1, "status": 200}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_descriptor_fetch_over_https_refuses_unvetted_peers(tls_dir):
+    private_v4 = {"address": "10.0.0.8", "family": 4}
+    private_v6 = {"address": "fd00::8", "family": 6}
+    refused = _run_tls(
+        tls_dir,
+        f"""
+        const results = [];
+        for (const answer of {json.dumps([
+            [private_v4],
+            [private_v6],
+            [PUBLIC_V4, private_v4],
+            [PUBLIC_V6, private_v6],
+        ])}) {{
+          results.push(await fetchVia([answer]));
+        }}
+        results.push(await fetchVia([[{json.dumps(PUBLIC_V4)}]], {{ ca: [] }}));
+        process.stdout.write(JSON.stringify(results));
+        """,
+    )
+    untrusted_certificate = refused.pop()
+    assert refused == [
+        {
+            "answers": [],
+            "resolutions": 1,
+            "hits": 0,
+            "error": "descriptor host resolved to a non-public address",
+        }
+    ] * len(refused)
+    assert untrusted_certificate["hits"] == 0
+    assert untrusted_certificate["error"] == "DEPTH_ZERO_SELF_SIGNED_CERT"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_schedule_decides_from_descriptors_fetched_over_https(tls_dir):
+    decisions = _run_tls(
+        tls_dir,
+        f"""
+        const decisions = {{}};
+        for (const outcome of ['published', 'not-published', 'stalled']) {{
+          stallLive = outcome === 'stalled';
+          const decision = await evaluateSchedulePreflight({{
+            eventName: 'schedule',
+            repoRoot,
+            readAdmissionState: async () => ({{
+              records: [
+                {{
+                  stage: 'completed',
+                  outcome: stallLive ? 'published' : outcome,
+                  digest_content_digest: {json.dumps(DIGEST_A)},
+                }},
+              ],
+            }}),
+            fetchUrl: async (target) => {{
+              const seen = await fetchVia([[{json.dumps(PUBLIC_V4)}]], {{}}, {{
+                target,
+                timeoutMs: stallLive ? 1_000 : 10_000,
+              }});
+              if (seen.error) throw new Error(seen.error);
+              return seen.response;
+            }},
+          }});
+          decisions[outcome] = [decision.should_run, decision.reason];
+        }}
+        process.stdout.write(JSON.stringify(decisions));
+        """,
+    )
+    assert decisions == {
+        "published": [False, "digest_already_completed"],
+        "not-published": [True, "digest_unprocessed"],
+        "stalled": [True, "live_release_unavailable"],
+    }
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required")

@@ -66,6 +66,26 @@ def test_reporting_identity_matches_the_versioned_cross_product_contract(vector)
 def test_reporting_identity_rejects_every_contract_rejection(vector):
     with pytest.raises(ReportingGroundingError):
         normalize_reporting_url(vector["input"])
+    # A rejection is not remembered as a result.
+    with pytest.raises(ReportingGroundingError):
+        normalize_reporting_url(vector["input"])
+
+
+def test_repeated_reporting_urls_are_normalized_once(monkeypatch):
+    from src.core import reporting
+
+    encoded = []
+    encode = reporting.idna.encode
+
+    def counting_encode(host, **options):
+        encoded.append(host)
+        return encode(host, **options)
+
+    monkeypatch.setattr(reporting.idna, "encode", counting_encode)
+    url = "https://normalize-once.example/a/../b?q=1#part"
+    results = {normalize_reporting_url(value) for value in (url, f" {url} ", url)}
+    assert results == {"https://normalize-once.example/b?q=1"}
+    assert encoded == ["normalize-once.example"]
 
 
 def _v2_report(reporting: str) -> str:

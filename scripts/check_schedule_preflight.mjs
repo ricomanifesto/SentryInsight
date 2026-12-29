@@ -7,9 +7,12 @@
  *
  * For schedule events, reads the canonical publication-admission log via
  * publication/kit/admission and compares the live SentryDigest release
- * descriptor's digest_content_digest against the latest conclusively completed
- * admission record. Any error or unresolved invocation fails open so backup
- * coverage is never silently lost.
+ * descriptor's digest_content_digest against the latest admission record that
+ * names a digest. Generation is skipped only when that record completed with a
+ * skippable outcome and SentryInsight's own live release was built from the
+ * checked-out commit. The ledger records an outcome when the report is pushed,
+ * before validation and publication, so it does not show that a report is live.
+ * Any other outcome, read error or unresolved invocation lets generation run.
  */
 
 import dns from "node:dns/promises";
@@ -21,13 +24,18 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
-const { CONCLUSIVE_OUTCOMES, createAdmission } = require("../publication/kit/admission");
+const { createAdmission } = require("../publication/kit/admission");
 const { readSiteConfig } = require("../publication/kit/config");
+const { createGit } = require("../publication/kit/git");
 const { urlFor } = require("../publication/kit/proof");
-const { LAYOUT, SHA256 } = require("../publication/kit/release");
+const { LAYOUT, SHA1, SHA256 } = require("../publication/kit/release");
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
 export const MAX_DESCRIPTOR_BYTES = 256 * 1024;
+
+// Narrower than the kit's conclusive outcomes: a rejected ("not-published") or
+// "retained" generation settles its admission but still needs the backup run.
+const SKIPPABLE_OUTCOMES = new Set(["published", "unchanged", "recovered"]);
 
 export const KEY_STAGES = new Set([
   "admitted",
@@ -208,8 +216,11 @@ export async function defaultFetchUrl(
           Accept: "application/json",
           "User-Agent": "SentryInsight-Schedule-Preflight/1",
         },
-        lookup: (_host, _opts, cb) => {
-          cb(null, pinned.address, pinned.family);
+        // Answer only from the addresses vetted above. Node asks for the whole
+        // list (`all`) when it may try more than one address family.
+        lookup: (_host, opts, cb) => {
+          if (opts.all) cb(null, resolved);
+          else cb(null, pinned.address, pinned.family);
         },
       },
       (res) => {
@@ -262,7 +273,7 @@ export function latestByKey(records) {
   return latest;
 }
 
-export function parseLiveDigestDescriptor(response) {
+function parseDescriptorObject(response) {
   if (!response || response.status !== 200) {
     return null;
   }
@@ -280,6 +291,14 @@ export function parseLiveDigestDescriptor(response) {
     return null;
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  return parsed;
+}
+
+export function parseLiveDigestDescriptor(response) {
+  const parsed = parseDescriptorObject(response);
+  if (!parsed) {
     return null;
   }
   if (parsed.site !== "SentryDigest" || parsed.kind !== "release") {
@@ -302,6 +321,41 @@ export function parseLiveDigestDescriptor(response) {
     release_key: parsed.release_key,
     digest_content_digest: identity.digest_content_digest,
   };
+}
+
+function findSkippableRelease(records, digest) {
+  const lastRelease = records.findLast(
+    (record) =>
+      record &&
+      typeof record === "object" &&
+      (record.stage === "admitted" || record.stage === "completed") &&
+      record.digest_content_digest !== undefined,
+  );
+  return lastRelease?.stage === "completed" &&
+    lastRelease.digest_content_digest === digest &&
+    SKIPPABLE_OUTCOMES.has(lastRelease.outcome)
+    ? lastRelease
+    : null;
+}
+
+async function readLiveSourceRevision(siteConfig, fetchUrl) {
+  try {
+    const url = urlFor(siteConfig.origins[siteConfig.site].production, LAYOUT.descriptor);
+    const parsed = parseDescriptorObject(await fetchUrl(url));
+    return parsed?.site === siteConfig.site && SHA1.test(parsed.source_revision)
+      ? parsed.source_revision
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function readHeadRevision(repoRoot, gitEnv) {
+  try {
+    return createGit(repoRoot, { env: gitEnv }).run(["rev-parse", "HEAD"]).trim();
+  } catch {
+    return null;
+  }
 }
 
 export async function evaluateSchedulePreflight({
@@ -389,21 +443,18 @@ export async function evaluateSchedulePreflight({
     };
   }
 
-  const lastCompleted = records.findLast(
-    (record) =>
-      record &&
-      typeof record === "object" &&
-      record.stage === "completed" &&
-      typeof record.digest_content_digest === "string" &&
-      record.digest_content_digest.length > 0,
-  );
-
-  if (
-    lastCompleted &&
-    lastCompleted.digest_content_digest === descriptor.digest_content_digest &&
-    typeof lastCompleted.outcome === "string" &&
-    CONCLUSIVE_OUTCOMES.has(lastCompleted.outcome)
-  ) {
+  const matched = findSkippableRelease(records, descriptor.digest_content_digest);
+  if (matched) {
+    const liveRevision = await readLiveSourceRevision(siteConfig, fetchUrl);
+    if (!liveRevision || liveRevision !== readHeadRevision(repoRoot, gitEnv)) {
+      return {
+        ...base,
+        should_run: true,
+        reason: liveRevision ? "live_release_not_current" : "live_release_unavailable",
+        release_key: descriptor.release_key,
+        digest_content_digest: descriptor.digest_content_digest,
+      };
+    }
     return {
       ...base,
       should_run: false,
@@ -411,10 +462,9 @@ export async function evaluateSchedulePreflight({
       release_key: descriptor.release_key,
       digest_content_digest: descriptor.digest_content_digest,
       matched_admission_key:
-        typeof lastCompleted.admission_key === "string"
-          ? lastCompleted.admission_key
-          : "",
-      matched_outcome: lastCompleted.outcome,
+        typeof matched.admission_key === "string" ? matched.admission_key : "",
+      matched_outcome: matched.outcome,
+      live_source_revision: liveRevision,
     };
   }
 
@@ -431,7 +481,7 @@ export function formatStepSummaryReceipt(decision) {
   return [
     "## Scheduled backup preflight",
     "",
-    "Skipped report generation (`0` model tokens spent): the current SentryDigest production release has already been conclusively processed.",
+    "Skipped report generation (`0` model tokens spent): the current SentryDigest production release has already been processed and SentryInsight serves the current commit.",
     "",
     `- **Checked at (UTC):** \`${decision.checked_at}\``,
     `- **Decision:** \`should_run=false\` (\`${decision.reason}\`)`,
@@ -439,6 +489,7 @@ export function formatStepSummaryReceipt(decision) {
     `- **Digest content digest:** \`${decision.digest_content_digest}\``,
     `- **Matched admission key:** \`${decision.matched_admission_key}\``,
     `- **Matched outcome:** \`${decision.matched_outcome}\``,
+    `- **Live source revision:** \`${decision.live_source_revision}\``,
     "",
   ].join("\n");
 }
