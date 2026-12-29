@@ -612,6 +612,15 @@
       "at": "2026-12-29T09:54:38.036Z",
       "run_id": "52495357654",
       "stage": "readmitted"
+    },
+    {
+      "admission_key": "run:52495357654",
+      "at": "2026-12-29T09:54:40.432Z",
+      "binding": "none",
+      "event": "workflow_dispatch",
+      "run_attempt": "1",
+      "run_id": "52495357654",
+      "stage": "admitted"
     }
   ],
   "schema_version": 2,
