@@ -8,12 +8,14 @@ import sys
 import tempfile
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from scripts.build_static_artifact import (
     DEPLOY_CONFIG,
+    BuildResult,
     StaticArtifactError,
     build_static_artifact,
     check_public_tree,
@@ -151,6 +153,30 @@ def fixture(template: Path) -> Iterator[Fixture]:
         yield Fixture(Path(temp_dir), template)
 
 
+@pytest.fixture(scope="module")
+def first_build(template: Path) -> Iterator[tuple[Fixture, BuildResult]]:
+    """One real build of the unchanged fixture revision; tests only copy it."""
+    with tempfile.TemporaryDirectory(prefix="insight-artifact-first-") as temp_dir:
+        builder = Fixture(Path(temp_dir), template)
+        yield builder, builder.build()
+
+
+@pytest.fixture
+def accepted(fixture: Fixture, first_build: tuple[Fixture, BuildResult]) -> BuildResult:
+    """Start the test's own store and receipts from the accepted first build."""
+    builder, result = first_build
+    assert result.source_revision == fixture.revision
+    shutil.copytree(builder.output, fixture.output)
+    shutil.copytree(builder.receipts, fixture.receipts)
+    store, receipts = fixture.output.resolve(), fixture.receipts.resolve()
+    return replace(
+        result,
+        artifact_dir=store / result.build_dir / "artifact",
+        deploy_dir=store / result.build_dir / "deploy",
+        receipt_path=receipts / result.receipt_path.name,
+    )
+
+
 def _current_digest(fixture: Fixture) -> str:
     return read_current_build(fixture.output).inventory_digest
 
@@ -196,8 +222,8 @@ def test_rebuild_into_another_store_is_byte_identical(fixture):
     assert repeat.build_dir == first.build_dir
 
 
-def test_deploy_layout_carries_only_version_and_artifact_bytes(fixture):
-    result = fixture.build()
+def test_deploy_layout_carries_only_version_and_artifact_bytes(fixture, accepted):
+    result = accepted
     output_dir = result.deploy_dir / ".vercel" / "output"
 
     assert DEPLOY_CONFIG == {"version": 3}
@@ -278,8 +304,7 @@ def test_untracked_and_private_files_never_enter_the_artifact(fixture):
     assert "linked.png" not in names
 
 
-def test_input_drift_fails_and_keeps_the_last_good_build(fixture):
-    accepted = fixture.build()
+def test_input_drift_fails_and_keeps_the_last_good_build(fixture, accepted):
     before = _snapshot(fixture.output)
     report = fixture.newest_report()
     report.write_text(report.read_text() + "\nLocal edit.\n")
@@ -302,8 +327,7 @@ def test_staged_input_change_fails_even_when_the_worktree_matches(fixture):
         fixture.build()
 
 
-def test_missing_input_fails_and_keeps_the_last_good_build(fixture):
-    fixture.build()
+def test_missing_input_fails_and_keeps_the_last_good_build(fixture, accepted):
     before = _snapshot(fixture.output)
     (fixture.source / "site" / "report.html").unlink()
 
@@ -321,8 +345,9 @@ def test_tracked_symlink_input_is_refused(fixture):
         fixture.build(revision=revision)
 
 
-def test_packager_failure_on_malformed_report_keeps_the_last_good_build(fixture):
-    accepted = fixture.build()
+def test_packager_failure_on_malformed_report_keeps_the_last_good_build(
+    fixture, accepted
+):
     before = _snapshot(fixture.output)
     (fixture.source / "reports" / "2099-01-01.md").write_text("not a report\n")
     revision = fixture.commit("malformed report", "reports/2099-01-01.md")
@@ -335,8 +360,7 @@ def test_packager_failure_on_malformed_report_keeps_the_last_good_build(fixture)
 
 
 @pytest.mark.parametrize("hook", ["before_promote", "before_pointer_swap"])
-def test_promotion_failure_keeps_the_accepted_build(fixture, hook):
-    accepted = fixture.build()
+def test_promotion_failure_keeps_the_accepted_build(fixture, accepted, hook):
     before = _snapshot(fixture.output / accepted.build_dir)
     revision = fixture.revise_template("/* revised */")
 
@@ -371,8 +395,9 @@ def _child_build(fixture: Fixture, revision: str, hook: str, body: str):
     return subprocess.Popen([sys.executable, "-B", "-c", script], env=GIT_ENV)
 
 
-def test_interrupted_promotion_blocks_until_the_stale_lock_is_cleared(fixture):
-    accepted = fixture.build()
+def test_interrupted_promotion_blocks_until_the_stale_lock_is_cleared(
+    fixture, accepted
+):
     before = _snapshot(fixture.output / accepted.build_dir)
     revision = fixture.revise_template("/* interrupted */")
 
@@ -491,9 +516,8 @@ def test_unsafe_outputs_and_revisions_are_refused(fixture):
     ],
 )
 def test_invalid_committed_content_fails_and_keeps_the_accepted_build(
-    fixture, relative_path, change, expected
+    fixture, accepted, relative_path, change, expected
 ):
-    accepted = fixture.build()
     before = _snapshot(fixture.output)
     target = fixture.source / relative_path
     target.write_text(change(target.read_text()))
@@ -505,8 +529,8 @@ def test_invalid_committed_content_fails_and_keeps_the_accepted_build(
     assert _current_digest(fixture) == accepted.inventory_digest
 
 
-def test_report_validation_runs_before_packaging(fixture):
-    receipt = json.loads(fixture.build().receipt_path.read_text())
+def test_report_validation_runs_before_packaging(accepted):
+    receipt = json.loads(accepted.receipt_path.read_text())
     commands = [" ".join(command["argv"]) for command in receipt["commands"]]
 
     validation = [i for i, cmd in enumerate(commands) if "validate_report.py" in cmd]
@@ -515,8 +539,8 @@ def test_report_validation_runs_before_packaging(fixture):
     assert validation[0] < packaging[0]
 
 
-def test_tracked_docs_file_is_excluded_from_static_artifact(fixture):
-    baseline = fixture.build()
+def test_tracked_docs_file_is_excluded_from_static_artifact(fixture, accepted):
+    baseline = accepted
     doc_target = fixture.source / "docs" / "grounding-and-triage.md"
     doc_target.parent.mkdir(parents=True, exist_ok=True)
     doc_target.write_text("# Grounding and Triage Reference\n", encoding="utf-8")
@@ -531,10 +555,10 @@ def test_tracked_docs_file_is_excluded_from_static_artifact(fixture):
     assert not (result.deploy_dir / ".vercel" / "output" / "static" / "docs").exists()
 
 
-def test_llms_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path):
+def test_llms_txt_is_packaged_and_validated_in_static_artifact(accepted, tmp_path):
     from scripts.build_static_artifact import _check_content_syntax
 
-    result = fixture.build()
+    result = accepted
     llms_path = result.artifact_dir / "llms.txt"
     assert llms_path.is_file()
     llms_text = llms_path.read_text(encoding="utf-8")
@@ -581,10 +605,10 @@ def test_llms_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path
             )
 
 
-def test_robots_txt_is_packaged_and_validated_in_static_artifact(fixture, tmp_path):
+def test_robots_txt_is_packaged_and_validated_in_static_artifact(accepted, tmp_path):
     from scripts.build_static_artifact import _check_content_syntax
 
-    result = fixture.build()
+    result = accepted
     robots_path = result.artifact_dir / "robots.txt"
     assert robots_path.is_file()
     expected_robots = (
@@ -741,11 +765,11 @@ def test_robots_txt_validator_rejects_malformed_or_disallowing_inputs(
 
 
 def test_only_verified_edition_pairs_have_a_separate_bounded_budget(
-    fixture, monkeypatch
+    fixture, accepted, monkeypatch
 ):
     from scripts.build_static_artifact import DEFAULT_LIMITS
 
-    result = fixture.build()
+    result = accepted
     receipt = json.loads(result.receipt_path.read_text())
     retained = sum(
         row["bytes"]
