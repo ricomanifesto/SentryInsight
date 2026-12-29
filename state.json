@@ -651,6 +651,14 @@
       "run_id": "52495357654",
       "stage": "request_finished",
       "token": "1bd11342d964633b4656b39595983a2b"
+    },
+    {
+      "admission_key": "run:52495357654",
+      "at": "2026-12-29T10:00:04.304Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "52495357654",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
