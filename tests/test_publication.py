@@ -2,10 +2,12 @@
 static-builder inputs, the publisher workflow and generation admission."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -199,17 +201,35 @@ def test_static_builder_snapshots_the_public_site_configuration():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
-def test_shared_publication_kit():
-    test_dir = ROOT / "publication" / "test"
-    tests = sorted(str(path) for path in test_dir.glob("*.test.js"))
-    result = subprocess.run(
-        ["node", "--test", "--test-concurrency=1", *tests],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-2000:]
+def test_shared_publication_kit(tmp_path):
+    """Run every kit test file at the same time, each with its own temp directory.
+
+    One file compares the temp directory listing before and after an operation,
+    so files that share a temp directory cannot overlap.
+    """
+
+    def run(test_file: Path) -> subprocess.CompletedProcess[str]:
+        temp_dir = tmp_path / test_file.stem
+        temp_dir.mkdir()
+        return subprocess.run(
+            ["node", "--test", "--test-concurrency=1", str(test_file)],
+            cwd=ROOT,
+            env={**os.environ, "TMPDIR": str(temp_dir)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    tests = sorted((ROOT / "publication" / "test").glob("*.test.js"))
+    assert tests
+    with ThreadPoolExecutor(max_workers=len(tests)) as pool:
+        results = list(pool.map(run, tests))
+    failures = [
+        f"{test.name}\n{result.stdout[-4000:]}{result.stderr[-2000:]}"
+        for test, result in zip(tests, results, strict=True)
+        if result.returncode != 0
+    ]
+    assert not failures, "\n\n".join(failures)
 
 
 def test_publisher_runs_after_validation_or_through_the_manual_gate():
