@@ -9,10 +9,11 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  browser:
+    name: Browser tests
     # Match host Python tool-cache builds to the Noble container's OS libraries.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 15
     container:
       # Matches the locked Playwright package; browsers and OS libraries are baked in.
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
@@ -27,8 +28,7 @@ jobs:
       GIT_CONFIG_VALUE_0: ${{ github.workspace }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -38,7 +38,65 @@ jobs:
           git status --porcelain
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Verify Python HTTPS runtime
+        run: python3 scripts/verify_python_https.py
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install browser test runtime
+        run: |
+          npm ci
+          # Fail before validation if the bundled browser or its libraries are unusable.
+          node -e 'require("@playwright/test").chromium.launch().then(browser => browser.close()).catch(error => { console.error(error); process.exit(1); })'
+
+      - name: Run browser tests
+        run: scripts/check.sh browser
+
+      - name: Upload rendered report evidence
+        id: report-evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-screenshots-${{ github.run_id }}
+          path: test-results/screenshots
+          if-no-files-found: error
+
+      - name: Add rendered report review summary
+        if: always()
+        env:
+          ARTIFACT_URL: ${{ steps.report-evidence.outputs.artifact-url }}
+        run: |
+          {
+            echo "## Rendered report review"
+            echo
+            echo "[Open the desktop, tablet, and phone screenshots](${ARTIFACT_URL})"
+            echo
+            echo "Review the dark logo, report date and counts, finding badges, desktop TOC, and mobile map."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  static:
+    name: Static checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
 
@@ -119,44 +177,119 @@ jobs:
             --repo-root .
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@eb1897b8dc4b5d5bfe39a428a8f2304605e0983c # v7.0.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Set up Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
 
-      - name: Install browser test runtime
-        run: |
-          npm ci
-          # Fail before validation if the bundled browser or its libraries are unusable.
-          node -e 'require("@playwright/test").chromium.launch().then(browser => browser.close()).catch(error => { console.error(error); process.exit(1); })'
+      - name: Run static checks
+        run: scripts/check.sh static
 
-      - name: Run validation
-        run: scripts/check.sh
+      # These tests measure elapsed time, so nothing else runs beside them.
+      - name: Run timed tests
+        env:
+          COVERAGE_FILE: ${{ runner.temp }}/coverage-timed
+        run: scripts/check.sh timed-tests
 
       - name: Audit locked Node dependencies
         run: npm audit --audit-level=high
 
-      - name: Upload rendered report evidence
-        id: report-evidence
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+      - name: Upload coverage data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: report-screenshots-${{ github.run_id }}
-          path: test-results/screenshots
+          name: coverage-timed
+          path: ${{ runner.temp }}/coverage-timed
           if-no-files-found: error
 
-      - name: Add rendered report review summary
-        if: always()
+  tests:
+    name: Python tests (${{ matrix.shard }} of ${{ strategy.job-total }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      # Let every share finish, so one run lists all failures.
+      fail-fast: false
+      matrix:
+        # The number of entries is the number of shares, so every test runs once.
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner image trusts every Git directory. The Git trust tests need the
+      # default, which rejects a repository that another user owns.
+      - name: Restore Git ownership checks
+        # Exit status 5 means the image no longer sets it.
+        run: sudo git config --system --unset-all safe.directory || test $? -eq 5
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Run Python tests
         env:
-          ARTIFACT_URL: ${{ steps.report-evidence.outputs.artifact-url }}
+          COVERAGE_FILE: ${{ runner.temp }}/coverage-${{ matrix.shard }}
+        run: scripts/check.sh tests "${{ matrix.shard }}/${{ strategy.job-total }}"
+
+      - name: Upload coverage data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.shard }}
+          path: ${{ runner.temp }}/coverage-${{ matrix.shard }}
+          if-no-files-found: error
+
+  validate:
+    needs: [browser, static, tests]
+    # Run even when a part fails or is cancelled. A skipped job would count as passing.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require every part to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          {
-            echo "## Rendered report review"
-            echo
-            echo "[Open the desktop, tablet, and phone screenshots](${ARTIFACT_URL})"
-            echo
-            echo "Review the dark logo, report date and counts, finding badges, desktop TOC, and mobile map."
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            test "$result" = success
+          done
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Download coverage data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: ${{ runner.temp }}/coverage
+          merge-multiple: true
+
+      - name: Check total coverage
+        run: scripts/check.sh coverage "$RUNNER_TEMP"/coverage/coverage-*

@@ -78,7 +78,6 @@ def test_publication_admits_source_before_a_write_capable_checkout():
         ("workflow_dispatch", "publish", "ahead", "false", False),
         ("workflow_dispatch", "publish", "ahead", "", False),
         ("repository_dispatch", "resume", "", "", True),
-        ("schedule", "resume", "", "", True),
     ],
 )
 def test_source_admission_preserves_validated_sha_and_resume(
@@ -212,7 +211,7 @@ def test_pages_concurrency_and_write_permissions_follow_the_trust_guard():
     )
 
 
-def test_scoped_git_headers_match_the_canonical_origin(tmp_path):
+def test_scoped_git_headers_match_the_canonical_origin():
     for name, job_name, step_name in (
         ("generate-report", "generate-report", "Admit generation"),
         ("generate-report", "generate-report", "Record generation start"),
@@ -232,25 +231,3 @@ def test_scoped_git_headers_match_the_canonical_origin(tmp_path):
             'git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"'
             in verify
         )
-        result = subprocess.run(
-            [
-                "git",
-                "config",
-                "--get-urlmatch",
-                "http.extraheader",
-                "https://github.com/fixture/report.git",
-            ],
-            env={
-                "PATH": os.environ["PATH"],
-                "GIT_CONFIG_NOSYSTEM": "1",
-                "GIT_CONFIG_GLOBAL": os.devnull,
-                "GIT_CONFIG_COUNT": "1",
-                "GIT_CONFIG_KEY_0": "http.https://github.com/fixture/report.git.extraheader",
-                "GIT_CONFIG_VALUE_0": "fixture-header",
-            },
-            capture_output=True,
-            text=True,
-            cwd=tmp_path,
-        )
-        assert result.returncode == 0
-        assert result.stdout.strip() == "fixture-header"

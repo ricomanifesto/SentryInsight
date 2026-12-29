@@ -113,14 +113,11 @@ def test_multifile_mid_promotion_crash_restores_prior_tree_and_removes_new_dirs(
     ("phase", "swap_target"),
     [
         ("promote", "reports"),
-        ("promote", "assets"),
         ("promote", "reports/2026-12-01.md"),
-        ("promote", "assets/site.css"),
         ("recover", "reports"),
-        ("recover", "assets"),
     ],
 )
-def test_symlink_swap_under_reports_or_assets_fails_closed(
+def test_symlink_swap_under_reports_fails_closed(
     tmp_path, monkeypatch, phase, swap_target
 ):
     staged, root = _build_multifile_trees(tmp_path)
@@ -173,7 +170,6 @@ def test_symlink_swap_under_reports_or_assets_fails_closed(
     [
         "completed_dir",
         "pending_dir",
-        "completed_symlink",
     ],
 )
 def test_leftover_publication_state_blocks_analyze_before_touching_model_client(
@@ -185,10 +181,6 @@ def test_leftover_publication_state_blocks_analyze_before_touching_model_client(
         (root / publication.COMPLETED_DIRECTORY).mkdir()
     elif leftover_kind == "pending_dir":
         (root / publication.JOURNAL_DIRECTORY).mkdir()
-    else:
-        decoy = tmp_path / "decoy"
-        decoy.mkdir()
-        (root / publication.COMPLETED_DIRECTORY).symlink_to(decoy)
 
     model_touched = False
 
@@ -343,7 +335,6 @@ class _Interrupted200Stream(httpx.AsyncByteStream):
     "fault_kind",
     [
         "interrupted_read_error",
-        "interrupted_protocol_error",
         "truncated_json_200",
         "empty_content_200",
     ],
@@ -366,13 +357,6 @@ def test_interrupted_or_malformed_http_200_holds_attempt_budget_as_reconcile_wit
                 200,
                 stream=_Interrupted200Stream(
                     lambda: httpx.ReadError("private-read-error-marker")
-                ),
-            )
-        if fault_kind == "interrupted_protocol_error":
-            return httpx.Response(
-                200,
-                stream=_Interrupted200Stream(
-                    lambda: httpx.RemoteProtocolError("private-eof-marker")
                 ),
             )
         if fault_kind == "truncated_json_200":

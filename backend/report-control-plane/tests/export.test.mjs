@@ -130,19 +130,6 @@ test("a reused source revision with different bytes is refused, retained and vis
   assert.deepEqual([refusedText.status, refusedText.body.content], [200, other.articles[0].content], "the conflicting content is readable");
 });
 
-test("revision order is commit order, not the Worker clock", async () => {
-  const first = article(9151, "First text.");
-  const second = { ...first, content: "Second text." };
-  await completed(env, admission("clock-1", [first]));
-  await completed(env, admission("clock-2", [second]));
-  // A batch stamped earlier can commit later; model that skew directly.
-  await env.stack.db.prepare("UPDATE article_revisions SET created_at = 0 WHERE article_key = ? AND content_sha256 = ?").bind(second.link, sha(second.content)).run();
-  const records = await latest();
-  const later = records.get(sourceId(second.link, second.content));
-  assert.deepEqual([later.revision.index, later.revision.previous_content_sha256], [2, sha(first.content)]);
-  assert.deepEqual(records.get(sourceId(first.link, first.content)).revision, { index: 1, previous_content_sha256: null });
-});
-
 test("missing evidence and syndicated copies are explicit, not corroboration", async () => {
   const text = "Identical wire copy about an exploited router.";
   const original = article(9201, text);

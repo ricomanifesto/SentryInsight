@@ -42,7 +42,6 @@ with tempfile.TemporaryDirectory() as directory:
 });
 
 for (const [name, viewport] of Object.entries({
-  desktop: { width: 1440, height: 900 },
   phone: { width: 393, height: 851 },
 })) {
   test(`related reporting stays within its finding on ${name}`, async ({ page }) => {

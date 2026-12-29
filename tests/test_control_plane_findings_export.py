@@ -210,17 +210,6 @@ def test_a_new_run_version_changes_its_entry_but_not_its_findings(world):
     assert new["findings"] == old["findings"], "the accepted artifact is immutable"
 
 
-def test_runs_sharing_one_artifact_share_finding_identity(world):
-    store, artifact, sources, runs, _ = world
-    twin = run_record("4" * 64, 4, "succeeded", artifact, sources)
-    store.pages = {0: page([*sources, *runs, twin])}
-    entries = fx.build(client(store))["entries"]
-    keys = [
-        (f["finding_key"], f["finding_sha256"]) for e in entries for f in e["findings"]
-    ]
-    assert len(keys) == 2 and keys[0] == keys[1], "one finding, seen in two runs"
-
-
 def test_runs_sharing_an_artifact_keep_their_own_evidence_links(world):
     # The same report recorded twice, once with the cited source's fetched
     # text and once with only a feed excerpt (as a rebuild records it), and

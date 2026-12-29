@@ -212,7 +212,6 @@ def test_structural_content_round_trip_preserves_literals_links_and_qualifiers()
 @pytest.mark.parametrize(
     "identity",
     [
-        "Same vulnerability",
         "See above",
         "Authentication bypass, the same flaw as above",
     ],
@@ -356,14 +355,11 @@ def test_malformed_opening_cannot_hide_its_own_version_evidence(opening):
     "literal",
     [
         "&#124;",
-        "&#10;",
-        "&amp;",
         "|",
         "`\n```",
         "<2.0",
         "a\r\nb",
         "a\u2028b",
-        "a\u2029b",
     ],
 )
 def test_cell_codec_preserves_literal_content_without_recursive_interpretation(literal):

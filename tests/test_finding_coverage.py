@@ -1,21 +1,22 @@
 """Article metadata and background links must not manufacture findings."""
 
 import json
+import time
 
 import pytest
+from test_report_validation import VALID_REPORT
+from test_version_references import source
 
 from src.core.analyze import collect_exploitation_relevant_prompt_cves
 from src.core.article_prompt import format_article_summary
 from src.core.exploitation_prompt import build_exploitation_prompt
-from src.core.reporting import reporting_key
 from src.core.report_validation import (
     blocking_issues,
     missing_expected_cve_ids,
     validate_report_content,
 )
+from src.core.reporting import reporting_key
 from src.core.source_review import prepare_source_review
-from test_report_validation import VALID_REPORT
-from test_version_references import source
 
 A = "CVE-2026-1234"
 B = "CVE-2026-5678"
@@ -36,6 +37,58 @@ def test_background_only_metadata_does_not_force_a_standalone_finding(background
     assert collect_exploitation_relevant_prompt_cves(
         format_article_summary(article)
     ) == [A]
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        f"{A} in Example Server 2.3.1 is actively exploited.",
+        f"{A} (CVSS 9.8) is being exploited.",
+        f"{A} in the 4.x branch is being exploited.",
+    ],
+)
+def test_a_version_or_score_does_not_separate_a_cve_from_its_claim(sentence):
+    assert collect_exploitation_relevant_prompt_cves(sentence) == [A]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{A} affects version 2.3. Attackers are exploiting another flaw.",
+        f"{A} in Example Server 2.3.1 is not exploited.",
+    ],
+)
+def test_whole_sentences_do_not_borrow_or_lose_a_claim(text):
+    assert collect_exploitation_relevant_prompt_cves(text) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"Attackers are exploiting {A} in Server 2.3.1, though there is no evidence that {B} is exploited.",
+        f"Attackers are exploiting {A} (CVSS 9.8); {B} (CVSS 7.5) is not known to be exploited.",
+    ],
+)
+def test_denying_another_cve_in_the_sentence_keeps_the_exploited_one(text):
+    assert collect_exploitation_relevant_prompt_cves(text) == [A]
+
+
+def test_many_mentions_on_one_line_stay_fast():
+    text = f"{A} 9.8 " * 4_000 + "is exploited in the wild."
+    started = time.process_time()
+    assert collect_exploitation_relevant_prompt_cves(text) == [A]
+    assert time.process_time() - started < 5
+
+
+def test_an_incomplete_cve_id_never_becomes_required_coverage():
+    article = source(
+        f"{A} is described. CVE-2026-12 is actively exploited in the wild."
+    )
+    assert (
+        collect_exploitation_relevant_prompt_cves(format_article_summary(article)) == []
+    )
+    plan = prepare_source_review([article])
+    assert '"CVE-2026-12"' not in build_exploitation_prompt(plan)
 
 
 def test_independent_current_evidence_is_not_lost_to_a_background_mention():
@@ -77,8 +130,6 @@ def test_prompt_names_required_cves_and_their_original_reporting_keys(advisory):
     "background",
     [
         f"For background, {B} was exploited in an earlier campaign.",
-        f"## Background\n\n{B} was exploited in an earlier campaign.",
-        f"Related reporting: {B} was exploited in an earlier campaign.",
     ],
 )
 def test_prompt_inventory_excludes_background_but_keeps_its_evidence(

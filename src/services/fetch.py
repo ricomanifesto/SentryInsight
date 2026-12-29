@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -37,6 +37,7 @@ from ..core.exploitation_signals import (
     ExploitationSignalsSnapshot,
     parse_exploitation_signals,
 )
+from ..core.reporting import ReportingGroundingError, normalize_reporting_url
 
 logger = logging.getLogger(__name__)
 
@@ -150,6 +151,18 @@ def _normalized_host(link: str) -> str:
     except httpx.InvalidURL:
         return ""
     return host.rstrip(".").lower() if host else ""
+
+
+def _usable_links(links: Iterable[str]) -> list[str]:
+    """Drop links the reporting catalog rejects, since one would fail the whole run."""
+    usable = []
+    for link in links:
+        try:
+            normalize_reporting_url(link)
+        except ReportingGroundingError:
+            continue
+        usable.append(link)
+    return usable
 
 
 @dataclass
@@ -634,7 +647,7 @@ class SentryDigestFeedClient:
                 )
                 article["content"] = extracted.text or full_content
                 article["content_kind"] = "article" if extracted.text else "feed"
-                article["source_links"] = list(extracted.links)
+                article["source_links"] = _usable_links(extracted.links)
             else:
                 state.record_failure(host, status_code=response.status_code)
                 # Use what we have if we can't fetch the full article
@@ -691,7 +704,7 @@ class SentryDigestFeedClient:
                 )
                 article["content"] = extracted.text or full_content
                 article["content_kind"] = "article" if extracted.text else "feed"
-                article["source_links"] = list(extracted.links)
+                article["source_links"] = _usable_links(extracted.links)
         except asyncio.CancelledError:
             article["content"] = full_content
             raise

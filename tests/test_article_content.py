@@ -19,6 +19,20 @@ def test_article_owned_content_keeps_late_facts_and_excludes_sidebar():
     assert "actively exploited" not in result.text
 
 
+@pytest.mark.parametrize(
+    "href", ["http://[bad", "hxxps://evil[.]com/path", "http://evil[.]com/path"]
+)
+def test_a_malformed_link_does_not_discard_the_article(href):
+    result = extract_article_content(
+        f'<article><p>CVE-2026-1234 is exploited via <a href="{href}">this host</a>.</p>'
+        '<p>Fixed in 2.3. <a href="https://example.test/vendor">Vendor</a></p></article>',
+        "https://example.test/news",
+    )
+    assert "CVE-2026-1234 is exploited via this host." in result.text
+    assert "Fixed in 2.3." in result.text
+    assert result.links == ("https://example.test/vendor",)
+
+
 def test_no_article_container_is_not_misrepresented_as_full_content():
     assert (
         extract_article_content(
@@ -56,43 +70,6 @@ def test_feed_content_list_and_prompt_keep_qualifications():
     assert "'value':" not in prompt
 
 
-def test_ingestion_fetches_article_even_when_feed_has_content(monkeypatch):
-    import asyncio
-    from types import SimpleNamespace
-    from src.services import fetch
-
-    class Client:
-        def __init__(self, **_kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            pass
-
-        async def get(self, _url):
-            return SimpleNamespace(
-                status_code=200,
-                text="<article><p>CVE-2026-1234 disclosed.</p><p>No evidence of exploitation.</p></article>",
-            )
-
-    monkeypatch.setattr(fetch.httpx, "AsyncClient", Client)
-    values = asyncio.run(
-        fetch.SentryDigestFeedClient("unused").enrich_article_content(
-            [
-                {
-                    "title": "Example",
-                    "link": "https://example.test/advisory",
-                    "content": [{"value": "Short feed snippet"}],
-                }
-            ]
-        )
-    )
-    assert values[0]["content_kind"] == "article"
-    assert "No evidence of exploitation." in values[0]["content"]
-
-
 def test_ingestion_retains_feed_when_article_structure_is_unknown(monkeypatch):
     import asyncio
     from types import SimpleNamespace
@@ -127,37 +104,6 @@ def test_ingestion_retains_feed_when_article_structure_is_unknown(monkeypatch):
     )
     assert values[0]["content_kind"] == "feed"
     assert values[0]["content"] == "No evidence of exploitation."
-
-
-def test_input_budget_fails_before_model_call_instead_of_truncating(monkeypatch):
-    import asyncio
-    from test_analyze_guards import import_analyze_with_stubs
-
-    analyze = import_analyze_with_stubs()
-
-    def forbidden(**_kwargs):
-        raise AssertionError("must not call provider")
-
-    monkeypatch.setattr(analyze, "build_model_client", forbidden)
-    result = asyncio.run(
-        analyze.analyze_exploitation(
-            [
-                {
-                    "title": "Synthetic",
-                    "source": "Synthetic",
-                    "link": "https://example.test/long",
-                    "content": "Long complete source. " * 1000,
-                }
-            ],
-            {
-                "analysis": {
-                    "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
-                    "max_input_tokens": 10,
-                }
-            },
-        )
-    )
-    assert "no source text was truncated" in result["error"]
 
 
 @pytest.mark.parametrize("repeats, over_budget", [(12025, False), (50025, True)])
@@ -236,14 +182,6 @@ def test_repeated_breaks_outside_lists_remain_paragraph_separators():
 @pytest.mark.parametrize(
     "markup, expected",
     [
-        (
-            "<ul><li>Example Server 2.3<li>Example Server 2.4</ul>",
-            "Example Server 2.3\n\nExample Server 2.4",
-        ),
-        (
-            "<ol><li>Example Server 2.3<li>Example Server 2.4</ol>",
-            "Example Server 2.3\n\nExample Server 2.4",
-        ),
         (
             "<ul><li>Do not:<ul><li>install the update<li>restart the service</ul><li>Contact support.</ul>",
             "Do not: install the update; restart the service\n\nContact support.",

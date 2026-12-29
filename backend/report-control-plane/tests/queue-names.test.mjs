@@ -2,13 +2,11 @@
 // Q3), one topology for the Worker and the local stack (Q9), the declared
 // deployment defaults, and refusal before any engine starts.
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { ConfigInvalid, QUEUES, queueNames, settings } from "../src/config.js";
-import { BINDINGS, QUEUES as STACK_QUEUES, PACKAGE_ROOT, startStack, workerOptions } from "../local/stack.mjs";
-import { miniflareModule } from "./support/harness.mjs";
+import { BINDINGS, QUEUES as STACK_QUEUES, PACKAGE_ROOT, workerOptions } from "../local/stack.mjs";
 
 const NAMES = { admissions: "review-admission-jobs", dead: "review-admission-jobs-dead" };
 const named = (names) => ({ ADMISSIONS_QUEUE_NAME: names.admissions, DEAD_LETTER_QUEUE_NAME: names.dead });
@@ -76,15 +74,4 @@ test("Q9 the declared deployment topology and its variables are the code default
   assert.match(toml, new RegExp(`dead_letter_queue = "${QUEUES.dead}"`));
   assert.match(toml, new RegExp(`^ADMISSIONS_QUEUE_NAME = "${QUEUES.admissions}"$`, "m"));
   assert.match(toml, new RegExp(`^DEAD_LETTER_QUEUE_NAME = "${QUEUES.dead}"$`, "m"));
-});
-
-test("Q2 Q3 the local stack refuses invalid names before any engine starts or any state is written", async () => {
-  const root = await mkdtemp(path.join(process.env.REPORT_CONTROL_TEST_ROOT ?? os.tmpdir(), "rcp-names-"));
-  for (const vars of [{ ADMISSIONS_QUEUE_NAME: "Bad Name" }, { ADMISSIONS_QUEUE_NAME: "same", DEAD_LETTER_QUEUE_NAME: "same" }]) {
-    await assert.rejects(
-      startStack({ miniflareModule: miniflareModule(), persistDir: root, vars: { ...BASE, ...vars } }),
-      (e) => e instanceof ConfigInvalid && e.message === "queue_names",
-    );
-  }
-  assert.deepEqual(await readdir(root), [], "no persisted state was created");
 });

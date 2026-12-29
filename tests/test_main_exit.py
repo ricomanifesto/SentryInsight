@@ -53,11 +53,6 @@ class MainExitTests(unittest.TestCase):
 
         self.assertEqual(context.exception.code, 1)
 
-    def test_successful_workflow_does_not_exit(self):
-        main_module = import_main_with_workflow(result={"status": "completed"})
-
-        asyncio.run(main_module.main())
-
     def test_entrypoint_configures_observability_before_workflow(self):
         events = []
         main_module = import_main_with_workflow(

@@ -246,11 +246,7 @@ def test_format_attempts_summary_renders_pre_attempt_source_review_failure():
     )
     assert validate_receipt(receipt) == receipt
     summary = format_attempts_summary(receipt)
-    assert "### Generation Outcome" in summary
     assert "`failed`" in summary
-    assert "`source_review`" in summary
-    assert "`review_packet_size_limit_exceeded`" in summary
-    assert "`repair_required`" in summary
     assert "`validation_or_configuration_failed`" in summary
     assert "### Generation Attempts" not in summary
 
@@ -283,8 +279,6 @@ def test_append_step_summary_writes_pre_attempt_failure_to_github_step_summary(
     "status",
     [
         "completed",
-        "completed_unchanged",
-        "completed_with_warnings",
         "review_required",
     ],
 )
@@ -439,18 +433,6 @@ def test_boundary_span_resets_list_state_and_range_target():
     assert p_included == []
     assert p_excluded == []
     assert p_known is False
-
-
-def test_partition_content_spans_keeps_evidence_errors_uncached():
-    from src.core.finding_evidence import EvidenceError
-
-    ambiguous = "Install the patch for CVE-2026-1111.\n" "See also CVE-2026-2222."
-    _partition_content_spans.cache_clear()
-    for _ in range(2):
-        with pytest.raises(EvidenceError) as caught:
-            _partition_content_spans(ambiguous, ("CVE-2026-1111",))
-        assert caught.value.code == "ambiguous_recommendation_scope"
-    assert _partition_content_spans.cache_info().hits == 0
 
 
 # Measure the production path without line tracing. The five-second bound

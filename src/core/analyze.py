@@ -22,7 +22,6 @@ from .exploitation_coverage import (
     strip_cve_metadata_noise as strip_cve_metadata_noise,
     has_positive_exploitation_sentence as has_positive_exploitation_sentence,
     has_negated_cve_sentence as has_negated_cve_sentence,
-    sentence_containing_position as sentence_containing_position,
     collect_exploitation_relevant_prompt_cves as collect_exploitation_relevant_prompt_cves,
     _coverage_subject_text as _coverage_subject_text,
 )

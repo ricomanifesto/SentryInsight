@@ -12,3 +12,8 @@ def extract_cve_ids(text: str) -> list[str]:
         for match in CVE_ID_PATTERN.finditer(text)
     )
     return list(dict.fromkeys(cve_ids))
+
+
+def extract_complete_cve_ids(text: str) -> list[str]:
+    """Extract only IDs long enough to name a record, not cut-off or mistyped ones."""
+    return [cve for cve in extract_cve_ids(text) if len(cve) >= len("CVE-2026-1234")]

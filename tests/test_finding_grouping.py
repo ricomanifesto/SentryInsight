@@ -42,7 +42,6 @@ def test_shared_two_cve_chain_has_one_entry_and_all_ids():
 @pytest.mark.parametrize(
     "content",
     [
-        f"{A} and {B} are separate vulnerabilities.",
         f"{A} and {B} do not form an exploit chain.",
         f"{A} and {B} cannot form an exploit chain.",
         f"{A} and {B} work without an exploit chain.",

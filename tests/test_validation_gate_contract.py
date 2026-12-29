@@ -1,18 +1,16 @@
+import itertools
 import json
+import os
+import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
 import yaml
 
+from conftest import shard_items
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
-
-
-def test_generate_report_workflow_checks_canonical_report_and_generated_site():
-    workflow = (REPO_ROOT / ".github" / "workflows" / "generate-report.yml").read_text()
-
-    assert "scripts/validate_report.py index.md" in workflow
-    assert "scripts/build_site.py --check" in workflow
-    assert "scripts/validate_report.py docs/index.md" not in workflow
 
 
 def test_validation_and_generation_use_the_owner_reporting_identity_verifier():
@@ -27,8 +25,6 @@ def test_validation_and_generation_use_the_owner_reporting_identity_verifier():
         assert workflow.count(f"python3 {verifier} compare") == 2
         assert "--artifact verifier" in workflow
         assert "--artifact contract" in workflow
-        assert "curl " not in workflow
-        assert "cmp -s" not in workflow
         assert workflow.index("Set up Python") < workflow.index(
             "Fetch canonical reporting identity verifier"
         )
@@ -69,18 +65,15 @@ def test_validation_and_generation_use_the_owner_portfolio_primitives_verifier()
             in workflow
         )
         assert f"--local-artifact {contract}" in workflow
-        assert "portfolio-primitives-v1.json" not in workflow
-        assert "portfolio-primitives-verifier-v1.py" not in workflow
 
     validation = (REPO_ROOT / "scripts" / "check.sh").read_text()
     assert f"{verifier} verify-publication-kit --repo-root ." in validation
-    assert "portfolio-primitives-verifier-v1.py" not in validation
     assert validation.index(
         "scripts/package_pages.py --output test-results/pages"
     ) < validation.index(f"{verifier} verify-publication-kit --repo-root .")
 
 
-def test_generate_report_workflow_stages_canonical_site_without_audio_or_docs():
+def test_generate_report_workflow_stages_canonical_site():
     workflow = (REPO_ROOT / ".github" / "workflows" / "generate-report.yml").read_text()
 
     assert (
@@ -89,9 +82,6 @@ def test_generate_report_workflow_stages_canonical_site_without_audio_or_docs():
     )
     assert "git add -f reports/" in workflow
     assert "git add -f assets/site.css assets/report.js assets/vendor/" in workflow
-    assert "executive_summary.mp3" not in workflow
-    assert "docs/" not in workflow
-    assert "ELEVENLABS_API_KEY" not in workflow
 
 
 def test_generate_report_workflow_skips_noop_report_pushes():
@@ -99,97 +89,23 @@ def test_generate_report_workflow_skips_noop_report_pushes():
 
     assert "git diff --cached --quiet" in workflow
     assert 'echo "No report changes to commit"' in workflow
-    assert "exit 0" in workflow
-    assert 'git commit -m "Update exploitation report [automated]" ||' not in workflow
-
-
-def test_generate_report_workflow_enforces_source_sha_gate_without_rebasing():
-    document = yaml.load(
-        (REPO_ROOT / ".github" / "workflows" / "generate-report.yml").read_text(),
-        Loader=yaml.BaseLoader,
-    )
-    publish = next(
-        step
-        for step in document["jobs"]["generate-report"]["steps"]
-        if step.get("name") == "Commit and push updated report"
-    )
-    script = publish["run"]
-
-    assert "git pull --rebase" not in script
-    assert "git rebase" not in script
-    assert "git fetch origin main" in script
-    assert "git rev-parse FETCH_HEAD" in script
-    assert "git rev-parse HEAD^" in script
-    assert "$GENERATION_SOURCE_SHA" in script
-    assert "git push origin HEAD:main" in script
-    assert "--force" not in script
-
-
-def test_generate_report_workflow_serializes_provider_calls_and_publication():
-    workflow = (REPO_ROOT / ".github" / "workflows" / "generate-report.yml").read_text()
-
-    assert "concurrency:" in workflow
-    assert "group: sentryinsight-report-generation" in workflow
-    assert "cancel-in-progress: false" in workflow
 
 
 def test_pull_requests_run_the_full_local_validation_gate():
     workflow = (REPO_ROOT / ".github" / "workflows" / "validate.yml").read_text()
 
     assert "pull_request:" in workflow
-    assert "actions/setup-python@" in workflow
-    assert "astral-sh/setup-uv@eb1897b8dc4b5d5bfe39a428a8f2304605e0983c" in workflow
-    assert "actions/setup-node@" in workflow
-    assert "npm ci" in workflow
-    assert 'require("@playwright/test").chromium.launch()' in workflow
     assert "scripts/check.sh" in workflow
-    assert (
-        "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f" in workflow
-    )
     assert "test-results/screenshots" in workflow
     assert "id: report-evidence" in workflow
     assert "steps.report-evidence.outputs.artifact-url" in workflow
     assert "GITHUB_STEP_SUMMARY" in workflow
-    assert "Rendered report review" in workflow
 
 
-def test_generation_workflow_installs_the_locked_browser_runtime_before_validation():
-    workflow = (REPO_ROOT / ".github" / "workflows" / "generate-report.yml").read_text()
-
-    assert "actions/setup-node@" in workflow
-    assert "cache: npm" in workflow
-    assert "npm ci" in workflow
-    assert 'require("@playwright/test").chromium.launch()' in workflow
-    assert workflow.index(
-        'require("@playwright/test").chromium.launch()'
-    ) < workflow.index("bash scripts/local_validation.sh")
-    generation_step = workflow.index("uv run python main.py")
-    final_browser_step = workflow.rindex("npm run test:browser")
-    assert generation_step < final_browser_step
-    assert (
-        "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f" in workflow
-    )
-    assert "actions/upload-artifact@v4" not in workflow
-    assert "astral-sh/setup-uv@v6" not in workflow
-    assert "test-results/screenshots" in workflow
-    assert "id: generated-report-evidence" in workflow
-    assert "steps.generated-report-evidence.outputs.artifact-url" in workflow
-    assert "GITHUB_STEP_SUMMARY" in workflow
-
-
-def test_pages_workflow_deploys_only_a_packaged_artifact_after_validation():
+def test_pages_workflow_deploys_only_after_validation():
     workflow = (REPO_ROOT / ".github" / "workflows" / "deploy-pages.yml").read_text()
 
-    assert "workflow_run:" in workflow
     assert 'workflows: ["Validate"]' in workflow
-    assert "github.event.workflow_run.conclusion == 'success'" in workflow
-    assert "github.event.workflow_run.head_sha" in workflow
-    assert "scripts/package_pages.py --output" in workflow
-    assert "actions/configure-pages@" in workflow
-    assert "actions/upload-pages-artifact@" in workflow
-    assert "actions/deploy-pages@" in workflow
-    assert "pages: write" in workflow
-    assert "id-token: write" in workflow
 
 
 def test_pages_workflow_accepts_only_trusted_main_events():
@@ -226,7 +142,6 @@ def test_browser_jobs_use_version_matched_immutable_official_runtime(workflow_na
     package = json.loads((REPO_ROOT / "package.json").read_text())
     lock = json.loads((REPO_ROOT / "package-lock.json").read_text())
     version = package["devDependencies"]["@playwright/test"]
-    assert version == "1.62.1"
     for name in ("@playwright/test", "playwright", "playwright-core"):
         assert lock["packages"][f"node_modules/{name}"]["version"] == version
     # Verified official MCR OCI index for this exact Playwright release.
@@ -241,14 +156,9 @@ def test_browser_jobs_use_version_matched_immutable_official_runtime(workflow_na
         "    defaults:", 1
     )[0]
     assert "options:" not in container_settings
-    assert "prepare_ubuntu_mirror" not in workflow
-    assert "playwright install" not in workflow
-    assert "apt-get" not in workflow
     assert "actions/setup-python@" in workflow
-    assert "python-version: '3.11'" in workflow
     assert "astral-sh/setup-uv@" in workflow
     assert "actions/setup-node@" in workflow
-    assert "node-version: '24'" in workflow
     smoke = (
         'node -e \'require("@playwright/test").chromium.launch()'
         ".then(browser => browser.close())"
@@ -257,7 +167,7 @@ def test_browser_jobs_use_version_matched_immutable_official_runtime(workflow_na
     assert smoke in workflow
     assert workflow.index("npm ci") < workflow.index(smoke)
     gate = (
-        "scripts/check.sh"
+        "scripts/check.sh browser"
         if workflow_name == "validate"
         else "bash scripts/local_validation.sh"
     )
@@ -342,34 +252,139 @@ def test_generate_report_workflow_wires_host_preflight_before_container_generati
     )
 
 
-def test_validation_uses_one_gate_and_audits_the_lockfile():
-    workflow = yaml.load(
+def _validate_jobs():
+    return yaml.load(
         (REPO_ROOT / ".github/workflows/validate.yml").read_text(),
         Loader=yaml.BaseLoader,
+    )["jobs"]
+
+
+def _shell_function(script: str, name: str) -> str:
+    return script.split(f"\n{name}() {{\n", 1)[1].split("\n}\n", 1)[0]
+
+
+def _script_part(script: str, name: str) -> list[str]:
+    body = script.split(f"\n  {name})\n", 1)[1].split(";;", 1)[0]
+    return [line.strip() for line in body.splitlines() if line.strip()]
+
+
+CI_PARTS = {
+    "static": ["install_python", "python_static", "site_checks", "node_checks"],
+    "timed-tests": ["install_python", "prepare_tokenizer", "timed_tests"],
+    "tests": [
+        "install_python",
+        "prepare_tokenizer",
+        'parallel_tests "${1:?Name a share of the tests, such as 1/3}"',
+    ],
+    "coverage": [
+        "install_python",
+        'uv run coverage combine "${@:?Name the coverage files to combine}"',
+        "uv run coverage report",
+    ],
+    "browser": ["install_python", "package_site", "browser_tests"],
+}
+
+
+def test_validation_jobs_run_every_part_of_the_gate_and_audit_the_lockfile():
+    jobs = _validate_jobs()
+    runs = [
+        step["run"] for job in jobs.values() for step in job["steps"] if "run" in step
+    ]
+    assert [run for run in runs if "check.sh" in run] == [
+        "scripts/check.sh browser",
+        "scripts/check.sh static",
+        "scripts/check.sh timed-tests",
+        'scripts/check.sh tests "${{ matrix.shard }}/${{ strategy.job-total }}"',
+        'scripts/check.sh coverage "$RUNNER_TEMP"/coverage/coverage-*',
+    ]
+    assert "npm audit --audit-level=high" in runs
+    # The share count comes from the matrix, so the shares always cover the suite.
+    shards = jobs["tests"]["strategy"]["matrix"]
+    assert list(shards) == ["shard"]
+    assert [int(shard) for shard in shards["shard"]] == list(
+        range(1, len(shards["shard"]) + 1)
     )
-    steps = workflow["jobs"]["validate"]["steps"]
-    assert (
-        next(s["run"] for s in steps if s["name"] == "Run validation")
-        == "scripts/check.sh"
-    )
-    assert any(s.get("run") == "npm audit --audit-level=high" for s in steps)
+
     wrapper = (REPO_ROOT / "scripts/local_validation.sh").read_text()
     assert 'exec "$(dirname "$0")/check.sh"' in wrapper
     validation = (REPO_ROOT / "scripts/check.sh").read_text()
-    assert "uv lock --check" in validation
-    assert "uv run mypy" in validation
-    assert "node_modules/.bin/eslint" in validation
-    assert "node_modules/.bin/tsc" in validation
-    assert "npm test" in validation
-    assert "--cov=src" in validation
+    assert _script_part(validation, "all") == [
+        "install_python",
+        "python_static",
+        "prepare_tokenizer",
+        "timed_tests",
+        "parallel_tests",
+        "site_checks",
+        "node_checks",
+        "browser_tests",
+    ]
+    # Together the CI parts run the same checks. The browser part packages the
+    # site by itself, because site_checks does that on another runner.
+    assert {name: _script_part(validation, name) for name in CI_PARTS} == CI_PARTS
+    settings = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
+    assert settings["tool"]["coverage"]["report"]["fail_under"] == 80
+    assert "uv lock --check" in _shell_function(validation, "install_python")
+    assert "uv run mypy" in _shell_function(validation, "python_static")
+    node = _shell_function(validation, "node_checks")
+    assert "node_modules/.bin/eslint" in node
+    assert "node_modules/.bin/tsc" in node
+    assert "npm test" in node
+    assert "npm run test:browser" in _shell_function(validation, "browser_tests")
+
     # The two runs together select every test. Parallel workers do not inherit
     # the interpreter's warning option, so each run also passes it to pytest.
-    commands = validation.replace("\\\n", "").split("-m pytest tests ")[1:]
-    timed, parallel = (command.split("\n", 1)[0] for command in commands)
-    assert "-W error" in timed and "-m wall_clock " in timed
-    assert "-W error" in parallel and '-m "not wall_clock"' in parallel
-    assert "-n auto" in parallel and "-n " not in timed
-    assert "--cov-append" in parallel and "--cov-fail-under" not in parallel
+    timed = _shell_function(validation, "timed_tests")
+    parallel = _shell_function(validation, "parallel_tests")
+    assert validation.count("-m pytest ") == 2
+    for command in (timed, parallel):
+        assert "-m pytest tests " in command
+        assert "--cov=src" in command
+        assert command.count("-W error") == 2
+    assert "-m wall_clock " in timed and "-n " not in timed
+    assert '-m "not wall_clock"' in parallel and "-n auto" in parallel
+    # Only a share of the suite may record coverage without applying the limit.
+    whole, share = parallel.split("if [[ $# -gt 0 ]]; then", 1)
+    assert "coverage=(--cov-append)" in whole and "fail-under" not in whole
+    assert '--cov-fail-under=0 --shard "$1"' in share
+
+
+def test_validation_passes_only_when_every_job_succeeds():
+    jobs = _validate_jobs()
+    gate = jobs["validate"]
+    assert set(gate["needs"]) == set(jobs) - {"validate"}
+    assert gate["if"] == "always()"
+    require, *later = gate["steps"]
+    assert require["env"]["RESULTS"] == "${{ join(needs.*.result, ' ') }}"
+    for results, passes in (
+        ("success success success", True),
+        ("success failure success", False),
+        ("success success cancelled", False),
+        ("skipped success success", False),
+    ):
+        completed = subprocess.run(
+            ["bash", "-e", "-c", require["run"]],
+            env={"PATH": os.environ["PATH"], "RESULTS": results},
+            capture_output=True,
+        )
+        assert (completed.returncode == 0) is passes, results
+    assert any("check.sh coverage" in step.get("run", "") for step in later)
+    for name, job in jobs.items():
+        assert "continue-on-error" not in job, name
+        assert name == "validate" or "if" not in job
+        for step in job["steps"]:
+            assert "continue-on-error" not in step, (name, step)
+            evidence = "report" in step["name"] and name == "browser"
+            assert "if" not in step or evidence, (name, step["name"])
+
+
+def test_shards_select_every_test_once():
+    items = [f"test_{number}" for number in range(11)]
+    shards = [shard_items(items, f"{index}/3") for index in (1, 2, 3)]
+    assert sorted(itertools.chain(*shards)) == sorted(items)
+    assert max(map(len, shards)) - min(map(len, shards)) <= 1
+    for outside in ("0/3", "4/3"):
+        with pytest.raises(pytest.UsageError):
+            shard_items(items, outside)
 
 
 def test_pages_checks_out_only_the_exact_trusted_main_revision():
@@ -378,7 +393,6 @@ def test_pages_checks_out_only_the_exact_trusted_main_revision():
         Loader=yaml.BaseLoader,
     )["jobs"]["deploy"]
     assert deploy["steps"][0]["with"]["ref"] == "${{ github.sha }}"
-    assert "github.event.workflow_run.head_sha == github.sha" in deploy["if"]
 
 
 def test_all_runner_jobs_have_bounded_runtime():

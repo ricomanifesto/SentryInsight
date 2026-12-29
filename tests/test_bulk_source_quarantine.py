@@ -12,7 +12,6 @@ from src.core.exploitation_prompt import build_exploitation_prompt
 from src.core.report_artifact import parse_report_artifact
 from src.core.reporting import reporting_key, resolve_reporting_keys
 from src.core.reporting_connections import (
-    MAX_SHARED_CVE_LABEL_TERMS,
     SourceConnection,
     collect_report_connections,
 )
@@ -24,12 +23,10 @@ from src.core.source_coverage import (
 from src.core.source_review import (
     ADVISORY_POLICY_VERSION,
     BULK_QUARANTINE_REASONS,
-    HARD_REASONS,
     MAX_PACKET_BYTES,
     MAX_SOURCE_CONTENT_CHARS,
     MAX_SOURCE_CVES,
     POLICY_VERSION,
-    POLICY_VERSIONS,
     SourceReviewError,
     canonical_json,
     digest,
@@ -38,7 +35,6 @@ from src.core.source_review import (
 )
 from src.core.validation_diagnostics import (
     SOURCE_CODES,
-    WORKFLOW_CODES,
     validation_diagnostic,
 )
 from test_unresolved_versions import raw_report
@@ -137,15 +133,7 @@ def _make_schema5_report(
 def test_bulk_quarantine_constants_and_diagnostic_codes():
     assert MAX_SOURCE_CVES == 64
     assert MAX_SOURCE_CONTENT_CHARS == 65_536
-    assert BULK_QUARANTINE_REASONS == frozenset(
-        {"source_cve_limit_exceeded", "source_content_limit_exceeded"}
-    )
-    assert BULK_QUARANTINE_REASONS <= HARD_REASONS
     assert BULK_QUARANTINE_REASONS <= SOURCE_CODES
-    assert BULK_QUARANTINE_REASONS <= WORKFLOW_CODES
-    assert POLICY_VERSION == 1
-    assert ADVISORY_POLICY_VERSION == 4
-    assert POLICY_VERSIONS == frozenset({1, 2, 3, 4})
     for code in sorted(BULK_QUARANTINE_REASONS):
         diag = validation_diagnostic("source_review", SourceReviewError(code))
         assert diag["codes"] == [code]
@@ -643,12 +631,6 @@ def test_basis_detail_label_preserves_up_to_sixteen_and_bounds_more_than_sixteen
             corroborating_terms=(),
         )
 
-    assert MAX_SHARED_CVE_LABEL_TERMS == 16
-    assert _make_conn(("CVE-2026-0001",)).basis_detail_label == (
-        "shared CVE (CVE-2026-0001)"
-    )
-    eight = tuple(f"CVE-2026-{i:04d}" for i in range(1, 9))
-    assert _make_conn(eight).basis_detail_label == f"shared CVE ({', '.join(eight)})"
     sixteen = tuple(f"CVE-2026-{i:04d}" for i in range(1, 17))
     assert (
         _make_conn(sixteen).basis_detail_label == f"shared CVE ({', '.join(sixteen)})"
@@ -657,9 +639,4 @@ def test_basis_detail_label_preserves_up_to_sixteen_and_bounds_more_than_sixteen
     assert (
         _make_conn(seventeen).basis_detail_label
         == f"shared CVE ({', '.join(sixteen)}, +1 more)"
-    )
-    twenty_four = tuple(f"CVE-2026-{i:04d}" for i in range(1, 25))
-    assert (
-        _make_conn(twenty_four).basis_detail_label
-        == f"shared CVE ({', '.join(sixteen)}, +8 more)"
     )

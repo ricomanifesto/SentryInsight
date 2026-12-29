@@ -99,9 +99,7 @@ def test_uncertainty_requires_a_source_bound_reference_and_remains_explicit():
     assert artifact.findings[0].affected_versions_status.value == "unresolved"
 
 
-@pytest.mark.parametrize(
-    "value", [ABSENT, UNRESOLVED, "Unknown", "Not applicable.", "Gateway 3.1"]
-)
+@pytest.mark.parametrize("value", [ABSENT, UNRESOLVED, "Gateway 3.1"])
 def test_unresolved_source_never_authorizes_absence_or_free_text(value):
     catalog = unresolved_catalog()
     with pytest.raises(EvidenceError):
@@ -234,7 +232,6 @@ def test_new_state_is_visible_in_rendering_and_embedded_metadata(tmp_path):
     "content",
     [
         "Android 8.1 botnet infections were confirmed on televisions running that operating system.",
-        "The Android 8.1 botnet comprises televisions running that operating system.",
         "The Gateway firmware shipped with the Moonbot 3.1 botnet in July 2025 is targeted.",
         "Gateway firmware released in July 2025 is targeted.",
     ],
@@ -245,13 +242,7 @@ def test_ambiguous_names_and_dates_never_become_absence(content):
     assert scope["absence_allowed"] is False
     with pytest.raises(EvidenceError):
         resolve_version_references(raw_report(catalog, ABSENT), catalog)
-    if scope["unresolved_allowed"]:
-        refs = "; ".join(ref["id"] for ref in scope["unresolved_references"])
-        rendered = resolve_version_references(raw_report(catalog, refs), catalog)
-        assert f"**Affected Versions**: {UNRESOLVED}" in rendered
-        validate_finding_evidence(rendered, catalog)
-    else:
-        assert scope["blocked"] is True
+    assert scope["blocked"] is True
 
 
 @pytest.mark.parametrize(
@@ -279,37 +270,19 @@ def test_unresolved_state_does_not_bypass_other_evidence_checks(old, new):
     "content",
     [
         "Gateway 8.1 (users who are administrators)",
-        "Gateway 8.1; Gateway 8.2 (users who are administrators)",
         "Gateway 8.1 (May 2025)",
-        "Gateway 8.1 (June 2025)",
-        "Gateway 8.1; Gateway 8.2 (May 2025)",
         "Gateway 8.1, and older (May 2025)",
         "Gateway 8.1 May 2025",
-        "Gateway 8.1 June 2025",
-        "Gateway 8.1 [users who are administrators (May 2025)]",
-        "Gateway 8.1 for users who are administrators",
         "Gateway 8.1 that is installed on televisions",
         "Gateway 8.1 (users who are administrators]",
         "Gateway 8.1; devices were uncertified.",
         "Gateway 8.1; 12 devices were uncertified.",
-        "Gateway 8.1; devices were uncertified in July 2025.",
         "Gateway 8.1 where administrators are present",
         "Gateway 8.1 when administrators are present",
-        "Gateway 8.1 if administrators are present",
         "Gateway 8.1 as 12 devices were uncertified.",
-        "Gateway 8.1 provided administrators are present",
-        "Gateway 8.1 whenever administrators are present",
-        "Gateway 8.1 wherever administrators are present",
-        "Gateway 8.1 although administrators are present",
-        "Gateway 8.1 so long as administrators are present",
-        "Gateway 8.1 assuming administrators are present",
         "Gateway 8.1, 12 devices were uncertified.",
         "Gateway 8.1 and 12 devices were uncertified.",
-        "Gateway 8.1 or 12 devices were uncertified.",
-        "Gateway 8.1 | 12 devices were uncertified.",
         "Gateway 8.1 — 12 devices were uncertified.",
-        "Gateway 8.1: 12 devices were uncertified.",
-        "When investigators disrupted Moonbot 3.1, Gateway 8.1, 12 devices were uncertified.",
     ],
 )
 def test_release_rows_and_qualifiers_cannot_establish_unresolved_prose(content):

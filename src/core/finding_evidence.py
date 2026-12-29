@@ -18,7 +18,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from ..services.source_tables import SourceTable, source_tables
 
 from .derivations import derivation_scope, memoized
-from .cve import CVE_ID_PATTERN, extract_cve_ids
+from .cve import CVE_ID_PATTERN, extract_complete_cve_ids, extract_cve_ids
 
 # Explicit aliases retain the original import paths for consumers.
 from .evidence_diagnostics import (
@@ -790,12 +790,18 @@ def _derive_finding_detail_context(
         # Actual source ownership supplies joint scopes, not a powerset of all
         # article CVEs.
         scopes.update(dict.fromkeys(evidence.joint_scopes))
+    # A cut-off ID still marks text as another flaw's, but it cannot be a finding.
+    scopes = {
+        cves: None
+        for cves in scopes
+        if len(extract_complete_cve_ids(" ".join(cves))) == len(cves)
+    }
     for source in catalog.values():
         source_cves = source_evidence(source.content).cve_set
         relevant_scopes = [scope for scope in scopes if source_cves & set(scope)]
         # A joint finding also includes other sources naming any member, even
         # if those sources do not themselves introduce the combined scope.
-        for cves in relevant_scopes if source_cves else [()]:
+        for cves in relevant_scopes or [()]:
             if cves not in assessments:
                 assessments[cves] = assess_exploitation(
                     list(catalog.values()),

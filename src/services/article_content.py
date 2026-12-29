@@ -153,10 +153,15 @@ def _extract(node: _Node, url: str) -> ArticleContent:
         if not list_depth and item.tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
             chunks.append("#" * int(item.tag[1]) + " ")
         if item.tag == "a":
-            target = urljoin(url, item.attrs.get("href", ""))
-            parsed = urlsplit(target)
+            try:
+                target = urljoin(url, item.attrs.get("href", ""))
+                parsed = urlsplit(target)
+            except ValueError:
+                # Keep the words of a malformed or defanged link, not its target.
+                parsed = None
             if (
-                parsed.scheme in {"http", "https"}
+                parsed
+                and parsed.scheme in {"http", "https"}
                 and parsed.hostname
                 and not parsed.username
                 and not parsed.password

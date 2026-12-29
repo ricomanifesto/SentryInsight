@@ -10,7 +10,7 @@ import stat
 import tempfile
 from typing import Any, Mapping, Sequence
 
-from .cve import extract_cve_ids
+from .cve import extract_complete_cve_ids
 from .derivations import derivation_scope
 from .report_validation import markdown_plain_text, markdown_references
 from .article_prompt import canonical_source_article, format_article_summary
@@ -433,10 +433,10 @@ def _source_cve_identities(
         ]
         cves = set()
         for field, inline in fields:
-            cves.update(extract_cve_ids(field))
+            cves.update(extract_complete_cve_ids(field))
             for references in contexts:
                 cves.update(
-                    extract_cve_ids(
+                    extract_complete_cve_ids(
                         markdown_plain_text(field, inline=inline, references=references)
                     )
                 )

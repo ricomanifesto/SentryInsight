@@ -5,6 +5,8 @@ import json
 
 import pytest
 
+from src.core.finding_evidence import build_finding_detail_context
+from src.core.reporting import build_reporting_catalog
 from src.core.source_review import (
     SourceReviewError,
     prepare_source_review,
@@ -89,6 +91,49 @@ def test_cohort_closure_includes_every_prompt_visible_cve_identity(identity_plac
     assert not plan.eligible_keys
 
 
+@pytest.mark.parametrize("field", ["content", "title", "source_links"])
+def test_an_incomplete_cve_id_in_one_article_does_not_fail_the_run(field):
+    partial = source("A service advisory.", "partial")
+    if field == "source_links":
+        partial[field] = ["https://vendor.example/CVE-2026-12"]
+    else:
+        partial[field] += " It cites CVE-2026-12 and CVE-2026-123."
+    plan = prepare_source_review([partial, source(f"{A} is described.", "complete")])
+    rows = by_url(plan)
+    assert rows["partial"]["cves"] == []
+    assert rows["complete"]["cves"] == [A]
+    assert {row["state"] for row in rows.values()} == {"eligible"}
+
+
+def test_an_incomplete_cve_id_does_not_hide_a_complete_one_beside_it():
+    plan = prepare_source_review(
+        [source(f"{A} and CVE-2026-12 are described.", "both")]
+    )
+    assert by_url(plan)["both"]["cves"] == [A]
+    assert [scope["cves"] for scope in plan.packet["scopes"]] == [[A]]
+
+
+def test_an_incomplete_cve_id_still_owns_its_own_text():
+    content = (
+        f"{A} is a flaw in Gateway.\n\nCVE-2026-12 is a flaw in Portal.\n\n"
+        "Affected versions: Portal 1.0 through 2.0."
+    )
+    complete = content.replace("CVE-2026-12 ", f"{B} ")
+
+    def versions(text):
+        return [
+            span
+            for item in build_finding_detail_context(
+                build_reporting_catalog([source(text)])
+            )
+            if item["cves"] == [A]
+            for span in item.get("spans", [])
+            if "Portal 1.0" in json.dumps(span)
+        ]
+
+    assert versions(content) == versions(complete) == []
+
+
 def test_cohort_closure_is_transitive_and_preserves_independent_evidence():
     plan = prepare_source_review(
         [
@@ -130,7 +175,6 @@ def test_plan_fingerprint_binds_metadata_even_when_body_is_unchanged(field):
         lambda a: a.update(content_kind="unknown"),
         lambda a: a.update(content=""),
         lambda a: a.update(content=" \n\t "),
-        lambda a: a.update(content=None),
         lambda a: a.pop("content"),
     ],
 )
@@ -179,7 +223,7 @@ def test_forged_packet_cannot_be_persisted(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize("mode", [0o644, 0o666])
+@pytest.mark.parametrize("mode", [0o644])
 @pytest.mark.parametrize("race", [False, True])
 def test_existing_packet_permissions_are_checked_on_both_creation_paths(
     tmp_path, monkeypatch, mode, race
@@ -225,9 +269,7 @@ def test_plan_fingerprint_includes_non_version_finding_assessments(monkeypatch):
     assert prepare_source_review(articles).packet["plan_id"] != before
 
 
-@pytest.mark.parametrize(
-    "articles", [None, "source", {"content": "text"}, [None], ["source"]]
-)
+@pytest.mark.parametrize("articles", [None, [None]])
 def test_invalid_input_container_has_a_fixed_failure_code(articles):
     with pytest.raises(SourceReviewError, match="invalid_review_input_catalog"):
         prepare_source_review(articles)

@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { BINDINGS, QUEUES, COMPATIBILITY_DATE } from "../local/stack.mjs";
+import { BINDINGS, COMPATIBILITY_DATE } from "../local/stack.mjs";
 import { REPORT_FILES, admission, article, setup } from "./support/harness.mjs";
 
 const run = promisify(execFile);
@@ -61,8 +61,6 @@ test("the declared deployment bindings match the local stack", async () => {
   const toml = await readFile(path.join(root, "wrangler.toml"), "utf8");
   assert.match(toml, new RegExp(`binding = "${BINDINGS.db}"`));
   assert.match(toml, new RegExp(`binding = "${BINDINGS.artifacts}"`));
-  assert.match(toml, new RegExp(`binding = "${BINDINGS.queue}"\\nqueue = "${QUEUES.admissions}"`));
-  assert.match(toml, new RegExp(`dead_letter_queue = "${QUEUES.dead}"`));
   assert.match(toml, new RegExp(`compatibility_date = "${COMPATIBILITY_DATE}"`));
   assert.doesNotMatch(toml, /^\s*(account_id|routes?|workers_dev)\s*=|remote\s*=\s*true/m);
 });

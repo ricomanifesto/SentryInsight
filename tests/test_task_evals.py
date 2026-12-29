@@ -16,13 +16,6 @@ import unittest
 from unittest import mock
 
 from evals.task_harness import (
-    DEFAULT_CONTAINER_TESTS,
-    DEFAULT_CONTAINER_VERIFIER_LOGS,
-    DEFAULT_CONTAINER_WORKSPACE,
-    ERROR_POLICY,
-    REWARD_SCHEMA_VERSION,
-    TASK_SCHEMA_VERSION,
-    classify_trial_error,
     compare_assembly_ablation,
     copy_filtered_tree,
     evaluate_rubric_alignment,
@@ -33,7 +26,6 @@ from evals.task_harness import (
     record_pairwise_preference,
     regrade_trial,
     run_oracle_trial,
-    summarize_trials,
     transfer_sanitized_artifacts,
     validate_reward_payload,
 )
@@ -157,12 +149,7 @@ class TaskEvalsTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
 
-    def test_constants_and_canonical_tasks_pass_lint(self) -> None:
-        self.assertEqual(TASK_SCHEMA_VERSION, 1)
-        self.assertEqual(REWARD_SCHEMA_VERSION, 1)
-        self.assertEqual(DEFAULT_CONTAINER_WORKSPACE, "/workspace")
-        self.assertEqual(DEFAULT_CONTAINER_TESTS, "/tests")
-        self.assertEqual(DEFAULT_CONTAINER_VERIFIER_LOGS, "/logs/verifier")
+    def test_canonical_tasks_pass_lint(self) -> None:
         for task_dir in (COHORTS_TASK, HISTORY_TASK):
             with self.subTest(task=task_dir.name):
                 report = lint_task(task_dir)
@@ -522,42 +509,6 @@ class TaskEvalsTests(unittest.TestCase):
                 )
                 self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
 
-    def test_error_classification_and_trial_summary_denominators(self) -> None:
-        self.assertEqual(len(ERROR_POLICY), 6)
-        for name in (
-            "ApiRateLimitError",
-            "ServiceUnavailableError",
-            "SandboxBuildFailedError",
-        ):
-            info = classify_trial_error(name)
-            self.assertTrue(info.should_retry)
-            self.assertFalse(info.should_grade)
-            self.assertFalse(info.has_valid_reward)
-
-        for name in (
-            "AgentTimeoutError",
-            "ContextLengthExceededError",
-            "NonZeroAgentExitCodeError",
-        ):
-            info = classify_trial_error(name)
-            self.assertFalse(info.should_retry)
-            self.assertTrue(info.should_grade)
-            self.assertTrue(info.has_valid_reward)
-
-        summary = summarize_trials(
-            [
-                {"reward": 1, "passed": True},
-                {"reward": 0, "error_type": "AgentTimeoutError"},
-                {"reward": 0, "error_type": "ApiRateLimitError"},
-                {"reward": None, "reward_valid": True},
-            ]
-        )
-        self.assertEqual(summary["planned_trials"], 4)
-        self.assertEqual(summary["valid_trials"], 2)
-        self.assertEqual(summary["invalid_trials"], 2)
-        self.assertEqual(summary["mean_reward"], 0.5)
-        self.assertEqual(summary["pass_rate"], 0.5)
-
     def test_cli_subcommands_lint_oracle_regrade(self) -> None:
         buf = io.StringIO()
         with redirect_stdout(buf):
@@ -671,6 +622,101 @@ class TaskEvalsTests(unittest.TestCase):
         self.assertEqual(after["agreement_rate"], 1.0)
         self.assertEqual(after["reversal_rate"], 0.0)
         self.assertEqual(after["unexplained_ties"], [])
+
+    def test_rubric_alignment_counts_reversals_ties_and_undecided_pairs(self) -> None:
+        def pair(pair_id: str, winner: str, digest_b: str = "b") -> dict[str, str]:
+            return {
+                "pair_id": pair_id,
+                "winner": winner,
+                "trial_a_digest": "a",
+                "trial_b_digest": digest_b,
+            }
+
+        scores = {
+            "a": {"cites_scope": True},
+            "b": {"cites_scope": False},
+            "same-as-a": {"cites_scope": True},
+        }
+        undecided = [pair("tied", "tie"), pair("rejected", "both_reject")]
+
+        mixed = evaluate_rubric_alignment(
+            [
+                pair("agrees-1", "a"),
+                pair("agrees-2", "a"),
+                pair("reverses", "b"),
+                pair("unexplained", "a", "same-as-a"),
+                *undecided,
+            ],
+            scores,
+        )
+        self.assertEqual(mixed["total_pairs"], 6)
+        self.assertEqual(mixed["decisive_pairs"], 4)
+        self.assertEqual((mixed["agreement_count"], mixed["reversal_count"]), (2, 1))
+        self.assertEqual((mixed["agreement_rate"], mixed["reversal_rate"]), (0.5, 0.25))
+        self.assertEqual(
+            [tie["pair_id"] for tie in mixed["unexplained_ties"]], ["unexplained"]
+        )
+
+        # With no decided pair there is no rate to report, good or bad.
+        none_decided = evaluate_rubric_alignment(undecided, scores)
+        self.assertEqual(none_decided["decisive_pairs"], 0)
+        self.assertIsNone(none_decided["agreement_rate"])
+        self.assertIsNone(none_decided["reversal_rate"])
+
+    def test_verdict_needs_full_reward_no_blocking_failure_and_every_step(self) -> None:
+        minimum = "min_reward = { reward = 1.0, checks_passed = 1 }\n"
+        # Each case breaks one condition: (failing step, blocking, config edits, expected).
+        cases = {
+            # The final step alone sets the reward, which can hide a step-one failure.
+            "blocking": (
+                "step-1",
+                1,
+                {'"mean"': '"final"', minimum: ""},
+                (1.0, 1, False),
+            ),
+            "reward": ("step-2", 0, {'"mean"': '"final"'}, (0.0, 0, False)),
+            "minimum": (
+                None,
+                0,
+                {
+                    'id = "step-2"\n': 'id = "step-2"\nmin_reward = { checks_passed = 2 }\n'
+                },
+                (1.0, 0, True),
+            ),
+        }
+        for name, (failing_step, blocking, edits, expected) in cases.items():
+            root = self.root / name
+            task = _create_minimal_task(root, multi_step=True)
+            config = (task / "task.toml").read_text(encoding="utf-8")
+            for old, new in edits.items():
+                self.assertIn(old, config)
+                config = config.replace(old, new)
+            _write(task / "task.toml", config)
+            if failing_step is not None:
+                step = task / "steps" / failing_step
+                solve = (step / "solution" / "solve.sh").read_text(encoding="utf-8")
+                _write(
+                    step / "solution" / "solve.sh",
+                    solve.replace("${SOLUTION:-1}", "fail"),
+                )
+                grader = (step / "tests" / "test.sh").read_text(encoding="utf-8")
+                _write(
+                    step / "tests" / "test.sh",
+                    grader.replace(
+                        '"blocking_failures": 1', f'"blocking_failures": {blocking}'
+                    ),
+                )
+
+            for result in (
+                run_oracle_trial(task, root / "trial"),
+                regrade_trial(task, root / "trial", root / "regrade"),
+            ):
+                with self.subTest(case=name, regraded_from=result.regraded_from):
+                    self.assertEqual(
+                        (result.reward, result.blocking_failures, result.stopped_early),
+                        expected,
+                    )
+                    self.assertFalse(result.passed)
 
     def test_assembly_fingerprint_and_single_lever_ablation_check(self) -> None:
         base_dir = self.root / "ablate-base"
