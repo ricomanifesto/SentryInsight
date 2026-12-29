@@ -12,6 +12,7 @@ from src.core.source_coverage import (
     make_source_coverage,
     split_source_coverage,
     validate_source_coverage,
+    visible_candidate_text,
 )
 from src.core.source_review import SourceReviewError, digest, prepare_source_review
 from src.core.report_artifact import ReportArtifactError, parse_report_artifact
@@ -99,6 +100,38 @@ def test_coverage_is_exactly_host_rendered_not_a_strip_anything_exception():
         split_source_coverage(combined + "\nUnvalidated text", coverage)
     with pytest.raises(SourceReviewError):
         split_source_coverage(COVERAGE_HEADING + "\n\n" + combined, coverage)
+
+
+def test_visible_text_is_parsed_once_per_report_and_never_shared(monkeypatch):
+    from src.core import source_coverage
+
+    parsed = []
+
+    class CountingMarkdown(source_coverage.MarkdownIt):
+        def parse(self, src, env=None):
+            parsed.append(src)
+            return super().parse(src, env)
+
+    monkeypatch.setattr(source_coverage, "MarkdownIt", CountingMarkdown)
+    visible_candidate_text.cache_clear()
+    first, second = "## One\n\nFirst *body*.\n", "## One\n\nSecond *body*.\n"
+    for _ in range(2):
+        for report in (first, second):
+            text = visible_candidate_text(report, reject_host_namespace=True)
+            assert text == report.replace("## ", "").replace("*", "").rstrip()
+    assert parsed == [first, second]
+    # Holding more reports would keep their full text in memory for no reuse.
+    assert visible_candidate_text.cache_info().maxsize == 2
+
+
+def test_accepting_a_heading_once_does_not_let_the_strict_check_accept_it():
+    visible_candidate_text.cache_clear()
+    forged = COVERAGE_HEADING + "\n\nText.\n"
+    assert visible_candidate_text(forged)
+    for _ in range(2):
+        with pytest.raises(SourceReviewError):
+            visible_candidate_text(forged, reject_host_namespace=True)
+    assert visible_candidate_text(forged)
 
 
 def test_schema_five_owns_coverage_and_counts_only_real_findings():

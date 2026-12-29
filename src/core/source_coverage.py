@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from datetime import date
+from functools import lru_cache
 import html
 import json
 import re
@@ -27,6 +28,10 @@ if TYPE_CHECKING:
 COVERAGE_HEADING = "## Source Coverage and Review"
 
 
+# Parsing a report and rendering its page check the same text one after the other.
+# The result depends only on the arguments and is an immutable string, so reuse
+# it. Two entries bound the memory to a few megabytes. Errors are never cached.
+@lru_cache(maxsize=2)
 def visible_candidate_text(report: str, *, reject_host_namespace: bool = False) -> str:
     """Match rendered inline identities without joining unrelated block text.
 
