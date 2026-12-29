@@ -21,7 +21,7 @@ def test_validation_and_generation_use_the_owner_reporting_identity_verifier():
         assert "Check reporting identity verifier drift" in workflow
         assert "Fetch canonical reporting identity contract" in workflow
         assert "Check reporting identity contract drift" in workflow
-        assert workflow.count(f"python3 {verifier} fetch") == 2
+        assert f"python3 {verifier} fetch" not in workflow
         assert workflow.count(f"python3 {verifier} compare") == 2
         assert "--artifact verifier" in workflow
         assert "--artifact contract" in workflow
@@ -55,7 +55,7 @@ def test_validation_and_generation_use_the_owner_portfolio_primitives_verifier()
             step_index = workflow.index(step_name)
             assert previous_index < step_index
             previous_index = step_index
-        assert workflow.count(f"python3 {verifier} fetch") == 2
+        assert f"python3 {verifier} fetch" not in workflow
         assert workflow.count(f"python3 {verifier} compare") == 2
         assert workflow.count(f"python3 {verifier} verify-publication-kit") == 1
         assert workflow.count("python3 scripts/fetch_portfolio_primitives.py") == 2

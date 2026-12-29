@@ -11,7 +11,7 @@ import json
 import re
 from calendar import monthrange
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import Enum
 from fractions import Fraction
@@ -125,7 +125,8 @@ def read_dated_reports(repo: Path, ref: str, *months: Month) -> DatedReports:
         day = days.get(path, artifact.report_date)
         published.add(day)
         if _in_any(day, months):
-            reports[day] = artifact
+            # The questions use findings, so the text of each report is released.
+            reports[day] = replace(artifact, body="", source="")
     if not published:
         raise ArchiveRecordError(f"{repo} has no dated reports at {commit}")
     return DatedReports(

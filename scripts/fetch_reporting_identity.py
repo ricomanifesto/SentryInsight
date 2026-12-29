@@ -7,13 +7,18 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import subprocess
 import sys
-import time
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.canonical_origin import (  # noqa: E402
+    REFUSED_EXIT_CODE,
+    UNAVAILABLE_EXIT_CODE,
+    fetch_from_origin,
+)
+
 DEFAULT_VERIFIER = REPO_ROOT / "contracts" / "reporting-identity-verifier-v1.py"
-UNAVAILABLE_EXIT_CODE = 2
 DRIFT_EXIT_CODE = 3
 
 # Exact SHA-256 digests of the immutable owner-maintained artifacts pinned in
@@ -27,6 +32,16 @@ PINNED_ARTIFACTS: dict[str, tuple[Path, str]] = {
         REPO_ROOT / "contracts" / "reporting-identity-v1.json",
         "16c52db11b981aba115f4a1a127458def99b809c3e768028bebb66b880e33671",
     ),
+}
+
+CANONICAL_ROOT = (
+    "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/main/contracts"
+)
+# The verifier's own user agent, for the status check that follows its download.
+VERIFIER_USER_AGENT = "Sentry-reporting-verifier/1"
+CANONICAL_URLS: dict[str, str] = {
+    "contract": f"{CANONICAL_ROOT}/reporting-identity-v1.json",
+    "verifier": f"{CANONICAL_ROOT}/reporting-identity-verifier-v1.py",
 }
 
 
@@ -53,7 +68,7 @@ def fetch_with_fallback(
     pinned_path = pinned_artifact or default_pinned
     expected_digest = (expected_sha256 or default_digest).lower()
 
-    command = [
+    fetch_command = [
         sys.executable,
         str(verifier),
         "fetch",
@@ -66,17 +81,24 @@ def fetch_with_fallback(
         "--timeout-seconds",
         str(timeout_seconds),
     ]
-    if canonical_url:
-        command.extend(["--canonical-url", canonical_url])
-
-    for round_index in range(rounds):
-        result = subprocess.run(command, check=False)
-        if result.returncode == 0:
-            return 0
-        if result.returncode != UNAVAILABLE_EXIT_CODE:
-            return result.returncode
-        if round_index + 1 < rounds and backoff_seconds > 0:
-            time.sleep(backoff_seconds * (2**round_index))
+    origin_url = canonical_url or CANONICAL_URLS[artifact]
+    fetch_code = fetch_from_origin(
+        fetch_command,
+        origin_url,
+        user_agent=VERIFIER_USER_AGENT,
+        rounds=rounds,
+        backoff_seconds=backoff_seconds,
+        timeout_seconds=timeout_seconds,
+    )
+    if fetch_code == REFUSED_EXIT_CODE:
+        print(
+            f"::error title=Canonical reporting identity {artifact} refused::"
+            f"{origin_url} refused the file, so the pinned copy was not used; "
+            "release remains blocked.",
+            file=sys.stderr,
+        )
+    if fetch_code != UNAVAILABLE_EXIT_CODE:
+        return fetch_code
 
     try:
         pinned_bytes = pinned_path.read_bytes()
@@ -120,7 +142,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Retry canonical reporting identity artifact fetches with backoff, "
-            "falling back to a digest-verified pinned copy on unavailability."
+            "falling back to a digest-verified pinned copy during an outage. A "
+            "refused download stops the fetch."
         )
     )
     parser.add_argument("--artifact", choices=sorted(PINNED_ARTIFACTS), required=True)

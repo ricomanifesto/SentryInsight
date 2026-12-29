@@ -5,6 +5,9 @@ import html as _html
 import json
 import re
 import shutil
+import subprocess
+import sys
+import tracemalloc
 from datetime import date as _date
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -1312,6 +1315,210 @@ def test_archive_cache_invalidates_on_template_asset_version_and_markdown_change
     assert len(after_md_keys & after_asset_keys) == 1
 
 
+# Builds one site in a new process and prints what that build loaded and read,
+# next to what the cache key covers.
+CACHE_KEY_PROBE = """
+import json, sys
+from pathlib import Path
+
+started_with = set(sys.modules)
+root, work = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(root))
+opened = []
+
+def watch(event, arguments):
+    if event == "open" and isinstance(arguments[0], str):
+        opened.append(arguments[0])
+
+def repository_files(names):
+    paths = {Path(name).resolve() for name in names}
+    return sorted(
+        path.relative_to(root).as_posix()
+        for path in paths
+        if path.is_relative_to(root)
+        and path.suffix != ".pyc"
+        and "site-packages" not in path.parts
+    )
+
+sys.addaudithook(watch)
+import scripts.build_site as site_builder
+from importlib.metadata import packages_distributions
+
+real_digest = site_builder._archive_cache_base_digest
+real_version = site_builder.version
+hashed, hashed_packages = [], []
+
+def recorded_version(name):
+    hashed_packages.append(name)
+    return real_version(name)
+
+def recorded_digest(**arguments):
+    start = len(opened)
+    result = real_digest(**arguments)
+    hashed.extend(opened[start:])
+    del opened[start:]
+    return result
+
+site_builder.version = recorded_version
+site_builder._archive_cache_base_digest = recorded_digest
+site_builder.build_site(
+    report_path=work / "index.md", output_path=work, template_path=root / "site"
+)
+loaded = {
+    name: module
+    for name, module in sys.modules.items()
+    if name not in started_with and getattr(module, "__file__", None)
+}
+distributions = packages_distributions()
+print(json.dumps({
+    "used": repository_files([*opened, *(m.__file__ for m in loaded.values())]),
+    "hashed": repository_files(hashed),
+    "used_packages": sorted({
+        distribution
+        for name in loaded
+        for distribution in distributions.get(name.partition(".")[0], ())
+    }),
+    "hashed_packages": sorted(hashed_packages),
+}))
+"""
+
+
+def test_archive_cache_key_covers_everything_a_fresh_build_loads(tmp_path, monkeypatch):
+    from src.core.source_coverage import coverage_markdown
+    from test_prior_coverage import _archive_report
+    from test_source_coverage import fixture
+
+    _, coverage, body, header = fixture()
+    with_coverage = header + body.rstrip() + "\n\n" + coverage_markdown(coverage)
+    coverage_day = parse_report_artifact(with_coverage).report_date.isoformat()
+    cve = "CVE-2026-1212"
+    finding = ("Flaw (CVE-2026-1212)", [cve], HIGH_POTENTIAL, [SRC_A])
+    versioned = {
+        "title": "Flaw",
+        "cves": [cve],
+        "exploitation_status": "active",
+        "reporting": [SRC_A],
+    }
+    archived = {
+        "2026-08-14": history_report("2026-08-14", [finding], schema=1),
+        "2026-08-15": history_report("2026-08-15", [finding]),
+        "2026-08-16": _archive_report("2026-08-16", [versioned]),
+        coverage_day: with_coverage,
+    }
+    (tmp_path / "reports").mkdir()
+    for day, text in archived.items():
+        (tmp_path / "reports" / f"{day}.md").write_text(text)
+    current = with_coverage.replace(coverage_day, "2026-11-12")
+    (tmp_path / "index.md").write_text(current)
+    cache_path = tmp_path / "cache.json"
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
+
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", CACHE_KEY_PROBE, str(ROOT), str(tmp_path)],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    seen = json.loads(result.stdout)
+
+    # The probe rendered every page and saw modules, templates, data and packages.
+    assert len(json.loads(cache_path.read_text())["entries"]) == len(archived)
+    assert {
+        "scripts/build_site.py",
+        "src/core/report_rendering.py",
+        "site/report.html",
+        "contracts/reporting-connections-v1.json",
+        "publication/site.json",
+    } <= set(seen["used"])
+    assert "markdown-it-py" in seen["used_packages"]
+
+    missing_files = set(seen["used"]) - set(seen["hashed"])
+    assert missing_files == set(), "files missing from the archive cache key"
+    missing_packages = set(seen["used_packages"]) - set(seen["hashed_packages"])
+    assert missing_packages == set(), "packages missing from the archive cache key"
+
+
+def test_archive_cache_rebuilds_pages_when_python_or_a_package_changes(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(tmp_path / "cache.json"))
+    finding = ("Flaw (CVE-2026-1212)", ["CVE-2026-1212"], HIGH_POTENTIAL, [SRC_A])
+    archived = {"2026-08-14": history_report("2026-08-14", [finding])}
+    current = history_report("2026-08-20", [finding])
+    rendered: list[str] = []
+    real_render = site_builder._render_report_page
+
+    def spy_render(artifact, *args, **kwargs):
+        rendered.append(artifact.report_date.isoformat())
+        return real_render(artifact, *args, **kwargs)
+
+    monkeypatch.setattr(site_builder, "_render_report_page", spy_render)
+
+    def archived_page_was_rebuilt(name: str) -> bool:
+        rendered.clear()
+        build_history(tmp_path / name, current, archived)
+        assert "2026-08-20" in rendered
+        return "2026-08-14" in rendered
+
+    assert archived_page_was_rebuilt("cold")
+    assert not archived_page_was_rebuilt("warm")
+
+    with monkeypatch.context() as changed:
+        changed.setattr(site_builder.sys, "version", "3.99.0 (another build)")
+        assert archived_page_was_rebuilt("python"), "Python version is not in the key"
+    assert archived_page_was_rebuilt("python-restored")
+
+    real_version = site_builder.version
+    for package in site_builder.CACHE_PACKAGES:
+        monkeypatch.setattr(
+            site_builder,
+            "version",
+            lambda name, changed=package: (
+                "999" if name == changed else real_version(name)
+            ),
+        )
+        assert archived_page_was_rebuilt(package), f"{package} is not in the key"
+        assert not archived_page_was_rebuilt(f"{package}-warm")
+
+
+def test_archive_build_memory_does_not_grow_with_the_number_of_pages(
+    tmp_path, monkeypatch
+):
+    finding = ("Flaw (CVE-2026-1212)", ["CVE-2026-1212"], HIGH_POTENTIAL, [SRC_A])
+    long_text = "Archived prose about the flaw. " * 6000
+    current = history_report("2026-08-30", [finding])
+
+    def peak_memory(name: str, pages: int) -> int:
+        archived = {
+            day: history_report(day, [finding]).replace(
+                "\nSummary.\n", f"\n{long_text}\n"
+            )
+            for day in (f"2026-08-{number:02d}" for number in range(1, pages + 1))
+        }
+        tracemalloc.start()
+        try:
+            before = tracemalloc.get_traced_memory()[0]
+            site = build_history(tmp_path / name, current, archived)
+            peak = tracemalloc.get_traced_memory()[1] - before
+        finally:
+            tracemalloc.stop()
+        for day in archived:
+            page = (site / "reports" / f"{day}.html").read_text()
+            assert page.count("Archived prose about the flaw.") >= 6000
+        return peak
+
+    build_history(tmp_path / "first", current, {})  # Imports and one-time tables.
+    for state in ("cold", "warm"):
+        peaks = {}
+        for pages in (3, 9):
+            cache_path = tmp_path / f"{pages}.json"
+            monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
+            peaks[pages] = peak_memory(f"{state}-{pages}", pages)
+            assert len(json.loads(cache_path.read_text())["entries"]) == pages
+        # Six more pages are six more long texts, and none of them may stay.
+        assert peaks[9] - peaks[3] < len(long_text), f"{state} build: {peaks}"
+
+
 def test_archive_cache_recovers_from_corrupt_json_and_unwritable_path(
     tmp_path, monkeypatch
 ):
@@ -1343,6 +1550,122 @@ def test_archive_cache_recovers_from_corrupt_json_and_unwritable_path(
     )
     degraded = build_history(tmp_path / "degraded", current, archived)
     assert _snapshot_tree(degraded) == baseline_snapshot
+
+
+def test_archive_cache_mixes_new_and_kept_pages_and_ignores_a_cut_off_file(
+    tmp_path, monkeypatch
+):
+    cache_path = tmp_path / "cache.json"
+    finding = ("Flaw (CVE-2026-5656)", ["CVE-2026-5656"], HIGH_POTENTIAL, [SRC_A])
+    edited = ("Edited (CVE-2026-5656)", ["CVE-2026-5656"], HIGH_POTENTIAL, [SRC_A])
+    days = [f"2026-08-{number}" for number in range(11, 16)]
+    archived = {day: history_report(day, [finding]) for day in days}
+    current = history_report("2026-08-20", [finding])
+    rendered: list[str] = []
+    real_render = site_builder._render_report_page
+
+    def spy_render(artifact, *args, **kwargs):
+        rendered.append(artifact.report_date.isoformat())
+        return real_render(artifact, *args, **kwargs)
+
+    monkeypatch.setattr(site_builder, "_render_report_page", spy_render)
+
+    def build(name: str) -> list[str]:
+        monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", "")
+        plain = _snapshot_tree(
+            build_history(tmp_path / f"{name}-plain", current, archived)
+        )
+        monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
+        rendered.clear()
+        cached = _snapshot_tree(build_history(tmp_path / name, current, archived))
+        assert cached == plain
+        assert len(json.loads(cache_path.read_text())["entries"]) == len(archived)
+        return sorted(rendered)[:-1]
+
+    assert build("cold") == days
+    # Edited pages sit between unchanged ones, so both kinds follow each other.
+    for day in (days[1], days[3]):
+        archived[day] = history_report(day, [edited])
+    assert build("edited") == [days[1], days[3]]
+    unchanged = cache_path.stat()
+    assert build("warm") == []
+    after_warm = cache_path.stat()
+    assert (after_warm.st_ino, after_warm.st_mtime_ns) == (
+        unchanged.st_ino,
+        unchanged.st_mtime_ns,
+    ), "an unchanged cache was written again"
+
+    # A removed report leaves the cache, and one damaged line costs one page.
+    archived.pop(days.pop(2))
+    assert build("removed") == []
+    lines = cache_path.read_bytes().splitlines(keepends=True)
+    lines[2] = lines[2][:200] + b"\n"
+    cache_path.write_bytes(b"".join(lines))
+    assert build("damaged") == [days[2]]
+
+    complete = cache_path.read_bytes()
+    for name, length in (("half", len(complete) // 2), ("unclosed", -4)):
+        cache_path.write_bytes(complete[:length])
+        assert build(name) == days
+
+
+def test_archive_cache_failures_change_no_page_and_leave_no_file(tmp_path, monkeypatch):
+    cache_path = tmp_path / "cache" / "site.json"
+    finding = ("Flaw (CVE-2026-5656)", ["CVE-2026-5656"], HIGH_POTENTIAL, [SRC_A])
+    archived = {
+        day: history_report(day, [finding])
+        for day in (f"2026-08-{number}" for number in range(11, 16))
+    }
+    current = history_report("2026-08-20", [finding])
+
+    def build(name: str) -> dict[str, bytes]:
+        pages = _snapshot_tree(build_history(tmp_path / name, current, archived))
+        # Whatever went wrong, only the cache file itself may remain.
+        left = [path.name for path in cache_path.parent.iterdir()]
+        assert left == [cache_path.name], f"files left after {name}: {left}"
+        return pages
+
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", "")
+    plain = _snapshot_tree(build_history(tmp_path / "plain", current, archived))
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
+    assert build("cold") == plain
+    complete = cache_path.read_bytes()
+
+    # The key cannot name a package's version, so the cache is left alone.
+    def not_installed(name):
+        raise site_builder.PackageNotFoundError(name)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(site_builder, "version", not_installed)
+        assert build("unknown-package") == plain
+    assert cache_path.read_bytes() == complete
+
+    # The new file cannot take the old one's place.
+    def refused(*_paths):
+        raise OSError("read-only")
+
+    cache_path.write_bytes(b"{damaged")
+    with monkeypatch.context() as broken:
+        broken.setattr(site_builder.os, "replace", refused)
+        assert build("failed-write") == plain
+    assert cache_path.read_bytes() == b"{damaged"
+
+    # Another program empties the file after the first page was read from it.
+    cache_path.write_bytes(complete)
+    real_deserialize = site_builder._deserialize_archive_entry
+
+    def emptied_after_reading(entry):
+        cache_path.write_bytes(b"")
+        return real_deserialize(entry)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(
+            site_builder, "_deserialize_archive_entry", emptied_after_reading
+        )
+        assert build("emptied") == plain
+    assert cache_path.read_bytes() == b""
+    assert build("rebuilt") == plain
+    assert len(json.loads(cache_path.read_text())["entries"]) == len(archived)
 
 
 def test_unknown_exploitation_badge_uses_unconfirmed_per_cve_framing(tmp_path):
@@ -1711,7 +2034,7 @@ def test_archive_cache_rejects_malformed_schema5_source_coverage_and_recomputes(
     for bad_entry in malformed_cases:
         assert site_builder._deserialize_archive_entry(bad_entry) is None
 
-    # End-to-end: a v3 cache containing a corrupted schema-5 entry recomputes from Markdown.
+    # End-to-end: a cache containing a corrupted schema-5 entry recomputes from Markdown.
     cache_path = tmp_path / "cache" / "site-build-v3.json"
     monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
 
@@ -1728,7 +2051,15 @@ def test_archive_cache_rejects_malformed_schema5_source_coverage_and_recomputes(
         for row in entry["artifact"]["source_coverage"]["plan"]["sources"]:
             row.pop("reason_codes", None)
             row.pop("metadata_cves", None)
-    cache_path.write_text(json.dumps(raw_cache), encoding="utf-8")
+    first_line, *_, last_line = cache_path.read_text(encoding="utf-8").splitlines()
+    entry_lines = ",\n".join(
+        json.dumps({key: entry}, separators=(",", ":"))[1:-1]
+        for key, entry in raw_cache["entries"].items()
+    )
+    cache_path.write_text(
+        f"{first_line}\n{entry_lines}\n{last_line}\n", encoding="utf-8"
+    )
+    assert json.loads(cache_path.read_text(encoding="utf-8")) == raw_cache
 
     parse_calls: list[str] = []
     real_parse = site_builder.parse_report_artifact
@@ -1744,28 +2075,29 @@ def test_archive_cache_rejects_malformed_schema5_source_coverage_and_recomputes(
     assert schema5_artifact.report_date.isoformat() in parse_calls
 
     repaired_cache = json.loads(cache_path.read_text(encoding="utf-8"))
-    assert repaired_cache["schema_version"] == "site-build-v3"
+    assert repaired_cache["schema_version"] == "site-build-v4"
     for entry in repaired_cache["entries"].values():
         for row in entry["artifact"]["source_coverage"]["plan"]["sources"]:
             assert isinstance(row["reason_codes"], list)
             assert isinstance(row["metadata_cves"], list)
 
-    # Legacy v2 cache file at the configured path is never reused.
-    v2_cache = tmp_path / "legacy" / "site-build-v2.json"
-    v2_cache.parent.mkdir(parents=True)
-    v2_cache.write_text(
-        json.dumps(
-            {"schema_version": "site-build-v2", "entries": raw_cache["entries"]}
-        ),
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(v2_cache))
-    parse_calls.clear()
-    upgraded_site = build_history(tmp_path / "upgraded", current_md, archived)
-    assert _snapshot_tree(upgraded_site) == clean_snapshot
-    assert schema5_artifact.report_date.isoformat() in parse_calls
-    upgraded_cache = json.loads(v2_cache.read_text(encoding="utf-8"))
-    assert upgraded_cache["schema_version"] == "site-build-v3"
+    # A cache file from an earlier version at the configured path is never reused.
+    for legacy_version in ("site-build-v2", "site-build-v3"):
+        legacy_cache = tmp_path / "legacy" / f"{legacy_version}.json"
+        legacy_cache.parent.mkdir(parents=True, exist_ok=True)
+        legacy_cache.write_text(
+            json.dumps(
+                {"schema_version": legacy_version, "entries": raw_cache["entries"]}
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(legacy_cache))
+        parse_calls.clear()
+        upgraded_site = build_history(tmp_path / legacy_version, current_md, archived)
+        assert _snapshot_tree(upgraded_site) == clean_snapshot
+        assert schema5_artifact.report_date.isoformat() in parse_calls
+        upgraded_cache = json.loads(legacy_cache.read_text(encoding="utf-8"))
+        assert upgraded_cache["schema_version"] == "site-build-v4"
 
 
 def test_reduced_motion_scroll_and_transition_guards_synced():

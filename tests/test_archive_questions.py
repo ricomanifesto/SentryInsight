@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tracemalloc
 
 import pytest
 from test_reporting_connections import _make_schema5_report
@@ -332,6 +333,78 @@ def test_a_side_branch_version_counts_only_once_merged(tmp_path):
     )
     record = compare(reports, digest)[EARLY]
     assert record["first_reported_at"] == "2026-03-05T09:00:00Z"
+
+
+def dated_history(path, days, text=""):
+    """A repository with one report version and one dated report on each day."""
+    return history(
+        path,
+        *(
+            commit(
+                f"2026-03-{day:02d}T09:00:00",
+                {
+                    name: report(f"2026-03-{day:02d}T09:00:00", f"CVE-2026-2{day:04d}")
+                    + text
+                    for name in ("index.md", f"reports/2026-03-{day:02d}.md")
+                },
+            )
+            for day in range(1, days + 1)
+        ),
+    )
+
+
+def test_a_longer_history_starts_no_more_git_processes(tmp_path, monkeypatch):
+    started = []
+    real_popen = subprocess.Popen
+
+    def counted(command, *args, **kwargs):
+        started.append(command)
+        return real_popen(command, *args, **kwargs)
+
+    processes = {}
+    for days in (3, 24):
+        reports = dated_history(tmp_path / str(days), days)
+        monkeypatch.setattr(subprocess, "Popen", counted)
+        for name, read in (
+            ("every version", lambda: read_reports(reports, "main").runs),
+            (
+                "dated files",
+                lambda: read_dated_reports(
+                    reports, "main", Month(date(2026, 3, 1))
+                ).reports,
+            ),
+        ):
+            started.clear()
+            assert len(read()) == days
+            processes.setdefault(name, []).append(len(started))
+        monkeypatch.undo()
+    for name, (short, long) in processes.items():
+        assert 0 < short == long, f"{name}: {short} processes became {long}"
+
+
+def test_reading_a_longer_history_does_not_hold_more_text(tmp_path):
+    long_text = "\n## Notes\n\n" + "Published prose about the flaw. " * 6000
+    peaks = {}
+    for days in (4, 16):
+        reports = dated_history(tmp_path / str(days), days, long_text)
+        for name, read in (
+            ("every version", lambda: read_reports(reports, "main").runs),
+            (
+                "dated files",
+                lambda: read_dated_reports(
+                    reports, "main", Month(date(2026, 3, 1))
+                ).reports,
+            ),
+        ):
+            tracemalloc.start()
+            try:
+                assert len(read()) == days
+                peaks.setdefault(name, []).append(tracemalloc.get_traced_memory()[1])
+            finally:
+                tracemalloc.stop()
+    for name, (short, long) in peaks.items():
+        # The longest texts in use at once stay the same for twelve more versions.
+        assert long - short < len(long_text), f"{name}: {short} bytes became {long}"
 
 
 def ask(reports, digest, *extra):

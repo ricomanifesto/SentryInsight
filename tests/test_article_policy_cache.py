@@ -88,3 +88,26 @@ def test_negative_prefilter_skips_markdown_rendering_for_clean_text(monkeypatch)
     for text in adversarial_positives:
         assert contains_virtual_event_tag(text) is True, text
     contains_virtual_event_tag.cache_clear()
+
+
+def test_remembered_decisions_stay_bounded_as_the_collection_grows():
+    held = {}
+    for count in (1500, 3000):
+        contains_virtual_event_tag.cache_clear()
+        articles = [
+            {
+                "title": (
+                    f"[Virtual Event] Webinar {number}"
+                    if number % 100 == 0
+                    else f"Security advisory number {number}"
+                )
+            }
+            for number in range(count)
+        ]
+        # The second pass meets texts whose earlier decision was dropped.
+        for _ in range(2):
+            kept = exclude_virtual_event_promotions(articles)
+            assert len(kept) == count - count // 100
+        held[count] = contains_virtual_event_tag.cache_info().currsize
+    contains_virtual_event_tag.cache_clear()
+    assert 0 < held[1500] == held[3000] < 1500, f"decisions held: {held}"

@@ -136,7 +136,7 @@ From the repository root, use these commands to narrow a failure.
 | Command | Scope |
 | --- | --- |
 | `npm test` | Selected control plane tests with coverage |
-| `npm run test:publication` | Publication kit only |
+| `npm run test:publication` | Publication kit and companion rules |
 | `npm run test:browser` | Packaged pages in Chromium, including accessibility, responsive layouts, finding links and themes |
 
 The Python suite runs the publication kit tests as part of the full validation command. The [full control plane suite](backend/report-control-plane/README.md) runs separately with Miniflare.

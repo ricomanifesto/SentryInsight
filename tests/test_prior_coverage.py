@@ -553,6 +553,52 @@ def test_triage_estimate_and_analyze_prompt_parity_with_prior_coverage(tmp_path)
     )
 
 
+def test_configured_cutoff_keeps_same_day_and_later_reports_out_of_the_prompt(
+    tmp_path,
+):
+    import src.core.analyze as analyze
+
+    cve = "CVE-2026-54101"
+    titles = {
+        "2026-11-04": "Reported before the cutoff",
+        "2026-11-05": "Reported on the cutoff date",
+        "2026-11-06": "Reported after the cutoff",
+    }
+    for day, title in titles.items():
+        _write_archive(
+            tmp_path / "reports",
+            day,
+            [
+                {
+                    "title": title,
+                    "cves": [cve],
+                    "exploitation_status": "active",
+                    "reporting": [("Bulletin", title, f"https://example.test/{day}")],
+                }
+            ],
+        )
+    prompts: list[str] = []
+
+    class Capture:
+        async def generate(self, **kwargs):
+            prompts.append(kwargs["user_prompt"])
+            return "# Exploitation Report\n"
+
+    asyncio.run(
+        analyze.analyze_exploitation(
+            [_article(cve, slug="current")],
+            {"output_path": str(tmp_path / "index.md"), "before_date": "2026-11-05"},
+            model_client=Capture(),
+        )
+    )
+
+    [prompt] = prompts
+    prior = prompt.split("BEGIN PRIOR ARCHIVE CONTEXT", 1)[1]
+    prior = prior.split("END PRIOR ARCHIVE CONTEXT", 1)[0]
+    dates_in_prompt = [day for day in titles if day in prior]
+    assert dates_in_prompt == ["2026-11-04"], "reports past the configured cutoff"
+
+
 def test_max_input_tokens_checked_against_actual_prompt_including_prior_coverage(
     tmp_path,
 ):

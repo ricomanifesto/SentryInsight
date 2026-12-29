@@ -10,14 +10,16 @@ import hashlib
 import html
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, BinaryIO, TypedDict, cast
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
@@ -73,22 +75,52 @@ from src.core.report_rendering import (
 )
 
 LLMS_ARCHIVE_LIMIT = 10
-SITE_CACHE_SCHEMA_VERSION = "site-build-v3"
+SITE_CACHE_SCHEMA_VERSION = "site-build-v4"
 SITE_CACHE_ENV_VAR = "SENTRYINSIGHT_SITE_CACHE_PATH"
-DEFAULT_SITE_CACHE_PATH = REPO_ROOT / ".cache" / "site-build-v3.json"
+DEFAULT_SITE_CACHE_PATH = REPO_ROOT / ".cache" / "site-build-v4.json"
+# Every repository file that can change an archived page: each module the build
+# loads and each data file those modules read. Templates are hashed by directory.
 CACHE_CODE_DEPENDENCIES = (
-    Path(__file__),
+    Path(__file__).resolve(),
+    REPO_ROOT / "src" / "__init__.py",
+    REPO_ROOT / "src" / "core" / "__init__.py",
     REPO_ROOT / "src" / "core" / "archive_trends.py",
-    REPO_ROOT / "src" / "core" / "report_rendering.py",
-    REPO_ROOT / "src" / "core" / "report_artifact.py",
-    REPO_ROOT / "src" / "core" / "source_coverage.py",
+    REPO_ROOT / "src" / "core" / "article_policy.py",
+    REPO_ROOT / "src" / "core" / "article_prompt.py",
+    REPO_ROOT / "src" / "core" / "cve.py",
+    REPO_ROOT / "src" / "core" / "derivations.py",
+    REPO_ROOT / "src" / "core" / "evidence_diagnostics.py",
+    REPO_ROOT / "src" / "core" / "exploitation_statements.py",
+    REPO_ROOT / "src" / "core" / "finding_evidence.py",
+    REPO_ROOT / "src" / "core" / "finding_sanitization.py",
+    REPO_ROOT / "src" / "core" / "heading_identity.py",
+    REPO_ROOT / "src" / "core" / "markdown_code.py",
     REPO_ROOT / "src" / "core" / "public_site.py",
+    REPO_ROOT / "src" / "core" / "report_artifact.py",
+    REPO_ROOT / "src" / "core" / "report_editions.py",
+    REPO_ROOT / "src" / "core" / "report_findings.py",
+    REPO_ROOT / "src" / "core" / "report_rendering.py",
+    REPO_ROOT / "src" / "core" / "report_validation.py",
     REPO_ROOT / "src" / "core" / "reporting.py",
     REPO_ROOT / "src" / "core" / "reporting_connections.py",
-    REPO_ROOT / "src" / "core" / "heading_identity.py",
+    REPO_ROOT / "src" / "core" / "source_coverage.py",
     REPO_ROOT / "src" / "core" / "source_review.py",
+    REPO_ROOT / "src" / "core" / "version_grammar.py",
+    REPO_ROOT / "src" / "core" / "version_references.py",
     REPO_ROOT / "src" / "core" / "version_state.py",
+    REPO_ROOT / "src" / "services" / "__init__.py",
+    REPO_ROOT / "src" / "services" / "article_content.py",
+    REPO_ROOT / "src" / "services" / "source_tables.py",
     REPO_ROOT / "contracts" / "reporting-connections-v1.json",
+)
+# Installed distributions those modules load, directly or through one another.
+CACHE_PACKAGES = (
+    "html5lib",
+    "idna",
+    "markdown-it-py",
+    "mdurl",
+    "six",
+    "webencodings",
 )
 OPTIONAL_CACHE_DEPENDENCIES = (REPO_ROOT / "publication" / "site.json",)
 
@@ -998,19 +1030,19 @@ def _update_hash_field(digest: Any, name: str, data: bytes) -> None:
 def _archive_cache_base_digest(*, template_path: Path, asset_version: str) -> str:
     digest = hashlib.sha256()
     _update_hash_field(digest, "schema", SITE_CACHE_SCHEMA_VERSION.encode("ascii"))
+    _update_hash_field(digest, "python", sys.version.encode("utf-8"))
+    for package in CACHE_PACKAGES:
+        _update_hash_field(digest, f"package:{package}", version(package).encode())
     for path in CACHE_CODE_DEPENDENCIES:
-        _update_hash_field(digest, f"code:{path.name}", path.read_bytes())
+        name = path.relative_to(REPO_ROOT).as_posix()
+        _update_hash_field(digest, f"code:{name}", path.read_bytes())
     for path in OPTIONAL_CACHE_DEPENDENCIES:
         data = path.read_bytes() if path.is_file() else b""
         _update_hash_field(digest, f"opt:{path.name}", data)
-    _update_hash_field(
-        digest, "template:report.html", (template_path / "report.html").read_bytes()
-    )
-    _update_hash_field(
-        digest,
-        "template:theme-bootstrap.js",
-        (template_path / "theme-bootstrap.js").read_bytes(),
-    )
+    for path in sorted(template_path.rglob("*")):
+        if path.is_file():
+            name = path.relative_to(template_path).as_posix()
+            _update_hash_field(digest, f"template:{name}", path.read_bytes())
     _update_hash_field(digest, "asset_version", asset_version.encode("utf-8"))
     _update_hash_field(digest, "public_root", PUBLIC_ROOT.encode("utf-8"))
     _update_hash_field(
@@ -1240,54 +1272,212 @@ def _deserialize_archive_entry(raw: Any) -> tuple[ReportArtifact, str] | None:
         return None
 
 
-def _load_site_cache(cache_path: Path | None) -> tuple[dict[str, Any], bool]:
-    """Return cached entries and whether the cache file should be rewritten."""
-    if cache_path is None:
-        return {}, False
-    if not cache_path.exists():
-        return {}, True
-    try:
-        payload = json.loads(cache_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}, True
-    if (
-        not isinstance(payload, dict)
-        or payload.get("schema_version") != SITE_CACHE_SCHEMA_VERSION
-        or not isinstance(payload.get("entries"), dict)
-    ):
-        return {}, True
-    return payload["entries"], False
+# The cache is one JSON document with one entry on each line between these two.
+CACHE_FIRST_LINE = (
+    f'{{"schema_version":"{SITE_CACHE_SCHEMA_VERSION}","entries":{{\n'.encode("ascii")
+)
+CACHE_LAST_LINE = b"}}\n"
+CACHE_ENTRY_START = re.compile(rb'"([0-9a-f]{64})":')
 
 
-def _write_site_cache(cache_path: Path | None, entries: dict[str, Any]) -> None:
-    """Atomically write active cache entries; degrade silently on I/O errors."""
-    if cache_path is None:
-        return
-    temp_path: Path | None = None
-    try:
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "schema_version": SITE_CACHE_SCHEMA_VERSION,
-            "entries": entries,
-        }
-        encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-        with tempfile.NamedTemporaryFile(
-            mode="wb",
-            prefix=f".{cache_path.name}.",
-            suffix=".tmp",
-            dir=cache_path.parent,
-            delete=False,
-        ) as handle:
-            temp_path = Path(handle.name)
-            handle.write(encoded)
-        os.replace(temp_path, cache_path)
-        temp_path = None
-    except OSError:
-        if temp_path is not None:
-            try:
-                temp_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+def _cache_positions(source: BinaryIO) -> dict[str, int] | None:
+    """Return where each entry's line starts, or None if the file is unusable."""
+    if source.readline(len(CACHE_FIRST_LINE)) != CACHE_FIRST_LINE:
+        return None
+    positions: dict[str, int] = {}
+    while True:
+        start = source.tell()
+        line = source.readline()
+        if line == CACHE_LAST_LINE:
+            return positions
+        entry = CACHE_ENTRY_START.match(line)
+        if entry is None:
+            return None
+        positions[entry[1].decode("ascii")] = start
+
+
+class _SiteCache:
+    """The archive page cache, read and written one page at a time.
+
+    Only the position of each stored entry stays in memory, so a build does not
+    hold every archived page at once. I/O errors turn the cache off silently.
+    """
+
+    def __init__(self, path: Path | None) -> None:
+        self._path = path
+        self._source: BinaryIO | None = None
+        self._output: BinaryIO | None = None
+        self._output_path: Path | None = None
+        self._stored: dict[str, int] | None = None
+        self._active: list[str] = []
+        if path is None:
+            return
+        try:
+            self._source = path.open("rb")
+            self._stored = _cache_positions(self._source)
+        except OSError:
+            self._stored = None
+
+    def __enter__(self) -> _SiteCache:
+        return self
+
+    def __exit__(self, *_error: object) -> None:
+        self._discard()
+        if self._source is not None:
+            self._source.close()
+
+    def get(self, key: str) -> Any:
+        """Return one stored entry, or None when it is missing or unreadable."""
+        if not self._stored or key not in self._stored:
+            return None
+        try:
+            return json.loads(b"{" + self._line(key) + b"}")[key]
+        except (OSError, ValueError):
+            return None
+
+    def keep(self, key: str) -> None:
+        """Carry a stored entry over to the next cache file."""
+        self._active.append(key)
+        if self._output is not None:
+            self._append(key, None)
+
+    def add(self, key: str, entry: dict[str, Any]) -> None:
+        """Store a new entry."""
+        if self._path is None:
+            return
+        self._start()
+        self._active.append(key)
+        self._append(key, entry)
+
+    def commit(self) -> None:
+        """Replace the cache file if this build used a different set of entries."""
+        if self._path is None or (
+            self._output is None
+            and self._stored is not None
+            and set(self._stored) == set(self._active)
+        ):
+            return
+        self._start()
+        if self._output is None or self._output_path is None:
+            return
+        try:
+            self._output.write((b"\n" if self._active else b"") + CACHE_LAST_LINE)
+            self._output.close()
+            os.replace(self._output_path, self._path)
+            self._output = self._output_path = None
+        except OSError:
+            self._discard()
+
+    def _line(self, key: str) -> bytes:
+        assert self._source is not None and self._stored is not None
+        self._source.seek(self._stored[key])
+        line = self._source.readline()
+        if not line.startswith(f'"{key}":'.encode()) or not line.endswith(b"\n"):
+            raise ValueError("The cache file changed during the build")
+        return line.rstrip(b",\n")
+
+    def _start(self) -> None:
+        """Open the next cache file and copy the entries kept so far into it."""
+        if self._output is not None or self._path is None:
+            return
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            handle = tempfile.NamedTemporaryFile(
+                mode="wb",
+                prefix=f".{self._path.name}.",
+                suffix=".tmp",
+                dir=self._path.parent,
+                delete=False,
+            )
+            self._output = cast(BinaryIO, handle)
+            self._output_path = Path(handle.name)
+            self._output.write(CACHE_FIRST_LINE)
+        except OSError:
+            self._discard()
+            return
+        kept, self._active = self._active, []
+        for key in kept:
+            self.keep(key)
+
+    def _append(self, key: str, entry: dict[str, Any] | None) -> None:
+        if self._output is None:
+            return
+        try:
+            if entry is None:
+                line = self._line(key)
+            else:
+                line = json.dumps({key: entry}, separators=(",", ":"))[1:-1].encode()
+            self._output.write((b",\n" if len(self._active) > 1 else b"") + line)
+        except (OSError, ValueError):
+            self._discard()
+
+    def _discard(self) -> None:
+        """Drop any unfinished cache file and stop writing one."""
+        self._path = None
+        try:
+            if self._output is not None:
+                self._output.close()
+        except OSError:
+            pass
+        try:
+            if self._output_path is not None:
+                self._output_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        self._output = self._output_path = None
+
+
+def _archived_page(
+    archived_path: Path,
+    source_bytes: bytes,
+    *,
+    cache: _SiteCache,
+    base_digest: str | None,
+    template_path: Path,
+    asset_version: str,
+) -> tuple[ReportArtifact, str]:
+    """Return one archived report and its page, from the cache when unchanged."""
+    expected_stem = archived_path.stem
+    if base_digest is not None:
+        lookup_key = _archive_cache_key(
+            base_digest=base_digest,
+            root_prefix="../",
+            markdown_path=f"{expected_stem}.md",
+            canonical_url=f"{PUBLIC_ROOT}reports/{expected_stem}.html",
+            relative_age=False,
+            source_bytes=source_bytes,
+        )
+        cached_result = _deserialize_archive_entry(cache.get(lookup_key))
+        if (
+            cached_result is not None
+            and cached_result[0].report_date.isoformat() == expected_stem
+        ):
+            cache.keep(lookup_key)
+            return cached_result
+
+    archived = parse_report_artifact(archived_path.read_text())
+    markdown_path = f"{archived.report_date.isoformat()}.md"
+    canonical_url = f"{PUBLIC_ROOT}reports/{archived.report_date.isoformat()}.html"
+    dated_html = _render_report_page(
+        archived,
+        template_path=template_path,
+        asset_version=asset_version,
+        root_prefix="../",
+        markdown_path=markdown_path,
+        canonical_url=canonical_url,
+        relative_age=False,
+    )
+    if base_digest is not None:
+        store_key = _archive_cache_key(
+            base_digest=base_digest,
+            root_prefix="../",
+            markdown_path=markdown_path,
+            canonical_url=canonical_url,
+            relative_age=False,
+            source_bytes=source_bytes,
+        )
+        cache.add(store_key, _serialize_archive_entry(archived, dated_html))
+    return archived, dated_html
 
 
 def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> str:
@@ -1317,86 +1507,36 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
     (vendor_path / "DOMPURIFY-LICENSE.txt").write_text(dompurify_license)
 
     cache_path = _site_cache_path()
-    loaded_entries, cache_needs_rewrite = _load_site_cache(cache_path)
     base_digest: str | None = None
     if cache_path is not None:
         try:
             base_digest = _archive_cache_base_digest(
                 template_path=template_path, asset_version=asset_version
             )
-        except OSError:
+        except (OSError, PackageNotFoundError):
             base_digest = None
 
     archived_artifacts: list[ReportArtifact] = []
-    archived_pages: list[tuple[ReportArtifact, str]] = []
     archived_digests: list[str] = []
-    active_cache_entries: dict[str, Any] = {}
-    cache_mutated = False
-    for archived_path in sorted(reports_path.glob("????-??-??.md"), reverse=True):
-        source_bytes = archived_path.read_bytes()
-        source_sha256 = _markdown_sha256(source_bytes)
-        expected_stem = archived_path.stem
-        lookup_key: str | None = None
-        cached_result: tuple[ReportArtifact, str] | None = None
-        if base_digest is not None:
-            lookup_key = _archive_cache_key(
+    with _SiteCache(cache_path if base_digest is not None else None) as cache:
+        for archived_path in sorted(reports_path.glob("????-??-??.md"), reverse=True):
+            source_bytes = archived_path.read_bytes()
+            archived, dated_html = _archived_page(
+                archived_path,
+                source_bytes,
+                cache=cache,
                 base_digest=base_digest,
-                root_prefix="../",
-                markdown_path=f"{expected_stem}.md",
-                canonical_url=f"{PUBLIC_ROOT}reports/{expected_stem}.html",
-                relative_age=False,
-                source_bytes=source_bytes,
-            )
-            cached_result = _deserialize_archive_entry(loaded_entries.get(lookup_key))
-            if (
-                cached_result is not None
-                and cached_result[0].report_date.isoformat() != expected_stem
-            ):
-                cached_result = None
-
-        if cached_result is not None and lookup_key is not None:
-            archived, dated_html = cached_result
-            active_cache_entries[lookup_key] = loaded_entries[lookup_key]
-        else:
-            archived = parse_report_artifact(archived_path.read_text())
-            markdown_path = f"{archived.report_date.isoformat()}.md"
-            canonical_url = (
-                f"{PUBLIC_ROOT}reports/{archived.report_date.isoformat()}.html"
-            )
-            dated_html = _render_report_page(
-                archived,
                 template_path=template_path,
                 asset_version=asset_version,
-                root_prefix="../",
-                markdown_path=markdown_path,
-                canonical_url=canonical_url,
-                relative_age=False,
             )
-            if base_digest is not None:
-                store_key = _archive_cache_key(
-                    base_digest=base_digest,
-                    root_prefix="../",
-                    markdown_path=markdown_path,
-                    canonical_url=canonical_url,
-                    relative_age=False,
-                    source_bytes=source_bytes,
-                )
-                active_cache_entries[store_key] = _serialize_archive_entry(
-                    archived, dated_html
-                )
-                cache_mutated = True
-
-        archived_artifacts.append(archived)
-        archived_pages.append((archived, dated_html))
-        archived_digests.append(source_sha256)
-
-    if cache_path is not None and base_digest is not None:
-        if (
-            cache_needs_rewrite
-            or cache_mutated
-            or set(loaded_entries) != set(active_cache_entries)
-        ):
-            _write_site_cache(cache_path, active_cache_entries)
+            # Each page is written before the next is read, and later steps use
+            # only the findings, so page text never adds up across the archive.
+            dated_path = reports_path / f"{archived.report_date.isoformat()}.html"
+            if not dated_path.exists() or dated_path.read_text() != dated_html:
+                dated_path.write_text(dated_html)
+            archived_artifacts.append(replace(archived, body="", source=""))
+            archived_digests.append(_markdown_sha256(source_bytes))
+        cache.commit()
 
     # History is optional: a failure here never holds back the report.
     try:
@@ -1417,12 +1557,6 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
             file=sys.stderr,
         )
         connections = None
-
-    for archived, dated_html in archived_pages:
-        dated_path = reports_path / f"{archived.report_date.isoformat()}.html"
-        if dated_path.exists() and dated_path.read_text() == dated_html:
-            continue
-        dated_path.write_text(dated_html)
 
     latest_html = _render_report_page(
         artifact,
