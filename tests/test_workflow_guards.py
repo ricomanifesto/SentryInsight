@@ -140,6 +140,65 @@ def test_real_graph_stops_after_failed_analysis(
     assert "Workflow failed" in caplog.text
 
 
+@pytest.mark.parametrize("build_fails", [False, True])
+def test_run_publishes_only_when_report_generation_succeeds(
+    build_fails, monkeypatch, tmp_path
+):
+    from langgraph.graph import END, START, StateGraph
+    from test_main_exit import import_main_with_workflow
+    from test_reviewed_report import prepared_result
+    from test_version_references import source
+
+    articles = [source("A campaign advisory.", "campaign")]
+    workflow = import_workflow_with_stubs(analysis_result=prepared_result(articles))
+    monkeypatch.setattr(workflow, "StateGraph", StateGraph)
+    monkeypatch.setattr(workflow, "START", START)
+    monkeypatch.setattr(workflow, "END", END)
+    monkeypatch.setattr(
+        workflow,
+        "SentryDigestFeedClient",
+        lambda *_args: types.SimpleNamespace(
+            fetch_articles=AsyncMock(return_value=articles),
+            enrich_article_content=AsyncMock(return_value=articles),
+        ),
+    )
+    report = tmp_path / "index.md"
+    monkeypatch.setattr(
+        workflow,
+        "load_config",
+        lambda: {"feed_url": "test", "output_path": str(report)},
+    )
+    if build_fails:
+        monkeypatch.setattr(
+            workflow,
+            "build_site",
+            unittest.mock.Mock(side_effect=workflow.SiteBuildError("build failure")),
+        )
+    step_output = tmp_path / "github-output"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(step_output))
+    for name in ("GITHUB_ACTIONS", "SENTRYINSIGHT_FAILURE_RECEIPT"):
+        monkeypatch.delenv(name, raising=False)
+
+    result = asyncio.run(workflow.run_exploitation_analysis())
+    main_module = import_main_with_workflow(result=result)
+
+    # The publishing job commits only after exit code 0 and report_generated=true.
+    if build_fails:
+        assert result["failure"]["codes"] == ["site_build_failed"]
+        assert result["status"] == "failed"
+        with pytest.raises(SystemExit) as stopped:
+            asyncio.run(main_module.main())
+        assert stopped.value.code == 1
+        assert step_output.read_text() == "report_generated=false\n"
+        assert not report.exists()
+    else:
+        assert result["status"] == "completed", result.get("failure")
+        asyncio.run(main_module.main())
+        assert step_output.read_text() == "report_generated=true\n"
+        assert report.exists()
+
+
 def test_failed_state_does_not_enter_report_validation(monkeypatch):
     workflow = import_workflow_with_stubs()
     state = {
