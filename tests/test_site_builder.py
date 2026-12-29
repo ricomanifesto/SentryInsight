@@ -248,11 +248,39 @@ def test_site_builder_sets_theme_before_styles_and_renders_both_logo_variants(
     for html in (report_html, archive_html):
         head = html.split("</head>", maxsplit=1)[0]
         assert '<html lang="en" data-theme="light">' in head
-        assert head.index("sentryinsight-theme") < head.index('rel="stylesheet"')
+        assert head.index("sentryinsight-theme") < head.index("<style>")
         assert 'class="brand-logo brand-logo-light"' in html
         assert 'class="brand-logo brand-logo-dark"' in html
         assert "logo-lockup-light.png" in html
         assert "logo-lockup-dark.png" in html
+
+
+def test_entry_pages_carry_their_styles_and_dated_pages_share_the_file(tmp_path):
+    archived = report_v2().replace("2026-08-13", "2026-08-12")
+    output_path = build_history(tmp_path, report_v2(), {"2026-08-12": archived})
+    css = (ROOT / "site" / "site.css").read_text()
+
+    for name in ("index.html", "reports/index.html"):
+        page = (output_path / name).read_text()
+        assert page.count(f"<style>{css}</style>") == 1
+        assert 'rel="stylesheet"' not in page
+
+    dated = (output_path / "reports" / "2026-08-12.html").read_text()
+    assert dated.count('<link rel="stylesheet" href="../assets/site.css?v=') == 1
+    assert "<style>" not in dated
+
+
+@pytest.mark.parametrize(
+    ("page", "css"),
+    [
+        ("<head></head>", "body{}"),
+        ('<link rel="stylesheet" href="a.css">' * 2, "body{}"),
+        ('<link rel="stylesheet" href="a.css">', "body{}</STYLE><script>"),
+    ],
+)
+def test_inlining_refuses_an_unexpected_page_or_unsafe_styles(page, css):
+    with pytest.raises(site_builder.SiteBuildError, match="stylesheet"):
+        site_builder._inline_stylesheet(page, css=css, href="a.css")
 
 
 def test_site_builder_generates_clean_desktop_and_mobile_section_maps(tmp_path):
@@ -583,6 +611,13 @@ def build_history(tmp_path: Path, current: str, archived: dict[str, str]) -> Pat
     return output
 
 
+def without_styles(page: str) -> str:
+    """The page minus its inlined stylesheet, whose rules name every class."""
+    styles = f"<style>{(ROOT / 'site' / 'site.css').read_text()}</style>"
+    assert page.count(styles) == 1
+    return page.replace(styles, "")
+
+
 def history_notes(page: str) -> str:
     match = re.findall(r'<div class="finding-history".*?</div>', page, re.S)
     return "\n".join(match)
@@ -735,7 +770,7 @@ def test_same_format_names_sources_and_quotes_dated_labels(tmp_path):
 def test_no_archive_and_no_cve_findings_render_no_history_markup(tmp_path):
     no_cve = ("Unnumbered flaw", [], HIGH_POTENTIAL, [SRC_A])
     site = build_history(tmp_path, history_report("2026-08-20", [no_cve]), {})
-    page = (site / "index.html").read_text()
+    page = without_styles((site / "index.html").read_text())
     assert "cve-history" not in page and "finding-history" not in page
     assert 'id="cve-history"' not in (site / "reports" / "index.html").read_text()
 
@@ -744,7 +779,7 @@ def test_no_archive_and_no_cve_findings_render_no_history_markup(tmp_path):
         history_report("2026-08-20", [no_cve]),
         {"2026-08-19": history_report("2026-08-19", [no_cve])},
     )
-    page = (site / "index.html").read_text()
+    page = without_styles((site / "index.html").read_text())
     assert "cve-history-summary" not in page and "finding-history" not in page
     archive = (site / "reports" / "index.html").read_text()
     assert (
@@ -1130,7 +1165,7 @@ def test_a_report_without_a_summary_leads_with_its_own_first_section(tmp_path):
     )
     assert "Executive Summary" not in report
     site = build_fixture(tmp_path, report)
-    page = (site / "index.html").read_text()
+    page = without_styles((site / "index.html").read_text())
     assert_opens_on_first_section(page, "active-exploitation-details")
     assert "executive-summary" not in page and about_section(page)
 
