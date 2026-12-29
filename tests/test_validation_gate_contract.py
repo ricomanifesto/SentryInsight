@@ -1,8 +1,14 @@
+import itertools
 import json
+import os
+import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
 import yaml
+
+from conftest import shard_items
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -161,7 +167,7 @@ def test_browser_jobs_use_version_matched_immutable_official_runtime(workflow_na
     assert smoke in workflow
     assert workflow.index("npm ci") < workflow.index(smoke)
     gate = (
-        "scripts/check.sh"
+        "scripts/check.sh browser"
         if workflow_name == "validate"
         else "bash scripts/local_validation.sh"
     )
@@ -246,34 +252,139 @@ def test_generate_report_workflow_wires_host_preflight_before_container_generati
     )
 
 
-def test_validation_uses_one_gate_and_audits_the_lockfile():
-    workflow = yaml.load(
+def _validate_jobs():
+    return yaml.load(
         (REPO_ROOT / ".github/workflows/validate.yml").read_text(),
         Loader=yaml.BaseLoader,
+    )["jobs"]
+
+
+def _shell_function(script: str, name: str) -> str:
+    return script.split(f"\n{name}() {{\n", 1)[1].split("\n}\n", 1)[0]
+
+
+def _script_part(script: str, name: str) -> list[str]:
+    body = script.split(f"\n  {name})\n", 1)[1].split(";;", 1)[0]
+    return [line.strip() for line in body.splitlines() if line.strip()]
+
+
+CI_PARTS = {
+    "static": ["install_python", "python_static", "site_checks", "node_checks"],
+    "timed-tests": ["install_python", "prepare_tokenizer", "timed_tests"],
+    "tests": [
+        "install_python",
+        "prepare_tokenizer",
+        'parallel_tests "${1:?Name a share of the tests, such as 1/3}"',
+    ],
+    "coverage": [
+        "install_python",
+        'uv run coverage combine "${@:?Name the coverage files to combine}"',
+        "uv run coverage report",
+    ],
+    "browser": ["install_python", "package_site", "browser_tests"],
+}
+
+
+def test_validation_jobs_run_every_part_of_the_gate_and_audit_the_lockfile():
+    jobs = _validate_jobs()
+    runs = [
+        step["run"] for job in jobs.values() for step in job["steps"] if "run" in step
+    ]
+    assert [run for run in runs if "check.sh" in run] == [
+        "scripts/check.sh browser",
+        "scripts/check.sh static",
+        "scripts/check.sh timed-tests",
+        'scripts/check.sh tests "${{ matrix.shard }}/${{ strategy.job-total }}"',
+        'scripts/check.sh coverage "$RUNNER_TEMP"/coverage/coverage-*',
+    ]
+    assert "npm audit --audit-level=high" in runs
+    # The share count comes from the matrix, so the shares always cover the suite.
+    shards = jobs["tests"]["strategy"]["matrix"]
+    assert list(shards) == ["shard"]
+    assert [int(shard) for shard in shards["shard"]] == list(
+        range(1, len(shards["shard"]) + 1)
     )
-    steps = workflow["jobs"]["validate"]["steps"]
-    assert (
-        next(s["run"] for s in steps if s["name"] == "Run validation")
-        == "scripts/check.sh"
-    )
-    assert any(s.get("run") == "npm audit --audit-level=high" for s in steps)
+
     wrapper = (REPO_ROOT / "scripts/local_validation.sh").read_text()
     assert 'exec "$(dirname "$0")/check.sh"' in wrapper
     validation = (REPO_ROOT / "scripts/check.sh").read_text()
-    assert "uv lock --check" in validation
-    assert "uv run mypy" in validation
-    assert "node_modules/.bin/eslint" in validation
-    assert "node_modules/.bin/tsc" in validation
-    assert "npm test" in validation
-    assert "--cov=src" in validation
+    assert _script_part(validation, "all") == [
+        "install_python",
+        "python_static",
+        "prepare_tokenizer",
+        "timed_tests",
+        "parallel_tests",
+        "site_checks",
+        "node_checks",
+        "browser_tests",
+    ]
+    # Together the CI parts run the same checks. The browser part packages the
+    # site by itself, because site_checks does that on another runner.
+    assert {name: _script_part(validation, name) for name in CI_PARTS} == CI_PARTS
+    settings = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
+    assert settings["tool"]["coverage"]["report"]["fail_under"] == 80
+    assert "uv lock --check" in _shell_function(validation, "install_python")
+    assert "uv run mypy" in _shell_function(validation, "python_static")
+    node = _shell_function(validation, "node_checks")
+    assert "node_modules/.bin/eslint" in node
+    assert "node_modules/.bin/tsc" in node
+    assert "npm test" in node
+    assert "npm run test:browser" in _shell_function(validation, "browser_tests")
+
     # The two runs together select every test. Parallel workers do not inherit
     # the interpreter's warning option, so each run also passes it to pytest.
-    commands = validation.replace("\\\n", "").split("-m pytest tests ")[1:]
-    timed, parallel = (command.split("\n", 1)[0] for command in commands)
-    assert "-W error" in timed and "-m wall_clock " in timed
-    assert "-W error" in parallel and '-m "not wall_clock"' in parallel
-    assert "-n auto" in parallel and "-n " not in timed
-    assert "--cov-append" in parallel and "--cov-fail-under" not in parallel
+    timed = _shell_function(validation, "timed_tests")
+    parallel = _shell_function(validation, "parallel_tests")
+    assert validation.count("-m pytest ") == 2
+    for command in (timed, parallel):
+        assert "-m pytest tests " in command
+        assert "--cov=src" in command
+        assert command.count("-W error") == 2
+    assert "-m wall_clock " in timed and "-n " not in timed
+    assert '-m "not wall_clock"' in parallel and "-n auto" in parallel
+    # Only a share of the suite may record coverage without applying the limit.
+    whole, share = parallel.split("if [[ $# -gt 0 ]]; then", 1)
+    assert "coverage=(--cov-append)" in whole and "fail-under" not in whole
+    assert '--cov-fail-under=0 --shard "$1"' in share
+
+
+def test_validation_passes_only_when_every_job_succeeds():
+    jobs = _validate_jobs()
+    gate = jobs["validate"]
+    assert set(gate["needs"]) == set(jobs) - {"validate"}
+    assert gate["if"] == "always()"
+    require, *later = gate["steps"]
+    assert require["env"]["RESULTS"] == "${{ join(needs.*.result, ' ') }}"
+    for results, passes in (
+        ("success success success", True),
+        ("success failure success", False),
+        ("success success cancelled", False),
+        ("skipped success success", False),
+    ):
+        completed = subprocess.run(
+            ["bash", "-e", "-c", require["run"]],
+            env={"PATH": os.environ["PATH"], "RESULTS": results},
+            capture_output=True,
+        )
+        assert (completed.returncode == 0) is passes, results
+    assert any("check.sh coverage" in step.get("run", "") for step in later)
+    for name, job in jobs.items():
+        assert "continue-on-error" not in job, name
+        assert name == "validate" or "if" not in job
+        for step in job["steps"]:
+            assert "continue-on-error" not in step, (name, step)
+            evidence = "report" in step["name"] and name == "browser"
+            assert "if" not in step or evidence, (name, step["name"])
+
+
+def test_shards_select_every_test_once():
+    items = [f"test_{number}" for number in range(11)]
+    shards = [shard_items(items, f"{index}/3") for index in (1, 2, 3)]
+    assert sorted(itertools.chain(*shards)) == sorted(items)
+    assert max(map(len, shards)) - min(map(len, shards)) <= 1
+    for outside in ("0/3", "4/3"):
+        with pytest.raises(pytest.UsageError):
+            shard_items(items, outside)
 
 
 def test_pages_checks_out_only_the_exact_trusted_main_revision():

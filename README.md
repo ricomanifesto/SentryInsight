@@ -127,7 +127,7 @@ The harness also supports blind A/B preference capture (`pair`, `prefer`, `tune-
 
 ## Validation
 
-`scripts/check.sh` checks formatting, lint and types, runs Python and Node tests, validates the report, builds the public package and tests current and archived pages in Chromium. It enforces coverage thresholds for Python `src/` and the Node control plane. The existing `bash scripts/local_validation.sh` command delegates to the same script.
+`scripts/check.sh` checks formatting, lint and types, runs Python and Node tests, validates the report, builds the public package and tests current and archived pages in Chromium. It enforces coverage thresholds for Python `src/` and the Node control plane. The existing `bash scripts/local_validation.sh` command delegates to the same script. CI runs the script's parts on separate runners at the same time and divides the Python tests between them, then checks the combined coverage.
 
 Validation may download dependencies and tokenizer data. It skips live feeds and model requests. CI also runs `npm audit --audit-level=high`.
 

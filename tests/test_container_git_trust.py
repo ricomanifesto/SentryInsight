@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_container_git_trust_is_inherited_and_limited_to_checkout(workflow_name):
     workflow = (ROOT / ".github/workflows" / f"{workflow_name}.yml").read_text()
     document = yaml.load(workflow, Loader=yaml.BaseLoader)
-    job_name = "publish" if workflow_name == "publish-production" else workflow_name
+    container_jobs = {"publish-production": "publish", "validate": "browser"}
+    job_name = container_jobs.get(workflow_name, workflow_name)
     job = document["jobs"][job_name]
     configured = job["env"]
     assert configured == {
