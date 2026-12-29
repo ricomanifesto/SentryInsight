@@ -8,7 +8,7 @@ them. Nothing is fetched, checked out or written.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
@@ -145,6 +145,8 @@ def read_reports(repo: Path, ref: str) -> ReportHistory:
             else:
                 older_format += 1
             continue
+        # Questions use the findings. Keeping the text would hold every version.
+        artifact = replace(artifact, body="", source="")
         runs.append(ReportRun(version.commit, version.published_at, artifact))
     if not runs:
         raise ArchiveRecordError(f"{repo} has no readable {REPORT_PATH} at {commit}")

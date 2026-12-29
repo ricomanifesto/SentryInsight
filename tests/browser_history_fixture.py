@@ -17,18 +17,23 @@ def main():
     repeated = ("Earlier service flaw", ["CVE-2026-1111"], HIGH_UNKNOWN, [SRC_A])
     new = ("New service flaw", ["CVE-2026-2222"], HIGH_UNKNOWN, [SRC_A])
     unnumbered = ("Credential misuse", [], HIGH_UNKNOWN, [SRC_A])
+    several = [
+        (f"Service flaw {number}", [f"CVE-2026-{number}"], HIGH_UNKNOWN, [SRC_A])
+        for number in range(3331, 3337)
+    ]
     archive = {
         date: history_report(date, [repeated]) for date in ("2026-08-15", "2026-08-16")
     }
     cases = {
-        "repeated": (repeated, archive),
-        "no-cves": (unnumbered, archive),
-        "new-cve": (new, archive),
+        "repeated": ([repeated], archive),
+        "no-cves": ([unnumbered], archive),
+        "new-cve": ([new], archive),
+        "several": (several, {}),
     }
     paths = {}
-    for name, (finding, reports) in cases.items():
+    for name, (findings, reports) in cases.items():
         site = build_history(
-            root / name, history_report("2026-08-17", [finding]), reports
+            root / name, history_report("2026-08-17", findings), reports
         )
         paths[name] = "/" + site.relative_to(pages).as_posix() + "/"
     print(json.dumps({"root": str(root), "paths": paths}))

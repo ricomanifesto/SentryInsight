@@ -191,6 +191,20 @@ def test_shared_publication_kit():
     assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-2000:]
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required")
+def test_publication_rules_beside_the_shared_kit():
+    tests = sorted(str(path) for path in (ROOT / "tests/publication").glob("*.cjs"))
+    assert tests
+    result = subprocess.run(
+        ["node", "--test", "--test-concurrency=1", *tests],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-2000:]
+
+
 def test_publisher_runs_after_validation_or_through_the_manual_gate():
     workflow = _workflow("publish-production.yml")
     assert re.search(

@@ -146,6 +146,8 @@ def test_fetch_helper_retries_and_succeeds_without_fallback_when_upstream_recove
         str(fake_verifier),
         "--canonical-output",
         str(output),
+        "--canonical-url",
+        "http://127.0.0.1:9/unavailable",
         "--rounds",
         "3",
         "--backoff-seconds",

@@ -105,13 +105,9 @@ jobs:
 
       - name: Fetch canonical reporting identity verifier
         run: |
-          if ! python3 contracts/reporting-identity-verifier-v1.py fetch \
+          python3 scripts/fetch_reporting_identity.py \
             --artifact verifier \
-            --canonical-output "$RUNNER_TEMP/reporting-identity-verifier-v1.py"; then
-            python3 scripts/fetch_reporting_identity.py \
-              --artifact verifier \
-              --canonical-output "$RUNNER_TEMP/reporting-identity-verifier-v1.py"
-          fi
+            --canonical-output "$RUNNER_TEMP/reporting-identity-verifier-v1.py"
 
       - name: Check reporting identity verifier drift
         run: |
@@ -122,13 +118,9 @@ jobs:
 
       - name: Fetch canonical reporting identity contract
         run: |
-          if ! python3 contracts/reporting-identity-verifier-v1.py fetch \
+          python3 scripts/fetch_reporting_identity.py \
             --artifact contract \
-            --canonical-output "$RUNNER_TEMP/reporting-identity-v1.json"; then
-            python3 scripts/fetch_reporting_identity.py \
-              --artifact contract \
-              --canonical-output "$RUNNER_TEMP/reporting-identity-v1.json"
-          fi
+            --canonical-output "$RUNNER_TEMP/reporting-identity-v1.json"
 
       - name: Check reporting identity contract drift
         run: |
@@ -139,13 +131,9 @@ jobs:
 
       - name: Fetch canonical portfolio primitives verifier
         run: |
-          if ! python3 contracts/portfolio_primitives_verifier_v4.py fetch \
+          python3 scripts/fetch_portfolio_primitives.py \
             --artifact verifier \
-            --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v4.py"; then
-            python3 scripts/fetch_portfolio_primitives.py \
-              --artifact verifier \
-              --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v4.py"
-          fi
+            --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v4.py"
 
       - name: Check portfolio primitives verifier drift
         run: |
@@ -156,13 +144,9 @@ jobs:
 
       - name: Fetch canonical portfolio primitives contract
         run: |
-          if ! python3 contracts/portfolio_primitives_verifier_v4.py fetch \
+          python3 scripts/fetch_portfolio_primitives.py \
             --artifact contract \
-            --canonical-output "$RUNNER_TEMP/portfolio-primitives-v4.json"; then
-            python3 scripts/fetch_portfolio_primitives.py \
-              --artifact contract \
-              --canonical-output "$RUNNER_TEMP/portfolio-primitives-v4.json"
-          fi
+            --canonical-output "$RUNNER_TEMP/portfolio-primitives-v4.json"
 
       - name: Check portfolio primitives contract drift
         run: |

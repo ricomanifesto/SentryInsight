@@ -9,11 +9,17 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import time
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.canonical_origin import (  # noqa: E402
+    REFUSED_EXIT_CODE,
+    UNAVAILABLE_EXIT_CODE,
+    fetch_from_origin,
+)
+
 DEFAULT_VERIFIER = REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v4.py"
-UNAVAILABLE_EXIT_CODE = 2
 DRIFT_EXIT_CODE = 3
 
 # Exact SHA-256 digests of the immutable owner-maintained artifacts pinned in
@@ -29,6 +35,15 @@ PINNED_ARTIFACTS: dict[str, tuple[Path, str]] = {
     ),
 }
 
+CANONICAL_ROOT = (
+    "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/main/contracts"
+)
+# The verifier's own user agent, for the status check that follows its download.
+VERIFIER_USER_AGENT = "Sentry-portfolio-primitives-verifier/3"
+PRIMARY_CANONICAL_URLS: dict[str, str] = {
+    "contract": f"{CANONICAL_ROOT}/portfolio-primitives-v4.json",
+    "verifier": f"{CANONICAL_ROOT}/portfolio-primitives-verifier-v4.py",
+}
 SECONDARY_CANONICAL_URLS: dict[str, str] = {
     "contract": "https://sentrydigest.ricomanifesto.com/contracts/portfolio-primitives-v4.json",
 }
@@ -58,7 +73,7 @@ def fetch_with_fallback(
     pinned_path = pinned_artifact or default_pinned
     expected_digest = (expected_sha256 or default_digest).lower()
 
-    base_command = [
+    fetch_command = [
         sys.executable,
         str(verifier),
         "fetch",
@@ -71,20 +86,17 @@ def fetch_with_fallback(
         "--timeout-seconds",
         str(timeout_seconds),
     ]
-    primary_command = (
-        [*base_command, "--canonical-url", canonical_url]
-        if canonical_url
-        else list(base_command)
+    primary_url = canonical_url or PRIMARY_CANONICAL_URLS[artifact]
+    primary_code = fetch_from_origin(
+        fetch_command,
+        primary_url,
+        user_agent=VERIFIER_USER_AGENT,
+        rounds=rounds,
+        backoff_seconds=backoff_seconds,
+        timeout_seconds=timeout_seconds,
     )
-
-    for round_index in range(rounds):
-        result = subprocess.run(primary_command, check=False)
-        if result.returncode == 0:
-            return 0
-        if result.returncode != UNAVAILABLE_EXIT_CODE:
-            return result.returncode
-        if round_index + 1 < rounds and backoff_seconds > 0:
-            time.sleep(backoff_seconds * (2**round_index))
+    if primary_code not in (UNAVAILABLE_EXIT_CODE, REFUSED_EXIT_CODE):
+        return primary_code
 
     if secondary_url is not None:
         resolved_secondary_url = secondary_url or None
@@ -94,12 +106,11 @@ def fetch_with_fallback(
         resolved_secondary_url = None
 
     if resolved_secondary_url is not None:
-        secondary_command = [
-            *base_command,
-            "--canonical-url",
-            resolved_secondary_url,
-        ]
-        secondary_result = subprocess.run(secondary_command, check=False)
+        # A mirror. Its bytes can complete the fetch, but its refusal says nothing
+        # about whether the owner still serves the file.
+        secondary_result = subprocess.run(
+            [*fetch_command, "--canonical-url", resolved_secondary_url], check=False
+        )
         if secondary_result.returncode == 0:
             try:
                 secondary_digest = sha256_bytes(canonical_output.read_bytes())
@@ -111,11 +122,20 @@ def fetch_with_fallback(
             print(
                 f"::warning title=Secondary portfolio primitives {artifact} stale::"
                 f"Secondary origin SHA-256 {secondary_digest or 'unreadable'} does not "
-                f"match expected {expected_digest}; falling back to pinned copy.",
+                f"match expected {expected_digest}; it was not used.",
                 file=sys.stderr,
             )
         elif secondary_result.returncode != UNAVAILABLE_EXIT_CODE:
             return secondary_result.returncode
+
+    if primary_code == REFUSED_EXIT_CODE:
+        print(
+            f"::error title=Canonical portfolio primitives {artifact} refused::"
+            f"{primary_url} refused the file and no mirror served the expected bytes. "
+            "The pinned copy only covers an outage; release remains blocked.",
+            file=sys.stderr,
+        )
+        return REFUSED_EXIT_CODE
 
     try:
         pinned_bytes = pinned_path.read_bytes()
@@ -160,7 +180,8 @@ def main() -> int:
         description=(
             "Retry canonical portfolio primitives artifact fetches with backoff, "
             "trying secondary origins before falling back to a digest-verified "
-            "pinned copy on unavailability."
+            "pinned copy during an outage. If the primary origin refuses the file, "
+            "only the expected bytes from a secondary origin complete the fetch."
         )
     )
     parser.add_argument("--artifact", choices=sorted(PINNED_ARTIFACTS), required=True)

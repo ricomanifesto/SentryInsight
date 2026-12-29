@@ -220,6 +220,26 @@ def test_partial_date_coverage_and_true_zero_prior_cves_preserve_0_vs_null_seman
     assert prior["mean_cves_per_report_date_delta"] == 1.5
 
 
+def test_reports_dated_after_the_current_one_are_not_counted():
+    current = _artifact(date(2026, 12, 10), [["CVE-2026-1001"]])
+    earlier = _artifact(date(2026, 12, 9), [["CVE-2026-1001", "CVE-2026-1002"]])
+    later = [
+        _artifact(date(2026, 12, 11), [["CVE-2026-1001", "CVE-2026-1003"]]),
+        _artifact(date(2026, 12, 20), [["CVE-2026-1002", "CVE-2026-1003"]]),
+    ]
+
+    trends = build_archive_trends(current, [earlier, *later], public_root=PUBLIC_ROOT)
+
+    # The earlier report counts, and both later ones leave no trace.
+    assert trends["corpus_report_dates"] == 2
+    assert trends["latest_report_date"] == "2026-12-10"
+    assert trends["current_window"]["report_date_count"] == 2
+    [recurring] = trends["recurring_cves"]
+    assert recurring["cve_id"] == "CVE-2026-1001"
+    assert recurring["total_archive_dates"] == 2
+    assert trends == build_archive_trends(current, [earlier], public_root=PUBLIC_ROOT)
+
+
 def test_recurring_cves_ordering_dedup_within_day_bounding_and_anchor_urls():
     as_of = date(2026, 12, 23)
     # Build 12 recurring CVEs with tie-break cases:
