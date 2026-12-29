@@ -462,6 +462,21 @@ def test_find_validate_fails_closed_on_timeout_and_connection_error(
     assert output_conn.splitlines() == ["passed=false"]
 
 
+def test_a_generated_report_is_pushed_only_after_its_check_succeeds():
+    names = [step.get("name") for step in _load_generate_report_job()["steps"]]
+    check_name = "Validate report content before publishing"
+    push_name = "Commit and push updated report"
+    assert names.index(check_name) < names.index(push_name)
+    check, push = _step(check_name), _step(push_name)
+    assert "||" not in check["if"] + push["if"]
+    check_needs, push_needs = (set(step["if"].split(" && ")) for step in (check, push))
+    # Whatever could skip the check must stop the push as well.
+    assert check_needs <= push_needs
+    # A failed check stops the push.
+    assert "success()" in push_needs
+    assert "continue-on-error" not in check
+
+
 def test_post_generation_screenshot_upload_and_summary_contracts():
     validate = _step("Validate report content before publishing")
     validate_id = validate.get("id")
