@@ -6,6 +6,7 @@ import hashlib
 import ipaddress
 import re
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from typing import Any, Iterable, Mapping
 from urllib.parse import quote, urlsplit
 
@@ -40,7 +41,13 @@ class ReportingSource:
 
 def normalize_reporting_url(value: Any) -> str:
     """Return the stable safe URL identity used across both public products."""
-    raw = str(value or "").strip()
+    return _normalize_reporting_text(str(value or "").strip())
+
+
+# Packet validation normalizes the same source links several times per render.
+# The result depends only on the text, so reuse it. Errors are never cached.
+@lru_cache(maxsize=16384)
+def _normalize_reporting_text(raw: str) -> str:
     try:
         parsed = urlsplit(raw)
     except ValueError as exc:
