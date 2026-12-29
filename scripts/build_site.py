@@ -1480,6 +1480,17 @@ def _archived_page(
     return archived, dated_html
 
 
+def _inline_stylesheet(page: str, *, css: str, href: str) -> str:
+    """Carry the styles in an entry page, so text paints without a second request.
+
+    Dated pages keep the shared file: repeating it in each would grow the archive.
+    """
+    link = f'<link rel="stylesheet" href="{href}">'
+    if page.count(link) != 1 or "</style" in css.casefold():
+        raise SiteBuildError("Cannot inline the site stylesheet")
+    return page.replace(link, f"<style>{css}</style>")
+
+
 def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> str:
     """Build the current report and daily archive, returning their asset version."""
     report_bytes = report_path.read_bytes()
@@ -1569,6 +1580,8 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
         history=history,
         connections=connections,
     )
+    stylesheet = f"assets/site.css?v={asset_version}"
+    latest_html = _inline_stylesheet(latest_html, css=css, href=stylesheet)
     (output_path / "index.html").write_text(latest_html)
     (output_path / "current-findings.json").write_text(
         json.dumps(
@@ -1633,6 +1646,7 @@ def build_site(*, report_path: Path, output_path: Path, template_path: Path) -> 
             ),
         },
     )
+    archive_html = _inline_stylesheet(archive_html, css=css, href=f"../{stylesheet}")
     (reports_path / "index.html").write_text(archive_html)
     sitemap_urls = [
         PUBLIC_ROOT,
