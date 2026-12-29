@@ -19,6 +19,20 @@ def test_article_owned_content_keeps_late_facts_and_excludes_sidebar():
     assert "actively exploited" not in result.text
 
 
+@pytest.mark.parametrize(
+    "href", ["http://[bad", "hxxps://evil[.]com/path", "http://evil[.]com/path"]
+)
+def test_a_malformed_link_does_not_discard_the_article(href):
+    result = extract_article_content(
+        f'<article><p>CVE-2026-1234 is exploited via <a href="{href}">this host</a>.</p>'
+        '<p>Fixed in 2.3. <a href="https://example.test/vendor">Vendor</a></p></article>',
+        "https://example.test/news",
+    )
+    assert "CVE-2026-1234 is exploited via this host." in result.text
+    assert "Fixed in 2.3." in result.text
+    assert result.links == ("https://example.test/vendor",)
+
+
 def test_no_article_container_is_not_misrepresented_as_full_content():
     assert (
         extract_article_content(

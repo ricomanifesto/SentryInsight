@@ -66,10 +66,129 @@ Example Server: {prose}
         (f"{CVE} exploitation status is unknown.", "unknown"),
         (f"{CVE} may be exploited in the wild.", "potential"),
         (f"{CVE} was not exploited in the wild.", "not_observed"),
+        # May is a month in a date and a modal verb everywhere else.
+        (f"{CVE} has been exploited in attacks since May 2026.", "active"),
+        (f"{CVE} has been exploited in attacks since May.", "active"),
+        (f"{CVE} was exploited in May by ransomware operators.", "active"),
+        (f"On 5 May attackers exploited {CVE}.", "active"),
+        (f"{CVE} was exploited in attacks on May 5, 2026.", "active"),
+        (f"{CVE} may be exploited in attacks in May 2026.", "potential"),
+        (f"{CVE} May Be Exploited in the Wild", "potential"),
+        (f"Attackers Exploiting {CVE} After Breaking In May Steal Data", "potential"),
+        (f"Attackers exploiting the plug-in May Target {CVE}", "potential"),
+        (f"Servers on 11 May Be hit by attackers exploiting {CVE}", "potential"),
+        # Attacks that continue are still attacks.
+        (f"{CVE} is actively exploited with no signs of slowing down.", "active"),
+        (f"{CVE} is actively exploited with no sign of an end in sight.", "active"),
+        (
+            f"{CVE} is actively exploited with no signs that attacks are easing.",
+            "active",
+        ),
+        (
+            f"Attackers exploited {CVE} in attacks showing no signs of stopping.",
+            "active",
+        ),
+        (f"There are no signs of {CVE} being exploited.", "not_observed"),
     ],
 )
 def test_source_evidence_states(text, expected):
     assert assess_exploitation([article(text)], [CVE]).status == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{CVE} is not believed to have been exploited in attacks since May 2026.",
+        f"No attackers exploited {CVE} in May 2026.",
+        f"Neither {CVE} nor its variant was exploited in the wild in May.",
+        f"Rumors that attackers exploited {CVE} in May were false.",
+        f"Agencies were told to patch by May 5 before {CVE} is exploited in attacks.",
+        f"The May 2026 patch prevents {CVE} from being exploited in the wild.",
+        f"On May 12 a fix shipped for {CVE} which runs code when it is exploited by an attacker.",
+        f"Acme denied that hackers exploited {CVE} because there was no evidence of data theft.",
+        f"Claims that {CVE} was exploited in the wild have no evidence of data theft.",
+        f"Acme denied that hackers exploited {CVE} with no signs of slowing down.",
+        f"{CVE} was exploited by researchers in a lab with no signs of slowing down.",
+        f"{CVE} was exploited in tests with no signs of an end or in-the-wild attacks.",
+        f"If {CVE} is exploited by attackers there are no signs of slowdown.",
+        f"There is no evidence of data theft by attackers exploiting {CVE}.",
+    ],
+)
+def test_a_date_or_continuing_attacks_do_not_turn_doubt_into_a_claim(text):
+    assert assess_exploitation([article(text)], [CVE]).status != "active"
+    with pytest.raises(EvidenceError):
+        validate_finding_evidence(
+            report("active", "Active exploitation confirmed."),
+            build_reporting_catalog([article(text)]),
+        )
+
+
+@pytest.mark.parametrize(
+    "doubt",
+    [
+        "Acme ruled out that {}",
+        "Acme declined to confirm that {}",
+        "Acme disputed that {}",
+        "Acme claims that {}",
+        "Rumors say {}",
+        "Acme believes {}",
+        "It is alleged that {}",
+        "Reportedly {}",
+        "There is little evidence that {}",
+        "Acme withdrew a statement that {}",
+        "Experts fear that {}",
+        "Reports that {} were unfounded",
+        "Ask whether {}",
+        "Update ahead of the day {}",
+        "In a lab {}",
+        "In theoretical work {}",
+        "At Pwn2Own {}",
+        "White-hat staff said {}",
+    ],
+)
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "attackers exploited {} in attacks in May 2026",
+        "attackers exploited {} in attacks with no signs of slowing down",
+    ],
+)
+def test_each_kind_of_doubt_keeps_the_cautious_reading(doubt, claim):
+    plain = claim.format(CVE)
+    assert assess_exploitation([article(f"{plain}.")], [CVE]).status == "active"
+    doubted = doubt.format(plain)
+    assert assess_exploitation([article(f"{doubted}.")], [CVE]).status != "active"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{CVE} was exploited on 5 May by ransomware crews.",
+        f"{CVE} was exploited on 5 May by security researchers.",
+        f"{CVE} was exploited in May.",
+        f"{CVE} was exploited in May through phishing.",
+        f"{CVE} was exploited in attacks since May 2026.",
+    ],
+)
+def test_a_date_in_may_is_never_read_more_strongly_than_one_in_june(text):
+    rank = {"active": 2, "unknown": 1, "potential": 1, "not_observed": 0}
+    may = assess_exploitation([article(text)], [CVE]).status
+    june = assess_exploitation([article(text.replace("May", "June"))], [CVE]).status
+    assert rank[may] <= rank[june]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{CVE} is exploited and there are no signs of slowing down or attacks.",
+        f"Acme saw no signs of slowing attacks that exploited {CVE}.",
+        f"{CVE} was exploited with no signs of stopping attacks in the wild.",
+        f"Attackers exploited {CVE} with no signs of stopping or in-the-wild attacks.",
+        f"The report says attackers exploited {CVE} yet there are no signs of activity ending.",
+    ],
+)
+def test_only_a_closing_no_signs_phrase_is_set_aside(text):
+    assert assess_exploitation([article(text)], [CVE]).status != "active"
 
 
 def test_section_heading_and_unrelated_vulnerability_cannot_confirm_exploitation():

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
+from src.core.source_review import prepare_source_review
 from src.services import fetch as fetch_module
 from src.services.fetch import SentryDigestFeedClient
 from src.services.public_fetch import PublicFetchStatusError
@@ -236,6 +237,48 @@ def test_enrichment_offloads_article_extraction_off_event_loop_and_overlaps(
     assert len(thread_ids) == 4
     assert all(tid != loop_thread_box[0] for tid in thread_ids)
     assert peak_active >= 2
+
+
+def test_enrichment_keeps_the_article_and_drops_links_the_report_cannot_use(
+    monkeypatch,
+):
+    class ArticleClient:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, _url):
+            return SimpleNamespace(
+                status_code=200,
+                text=(
+                    "<article><p>CVE-2026-1234 is exploited.</p>"
+                    '<a href="http://evil(.)com/x">host</a>'
+                    '<a href="http://example.com:99999/x">port</a>'
+                    '<a href="https://vendor.example/fix">fix</a></article>'
+                ),
+            )
+
+    monkeypatch.setattr(fetch_module.httpx, "AsyncClient", ArticleClient)
+    article = {
+        "title": "Story",
+        "source": "Vendor",
+        "link": "https://example.com/story",
+        "content": "",
+    }
+    [result] = asyncio.run(
+        SentryDigestFeedClient("https://example.com/feed.xml").enrich_article_content(
+            [article]
+        )
+    )
+    assert result["content_kind"] == "article"
+    assert "CVE-2026-1234 is exploited." in result["content"]
+    assert result["source_links"] == ["https://vendor.example/fix"]
+    assert len(prepare_source_review([result]).eligible_keys) == 1
 
 
 def _minimal_rss() -> str:
