@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "as_of_report_date": "2026-12-29",
-  "generated_at": "2026-12-29T15:22:07Z",
+  "generated_at": "2026-12-29T18:22:53Z",
   "window_days": 30,
   "corpus_report_dates": 86,
   "earliest_report_date": "2026-08-13",
@@ -17,11 +17,11 @@
       "2026-12-25",
       "2026-12-26"
     ],
-    "distinct_cve_count": 143,
-    "distinct_cves_per_report_date": 5.3,
-    "mean_cves_per_report_date": 9.04,
+    "distinct_cve_count": 144,
+    "distinct_cves_per_report_date": 5.33,
+    "mean_cves_per_report_date": 9.07,
     "recurring_cve_count": 54,
-    "newly_observed_cve_count": 118,
+    "newly_observed_cve_count": 119,
     "unmeasured_reason": null
   },
   "prior_window_comparison": {
@@ -47,9 +47,9 @@
     "mean_cves_per_report_date": 12.65,
     "comparison_state": "partial_date_coverage",
     "unmeasured_reason": null,
-    "distinct_cve_delta": -36,
-    "distinct_cves_per_report_date_delta": -3.65,
-    "mean_cves_per_report_date_delta": -3.61
+    "distinct_cve_delta": -35,
+    "distinct_cves_per_report_date_delta": -3.62,
+    "mean_cves_per_report_date_delta": -3.58
   },
   "recurring_cves": [
     {
@@ -134,6 +134,13 @@
     }
   ],
   "newly_observed_cves": [
+    {
+      "cve_id": "CVE-2026-137688",
+      "first_reported_date": "2026-12-29",
+      "latest_reported_date": "2026-12-29",
+      "window_report_dates": 1,
+      "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-137688"
+    },
     {
       "cve_id": "CVE-2026-81735",
       "first_reported_date": "2026-12-29",
@@ -266,13 +273,6 @@
       "latest_reported_date": "2026-12-27",
       "window_report_dates": 3,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/reports/2026-12-27.html#cve-2026-156441"
-    },
-    {
-      "cve_id": "CVE-2026-156442",
-      "first_reported_date": "2026-12-23",
-      "latest_reported_date": "2026-12-27",
-      "window_report_dates": 3,
-      "latest_report_url": "https://sentryinsight.ricomanifesto.com/reports/2026-12-27.html#cve-2026-156442"
     }
   ]
 }
