@@ -7,9 +7,10 @@
  *
  * For schedule events, reads the canonical publication-admission log via
  * publication/kit/admission and compares the live SentryDigest release
- * descriptor's digest_content_digest against the latest conclusively completed
- * admission record. Any error or unresolved invocation fails open so backup
- * coverage is never silently lost.
+ * descriptor's digest_content_digest against the latest admission record that
+ * names a digest. Generation is skipped only when that record completed with a
+ * skippable outcome. Any other outcome, error or unresolved invocation fails
+ * open so backup coverage is never silently lost.
  */
 
 import dns from "node:dns/promises";
@@ -21,13 +22,17 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
-const { CONCLUSIVE_OUTCOMES, createAdmission } = require("../publication/kit/admission");
+const { createAdmission } = require("../publication/kit/admission");
 const { readSiteConfig } = require("../publication/kit/config");
 const { urlFor } = require("../publication/kit/proof");
 const { LAYOUT, SHA256 } = require("../publication/kit/release");
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
 export const MAX_DESCRIPTOR_BYTES = 256 * 1024;
+
+// Narrower than the kit's conclusive outcomes: a rejected ("not-published") or
+// "retained" generation settles its admission but still needs the backup run.
+const SKIPPABLE_OUTCOMES = new Set(["published", "unchanged", "recovered"]);
 
 export const KEY_STAGES = new Set([
   "admitted",
@@ -208,8 +213,11 @@ export async function defaultFetchUrl(
           Accept: "application/json",
           "User-Agent": "SentryInsight-Schedule-Preflight/1",
         },
-        lookup: (_host, _opts, cb) => {
-          cb(null, pinned.address, pinned.family);
+        // Answer only from the addresses vetted above. Node asks for the whole
+        // list (`all`) when it may try more than one address family.
+        lookup: (_host, opts, cb) => {
+          if (opts.all) cb(null, resolved);
+          else cb(null, pinned.address, pinned.family);
         },
       },
       (res) => {
@@ -389,20 +397,18 @@ export async function evaluateSchedulePreflight({
     };
   }
 
-  const lastCompleted = records.findLast(
+  const lastRelease = records.findLast(
     (record) =>
       record &&
       typeof record === "object" &&
-      record.stage === "completed" &&
-      typeof record.digest_content_digest === "string" &&
-      record.digest_content_digest.length > 0,
+      (record.stage === "admitted" || record.stage === "completed") &&
+      record.digest_content_digest !== undefined,
   );
 
   if (
-    lastCompleted &&
-    lastCompleted.digest_content_digest === descriptor.digest_content_digest &&
-    typeof lastCompleted.outcome === "string" &&
-    CONCLUSIVE_OUTCOMES.has(lastCompleted.outcome)
+    lastRelease?.stage === "completed" &&
+    lastRelease.digest_content_digest === descriptor.digest_content_digest &&
+    SKIPPABLE_OUTCOMES.has(lastRelease.outcome)
   ) {
     return {
       ...base,
@@ -411,10 +417,10 @@ export async function evaluateSchedulePreflight({
       release_key: descriptor.release_key,
       digest_content_digest: descriptor.digest_content_digest,
       matched_admission_key:
-        typeof lastCompleted.admission_key === "string"
-          ? lastCompleted.admission_key
+        typeof lastRelease.admission_key === "string"
+          ? lastRelease.admission_key
           : "",
-      matched_outcome: lastCompleted.outcome,
+      matched_outcome: lastRelease.outcome,
     };
   }
 
