@@ -1078,7 +1078,9 @@ def _render_report_page(
             "GENERATED_AT_ISO": _timestamp(artifact.generated_at),
             "GENERATED_AT_LABEL": _generated_label(artifact.generated_at),
             "REPORT_AGE_SUFFIX": (
-                '<span id="report-age"></span>'
+                # Hidden text of the usual width: the script's age then moves nothing.
+                '<span id="report-age"><span aria-hidden="true" '
+                'style="visibility:hidden"> · updated 00h ago</span></span>'
                 if relative_age
                 else '<span class="report-frozen"> · Archived snapshot</span>'
             ),

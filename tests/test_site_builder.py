@@ -350,7 +350,11 @@ def test_previous_report_rolls_into_immutable_history_when_date_advances(tmp_pat
     )
     current_html = (tmp_path / "site" / "index.html").read_text()
     archived_html = (reports_path / "2026-08-13.html").read_text()
-    assert '<span id="report-age"></span>' in current_html
+    # The hidden text holds the line's place until the script writes the real age.
+    assert (
+        '<span id="report-age"><span aria-hidden="true" style="visibility:hidden">'
+        " · updated 00h ago</span></span>" in current_html
+    )
     assert "Archived snapshot" not in current_html
     assert 'id="report-age"' not in archived_html
     assert '<span class="report-frozen"> · Archived snapshot</span>' in archived_html
