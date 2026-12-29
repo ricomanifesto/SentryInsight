@@ -270,7 +270,8 @@ def is_list_item_inline_token(tokens: list, inline_index: int) -> bool:
 
 def inline_token_starts_with_strong(token) -> bool:
     for child in token.children or []:
-        if child.type == "text" and not child.content:
+        # The parser keeps a leading non-ASCII space, such as U+00A0, as text.
+        if child.type == "text" and not child.content.strip():
             continue
         if child.type == "em_open":
             continue
