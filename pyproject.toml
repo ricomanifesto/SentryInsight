@@ -84,6 +84,7 @@ files = [
     "src/services/public_fetch.py",
     "scripts/build_static_artifact.py",
     "scripts/canonical_origin.py",
+    "scripts/check_size_headroom.py",
     "scripts/fetch_portfolio_primitives.py",
     "scripts/fetch_reporting_identity.py",
     "scripts/package_pages.py",
