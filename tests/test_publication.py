@@ -261,9 +261,8 @@ def test_pages_mirror_is_retained_behind_the_report_gate():
     workflow = _workflow("deploy-pages.yml")
     assert "scripts/package_pages.py --output _site" in workflow
     assert "actions/deploy-pages" in workflow
-    # Manual and Validate-triggered deployments both pass the substantive
-    # report gate first; a failure stops the job before anything is uploaded,
-    # so the last deployed Pages output stays live.
+    # Every deployment passes the substantive report gate first; a failure stops
+    # the job before anything is uploaded, so the last deployed output stays live.
     gate = workflow.index("- name: Validate report content")
     package = workflow.index("- name: Build public artifact")
     upload = workflow.index("- name: Upload Pages artifact")

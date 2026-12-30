@@ -1648,6 +1648,32 @@ def test_archive_cache_mixes_new_and_kept_pages_and_ignores_a_cut_off_file(
         assert build(name) == days
 
 
+@pytest.mark.parametrize("marker", ["site-build-v3", "site-build-v40", ""])
+def test_archive_cache_reads_only_its_own_version(marker, tmp_path, monkeypatch):
+    cache_path = tmp_path / "cache.json"
+    monkeypatch.setenv("SENTRYINSIGHT_SITE_CACHE_PATH", str(cache_path))
+    finding = ("Flaw (CVE-2026-5656)", ["CVE-2026-5656"], HIGH_POTENTIAL, [SRC_A])
+    archived = {"2026-08-14": history_report("2026-08-14", [finding])}
+    current = history_report("2026-08-20", [finding])
+    fresh = _snapshot_tree(build_history(tmp_path / "fresh", current, archived))
+    written = cache_path.read_text()
+    version = site_builder.SITE_CACHE_SCHEMA_VERSION
+    assert written.count(version) == 1
+    assert written.count("August 14") > 0
+
+    # The layout and the entry's key stay the same, so only the marker tells that
+    # another version wrote the page.
+    changed = written.replace("August 14", "Another version")
+    cache_path.write_text(changed)
+    reused = _snapshot_tree(build_history(tmp_path / "reused", current, archived))
+    assert reused != fresh
+
+    cache_path.write_text(changed.replace(version, marker))
+    rebuilt = _snapshot_tree(build_history(tmp_path / "rebuilt", current, archived))
+    assert rebuilt == fresh, "a page from another cache version was used"
+    assert cache_path.read_text() == written
+
+
 def test_archive_cache_failures_change_no_page_and_leave_no_file(tmp_path, monkeypatch):
     cache_path = tmp_path / "cache" / "site.json"
     finding = ("Flaw (CVE-2026-5656)", ["CVE-2026-5656"], HIGH_POTENTIAL, [SRC_A])

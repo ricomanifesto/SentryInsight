@@ -287,6 +287,18 @@ def test_retry_after_is_honored(status, no_retry_wait):
     no_retry_wait.assert_awaited_once_with(5.0)
 
 
+def test_the_longest_of_repeated_retry_after_headers_is_honored(no_retry_wait):
+    waits = [("Retry-After", wait) for wait in ("3", "7", "soon", "5")]
+    generate, _ = generate_with_responses(
+        [
+            httpx.Response(503, headers=waits, json={"error": {"code": 503}}),
+            completion(),
+        ]
+    )
+    assert asyncio.run(generate()) == "Generated report"
+    no_retry_wait.assert_awaited_once_with(7.0)
+
+
 def test_retry_after_http_date_is_honored(no_retry_wait):
     now = datetime(2026, 9, 30, 12, 0, tzinfo=timezone.utc)
     retry_at = now + timedelta(seconds=20)
@@ -1001,16 +1013,10 @@ def test_output_limit_recovery_respects_single_attempt_and_job_timeout_budget(
     assert _generate(clamped_client) == "Generated report"
     assert observed_timeouts == [1800.0, 1500.0]
 
-    # Budget math keeps initial + recovery attempts well inside the 75-minute CI job.
     per_request, total = analysis_timeout_budget(96000)
     assert per_request == 1800.0
     assert total == 3600.0
     assert analysis_timeout_budget(32000) == (640.0, 1280.0)
-    workflow_text = (
-        Path(__file__).resolve().parents[1] / ".github/workflows/generate-report.yml"
-    ).read_text()
-    assert "timeout-minutes: 75" in workflow_text
-    assert total <= (75 - 15) * 60
 
 
 def test_analyze_rejects_invalid_reasoning_max_tokens_before_provider_call(

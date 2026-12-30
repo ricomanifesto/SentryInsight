@@ -16,6 +16,7 @@ from scripts.canonical_origin import (  # noqa: E402
     REFUSED_EXIT_CODE,
     UNAVAILABLE_EXIT_CODE,
     fetch_from_origin,
+    load_verifier,
 )
 
 DEFAULT_VERIFIER = REPO_ROOT / "contracts" / "reporting-identity-verifier-v1.py"
@@ -37,8 +38,6 @@ PINNED_ARTIFACTS: dict[str, tuple[Path, str]] = {
 CANONICAL_ROOT = (
     "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/main/contracts"
 )
-# The verifier's own user agent, for the status check that follows its download.
-VERIFIER_USER_AGENT = "Sentry-reporting-verifier/1"
 CANONICAL_URLS: dict[str, str] = {
     "contract": f"{CANONICAL_ROOT}/reporting-identity-v1.json",
     "verifier": f"{CANONICAL_ROOT}/reporting-identity-verifier-v1.py",
@@ -68,25 +67,14 @@ def fetch_with_fallback(
     pinned_path = pinned_artifact or default_pinned
     expected_digest = (expected_sha256 or default_digest).lower()
 
-    fetch_command = [
-        sys.executable,
-        str(verifier),
-        "fetch",
-        "--artifact",
-        artifact,
-        "--canonical-output",
-        str(canonical_output),
-        "--attempts",
-        str(attempts),
-        "--timeout-seconds",
-        str(timeout_seconds),
-    ]
     origin_url = canonical_url or CANONICAL_URLS[artifact]
     fetch_code = fetch_from_origin(
-        fetch_command,
+        load_verifier(verifier),
+        artifact,
         origin_url,
-        user_agent=VERIFIER_USER_AGENT,
+        canonical_output,
         rounds=rounds,
+        attempts=attempts,
         backoff_seconds=backoff_seconds,
         timeout_seconds=timeout_seconds,
     )

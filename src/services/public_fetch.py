@@ -53,9 +53,9 @@ Resolver = Callable[[str, int], Awaitable[Sequence[Any]]]
 
 
 class PublicFetchStatusError(ValueError):
-    """HTTP non-200 status error preserving status code and Retry-After header."""
+    """HTTP non-200 status error preserving status code and Retry-After headers."""
 
-    def __init__(self, status_code: int, *, retry_after: str | None = None) -> None:
+    def __init__(self, status_code: int, *, retry_after: Sequence[str] = ()) -> None:
         super().__init__(f"Unexpected HTTP status {status_code}")
         self.status_code = status_code
         self.retry_after = retry_after
@@ -292,7 +292,7 @@ async def fetch_public_text(
                     if response.status_code != 200:
                         raise PublicFetchStatusError(
                             response.status_code,
-                            retry_after=response.headers.get("retry-after"),
+                            retry_after=response.headers.get_list("retry-after"),
                         )
 
                     body = bytearray()
