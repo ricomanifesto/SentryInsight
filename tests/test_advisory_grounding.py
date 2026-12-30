@@ -191,7 +191,7 @@ def test_bad_vendor_link_dropped_while_keeping_supported_links_and_finding(
 @pytest.mark.parametrize("advisory", [False, True])
 def test_a_repeated_vendor_link_is_published_once_in_its_first_position(advisory):
     first, second = "https://vendor.example/first", "https://vendor.example/second"
-    article = source(f"{CVE} affects Gateway 7 and Gateway 8.", "good")
+    article = source("A service advisory.", "good")
     article["source_links"] = [first, second]
     result = prepared_result([article])
     result["exploitation_report"] = result["exploitation_report"].replace(
