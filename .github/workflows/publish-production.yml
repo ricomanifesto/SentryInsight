@@ -193,6 +193,15 @@ jobs:
             *) echo "Unknown invocation $INVOCATION" >&2; exit 1 ;;
           esac
           node publication/cli.js "$INVOCATION" "$@"
+          # A repeated rollback reports no current state, and a release repaired
+          # after production fell back still reports the fault. A resume reads the
+          # state the release ended in, and its result replaces the first one.
+          result() { sed -n "s/^$1=//p" "$GITHUB_OUTPUT" | tail -n 1; }
+          case "$INVOCATION:$(result outcome):$(result tip_outcome)" in
+            rollback:no-op:*|*:alias-regressed:*|*:no-op:alias-regressed|*:superseded:alias-regressed)
+              node publication/cli.js resume
+              ;;
+          esac
 
       # The publisher fails its own step only for a rejected source. Any other
       # result that leaves the release unproved has to fail the job here.

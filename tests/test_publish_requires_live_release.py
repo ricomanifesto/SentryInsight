@@ -106,3 +106,75 @@ def test_the_publisher_writes_the_outputs_the_check_reads(tmp_path):
         subprocess.run(command, env=env, check=True, capture_output=True)
     written = dict(line.split("=", 1) for line in output.read_text().splitlines())
     assert written == {"outcome": "none", "tip_outcome": "none"}
+
+
+@pytest.mark.parametrize(
+    ("invocation", "results", "live"),
+    [
+        # A repeated rollback names no current state, so a resume reads it.
+        ("rollback", ["no-op", "serving:serving"], True),
+        ("rollback", ["no-op", "verification-failed:verification-failed"], False),
+        # A repaired release first reports the fault, then its real state.
+        ("resume", ["alias-regressed:alias-regressed", "serving:serving"], True),
+        (
+            "resume",
+            [
+                "alias-regressed:alias-regressed",
+                "verification-failed:verification-failed",
+            ],
+            False,
+        ),
+        ("publish", ["superseded:alias-regressed", "serving:serving"], True),
+        ("publish", ["no-op:alias-regressed", "serving:serving"], True),
+        # A release that was held or not proved is never replaced by a later state.
+        ("publish", ["held:alias-regressed"], False),
+        ("publish", ["verification-failed:alias-regressed"], False),
+        ("rollback", ["held"], False),
+        # Every other result stands on its own.
+        ("publish", ["serving:alias-regressed"], True),
+        ("publish", ["no-op:serving"], True),
+        ("publish", ["no-op:verification-failed"], False),
+        ("rollback", ["serving"], True),
+    ],
+)
+def test_the_publisher_step_reads_the_state_the_release_ended_in(
+    tmp_path, invocation: str, results: list[str], live: bool
+):
+    """Run the real step with a stand-in publisher that reports these results."""
+    calls = tmp_path / "calls"
+    output = tmp_path / "output"
+    (tmp_path / ".venv/bin").mkdir(parents=True)
+    (tmp_path / ".venv/bin/activate").touch()
+    (tmp_path / "results").write_text("".join(f"{line}\n" for line in results))
+    node = tmp_path / "bin/node"
+    node.parent.mkdir()
+    node.write_text("""#!/bin/bash
+echo "$2" >> calls
+IFS=: read -r outcome tip <<< "$(sed -n "$(wc -l < calls | tr -d ' ')p" results)"
+echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
+if [ -n "$tip" ]; then echo "tip_outcome=$tip" >> "$GITHUB_OUTPUT"; fi
+""")
+    node.chmod(0o755)
+    bash = shutil.which("bash")
+    assert bash
+    publisher = _steps()[-2]["run"]
+    subprocess.run(
+        [bash, "-e", "-c", publisher],
+        cwd=tmp_path,
+        env={
+            "PATH": f"{node.parent}:{os.environ['PATH']}",
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_REPOSITORY": "example/site",
+            "GH_TOKEN": "example",
+            "INVOCATION": invocation,
+            "SOURCE_SHA": "0" * 40,
+            "RELEASE_KEY": "example",
+            "REASON": "example",
+        },
+        check=True,
+        capture_output=True,
+    )
+    assert calls.read_text().split() == [invocation, "resume"][: len(results)]
+    final = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    result = _run_check(final["outcome"], final.get("tip_outcome", ""))
+    assert result.returncode == (0 if live else 1), result.stdout + result.stderr
