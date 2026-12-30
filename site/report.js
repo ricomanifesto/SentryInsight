@@ -5,6 +5,7 @@
   const copyToast = document.getElementById("copy-toast");
   let copyToastTimer = null;
   let revealFrameId = null;
+  let manualTheme = null;
 
   function readMetadata() {
     if (!metadataElement) return { findings: [] };
@@ -32,7 +33,7 @@
   }
 
   function resolveTheme() {
-    return storedTheme() || (prefersDarkScheme() ? "dark" : "light");
+    return manualTheme || storedTheme() || (prefersDarkScheme() ? "dark" : "light");
   }
 
   function saveTheme(theme) {
@@ -390,7 +391,7 @@
     const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
     if (typeof colorSchemeQuery.addEventListener === "function") {
       colorSchemeQuery.addEventListener("change", (event) => {
-        if (!storedTheme()) {
+        if (!(manualTheme || storedTheme())) {
           applyTheme(event.matches ? "dark" : "light");
         }
       });
@@ -398,6 +399,7 @@
   }
   themeToggle?.addEventListener("click", () => {
     const nextTheme = root.dataset.theme === "dark" ? "light" : "dark";
+    manualTheme = nextTheme;
     saveTheme(nextTheme);
     applyTheme(nextTheme);
   });

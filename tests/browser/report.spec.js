@@ -268,6 +268,96 @@ test("honors OS dark preference before deferred JS and syncs theme-color and tog
 });
 
 
+async function changeColorScheme(page, colorScheme) {
+  const expectedMatches = colorScheme === "dark";
+  await page.evaluate(() => {
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    window.nextSchemeChange = new Promise((resolve) => {
+      query.addEventListener("change", (event) => resolve(event.matches), {
+        once: true,
+      });
+    });
+  });
+  await page.emulateMedia({ colorScheme });
+  const matches = await page.evaluate(() => window.nextSchemeChange);
+  expect(matches).toBe(expectedMatches);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }),
+  );
+}
+
+
+for (const route of ["/index.html", "/reports/"]) {
+  test(`retains manual theme override on ${route} across OS scheme changes when localStorage throws`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ colorScheme: "dark" });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const blocked = () => {
+        throw new DOMException("Storage blocked", "SecurityError");
+      };
+      Object.defineProperty(Storage.prototype, "getItem", {
+        configurable: true,
+        value: blocked,
+      });
+      Object.defineProperty(Storage.prototype, "setItem", {
+        configurable: true,
+        value: blocked,
+      });
+    });
+
+    await page.goto(route);
+
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("#theme-toggle")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      "content",
+      "#10171d",
+    );
+
+    await changeColorScheme(page, "light");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("#theme-toggle")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      "content",
+      "#f4f7f9",
+    );
+
+    await changeColorScheme(page, "dark");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("#theme-toggle")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      "content",
+      "#10171d",
+    );
+
+    await page.locator("#theme-toggle").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("#theme-toggle")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      "content",
+      "#f4f7f9",
+    );
+
+    await changeColorScheme(page, "light");
+    await changeColorScheme(page, "dark");
+
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("#theme-toggle")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      "content",
+      "#f4f7f9",
+    );
+
+    await context.close();
+  });
+}
+
+
 test("uses independent accessible finding controls", async ({ context, page }) => {
   const failures = collectPageFailures(page);
   await context.grantPermissions(["clipboard-write", "clipboard-read"]);
