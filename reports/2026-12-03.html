@@ -18,27 +18,38 @@
   <meta name="twitter:title" content="SentryInsight report for Thursday, December 3, 2026">
   <meta name="twitter:description" content="Current exploitation intelligence for rapid defensive triage.">
   <meta name="twitter:image" content="https://sentryinsight.ricomanifesto.com/assets/social-preview.png">
+  <meta name="theme-color" content="#f4f7f9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"SentryInsight","url":"https://sentryinsight.ricomanifesto.com/reports/2026-12-03.html","description":"Current exploitation intelligence for rapid defensive triage.","datePublished":"2026-12-03","dateModified":"2026-12-03T09:29:58Z","author":{"@type":"Person","name":"Michael Rico","url":"https://ricomanifesto.com/"},"sameAs":"https://github.com/ricomanifesto/SentryInsight"}</script>
   <script>(() => {
-  let theme = "light";
+  const prefersDark = Boolean(
+    window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  let theme = prefersDark ? "dark" : "light";
   try {
     const savedTheme = localStorage.getItem("sentryinsight-theme");
     if (savedTheme === "light" || savedTheme === "dark") theme = savedTheme;
   } catch {}
   document.documentElement.dataset.theme = theme;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute(
+      "content",
+      theme === "dark" ? "#10171d" : "#f4f7f9",
+    );
+  }
 })();</script>
   <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-  <meta name="theme-color" content="#11151b">
-  <link rel="stylesheet" href="../assets/site.css?v=d445560fcfd3">
+  <link rel="stylesheet" href="../assets/site.css?v=f57286a057df">
 </head>
 <body>
   <a class="skip-link" href="#report-content">Skip to report</a>
   <header class="site-header">
     <a class="brand" href="../index.html" aria-label="SentryInsight latest report">
-      <img class="brand-logo brand-logo-light" src="../assets/logo-lockup-light.png" alt="SentryInsight" width="264" height="53">
-      <img class="brand-logo brand-logo-dark" src="../assets/logo-lockup-dark.png" alt="" width="264" height="53">
+      <img class="brand-mark" src="../assets/icon.svg" alt="" width="28" height="28">
+      <span class="brand-wordmark">SentryInsight</span>
     </a>
     <nav class="site-actions" aria-label="Report actions">
       <a href="../reports/">Archive</a>
@@ -60,7 +71,7 @@
       <p>On this page</p>
       <nav aria-label="Report sections"><a class="section-link" href="#executive-summary">Executive Summary</a><a class="section-link" href="#active-exploitation-details">Active Exploitation Details</a><a class="finding-link" href="#cyberstrikeai-assisted-isp-intrusion-and-php-web-shell-deployment">CyberStrikeAI-Assisted ISP Intrusion and PHP Web Shell Deployment</a><a class="finding-link" href="#docker-sandboxes-api-key-leak-via-malicious-updates">Docker Sandboxes API Key Leak via Malicious Updates</a><a class="finding-link" href="#artex-prompt-injection-shell-command-execution-vulnerability">Artex Prompt-Injection Shell Command Execution Vulnerability</a><a class="section-link" href="#affected-systems-and-products">Affected Systems and Products</a><a class="section-link" href="#attack-vectors-and-techniques">Attack Vectors and Techniques</a><a class="section-link" href="#threat-actor-activities">Threat Actor Activities</a><a class="section-link" href="#about-this-report">About this report</a><a class="section-link" href="#source-coverage-and-review">Source Coverage and Review</a></nav>
     </aside>
-    <main id="report-content" class="report-content"><h1 id="exploitation-report"><span class="report-kicker">Exploitation Report</span><time datetime="2026-12-03">December 3, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
+    <main id="report-content" class="report-content"><h1 id="exploitation-report"><time datetime="2026-12-03">December 3, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
 <p>This reporting period is dominated by AI-assisted intrusion activity alongside several recently patched, high-impact flaws whose exploitation status remains unconfirmed. Microsoft attributed an intrusion at an internet service provider to actors using the CyberStrikeAI penetration-testing framework, with PHP web shells placed on peer servers within thirteen minutes of the first recovered command and subscriber records accessed; in a related case, Perplexity repelled an autonomous AI agent using the Cairn framework to probe for cloud credentials. The supplied assessments do not confirm active exploitation of any specific CVE for these events, and exploitation status is unknown.</p>
 <p>Several vendors released patches for critical-severity flaws. Django maintainers addressed <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-124827" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-124827</a> (Django4Shell, CVSS 9.0) together with incomplete prior fixes for <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-87890" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-87890</a> and <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-15307" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-15307</a>, all involving GeoDjango raster handling that can lead to remote code execution. HPE patched maximum-severity hardcoded-credentials flaws <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-137285" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-137285</a> and <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-137286" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-137286</a> in Networking Central On-Premises (COP), and JetBrains patched <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-136858" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-136858</a> (CVSS 9.1), an authentication bypass affecting TeamCity On-Premises. Google patched Android flaws including <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-59024" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-59024</a> and <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-59039" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-59039</a> (remote code execution). The supplied evidence does not establish active exploitation of these CVEs; patch availability and exploitation evidence are distinct.</p>
 <p>Separately, the Iranian-linked cluster TGR-STA-1128 (also tracked as Bauxite, Cyber Av3ngers, GreenJuliett, Hydro Kitten, Shahid Kaveh Group, and UNC5691) escalated a multi-vendor campaign against internet-exposed industrial control systems in water, wastewater, and energy sectors in the U.S. and U.K., while financially motivated scammers impersonating European venture capitalists targeted U.S. startups for cryptocurrency theft. Defenders should treat each CVE's exploitation status individually; no supplied source confirms in-the-wild exploitation for the listed vulnerabilities.</p>
@@ -175,7 +186,7 @@
   </footer>
   <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden></div>
   <script id="report-metadata" type="application/json">{"schema_version":5,"report_date":"2026-12-03","generated_at":"2026-12-03T09:29:58Z","finding_count":3,"complete_cve_count":0,"digest_issue_url":"https://sentrydigest.ricomanifesto.com/archive/2026-12-03/","findings":[{"title":"CyberStrikeAI-Assisted ISP Intrusion and PHP Web Shell Deployment","slug":"cyberstrikeai-assisted-isp-intrusion-and-php-web-shell-deployment","severity":"unknown","exploitation_status":"unknown","action":"investigate","cve_ids":[],"reporting":[{"publisher":"Bleeping Computer","title":"AI pentest tool used to breach ISP\u2019s Linux servers, steal customer data","url":"https://www.bleepingcomputer.com/news/security/ai-pentest-tool-used-to-breach-isps-linux-servers-steal-customer-data/","digest_fragment":"reporting-692dcf944154"},{"publisher":"Dark Reading","title":"Fast But Noisy CyberStrikeAI-Assisted Attack Hits ISP","url":"https://www.darkreading.com/vulnerabilities-threats/fast-but-noisy-cyberstrikeai-attack-isp","digest_fragment":"reporting-e9bf1d3244d9"}],"affected_versions":"Not stated in supplied sources.","exceptions":"None stated in supplied sources.","recommended_actions":"The researchers recommend patching internet-facing apps, limiting service account privileges and outbound traffic, and monitoring for rapid command retries, internal probing, and unexpected relays. Where a compromise is detected, contain affected hosts while preserving evidence, rotate exposed credentials, revoke tokens, and check connected systems for further compromise.","vendor_links":["https://www.microsoft.com/en-us/security/blog/2026/12/01/threat-actors-use-ai-assisted-framework-to-target-linux-systems-cyberstrike/"],"affected_versions_status":"not_stated"},{"title":"Docker Sandboxes API Key Leak via Malicious Updates","slug":"docker-sandboxes-api-key-leak-via-malicious-updates","severity":"unknown","exploitation_status":"unknown","action":"investigate","cve_ids":[],"reporting":[{"publisher":"Bleeping Computer","title":"Docker Sandboxes bug could leak AI API keys via malicious updates","url":"https://www.bleepingcomputer.com/news/security/docker-sandboxes-bug-could-leak-ai-api-keys-via-malicious-updates/","digest_fragment":"reporting-312bdd98ad18"}],"affected_versions":"Not stated in supplied sources.","exceptions":"None stated in supplied sources.","recommended_actions":"Not stated in supplied sources.","vendor_links":[],"affected_versions_status":"not_stated"},{"title":"Artex Prompt-Injection Shell Command Execution Vulnerability","slug":"artex-prompt-injection-shell-command-execution-vulnerability","severity":"unknown","exploitation_status":"unknown","action":"investigate","cve_ids":[],"reporting":[{"publisher":"Dark Reading","title":"Artex Flaw Turns Websites into Platforms for Attacker Commands","url":"https://www.darkreading.com/vulnerabilities-threats/artex-flaw-turns-websites-platforms-attacker-commands","digest_fragment":"reporting-7a33d5accc21"}],"affected_versions":"Not stated in supplied sources.","exceptions":"None stated in supplied sources.","recommended_actions":"Not stated in supplied sources.","vendor_links":[],"affected_versions_status":"not_stated"}],"unresolved_version_count":0,"source_coverage":{"schema_version":1,"coverage_id":"c1ace8ec50aa58f5c7437ad5c7cf936b3c96b9d9ee1cf771496e1b9eea62343e","counts":{"cited_sources":4,"eligible_sources":25,"input_sources":25,"rejected_sources":0,"review_required_sources":0,"unrepresented_eligible_sources":21},"cited_source_keys":["source-312bdd98ad18","source-692dcf944154","source-7a33d5accc21","source-e9bf1d3244d9"],"plan_id":"ae2a87e1158484438c5df2fa2cac2553ed6f1fb84b70487e2bff8a978b2e94e7"}}</script>
-  <script src="../assets/vendor/dompurify.min.js?v=d445560fcfd3" defer></script>
-  <script src="../assets/report.js?v=d445560fcfd3" defer></script>
+  <script src="../assets/vendor/dompurify.min.js?v=f57286a057df" defer></script>
+  <script src="../assets/report.js?v=f57286a057df" defer></script>
 </body>
 </html>

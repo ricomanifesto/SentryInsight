@@ -70,9 +70,10 @@ def test_site_builder_renders_meaningful_initial_html_without_cdn_scripts(tmp_pa
 
     assert "Attackers are exploiting an exposed service." in html
     assert (
-        '<span class="report-kicker">Exploitation Report</span>'
-        '<time datetime="2026-08-13">August 13, 2026</time>' in html
+        '<h1 id="exploitation-report">'
+        '<time datetime="2026-08-13">August 13, 2026</time></h1>' in html
     )
+    assert "report-kicker" not in html
     assert html.count("<h1") == 1
     assert 'datetime="2026-08-13T13:21:22Z"' in html
     assert "Example vulnerability (CVE-2026-1234)" in html
@@ -238,21 +239,40 @@ def test_site_builder_renders_input_grounded_reporting_and_dated_digest_handoffs
     assert metadata["findings"][0]["reporting"][0]["publisher"] == "Example Security"
 
 
-def test_site_builder_sets_theme_before_styles_and_renders_both_logo_variants(
+def test_site_builder_sets_theme_before_styles_and_renders_vector_brand_lockup(
     tmp_path,
 ):
     output_path = build_fixture(tmp_path)
     report_html = (output_path / "index.html").read_text()
     archive_html = (output_path / "reports" / "index.html").read_text()
 
-    for html in (report_html, archive_html):
+    for html, icon_src in (
+        (report_html, "assets/icon.svg"),
+        (archive_html, "../assets/icon.svg"),
+    ):
         head = html.split("</head>", maxsplit=1)[0]
         assert '<html lang="en" data-theme="light">' in head
+        assert '<meta name="theme-color" content="#f4f7f9">' in head
+        assert head.index('meta name="theme-color"') < head.index(
+            "prefers-color-scheme: dark"
+        )
+        assert head.index("prefers-color-scheme: dark") < head.index(
+            "sentryinsight-theme"
+        )
         assert head.index("sentryinsight-theme") < head.index("<style>")
-        assert 'class="brand-logo brand-logo-light"' in html
-        assert 'class="brand-logo brand-logo-dark"' in html
-        assert "logo-lockup-light.png" in html
-        assert "logo-lockup-dark.png" in html
+        assert "#10171d" in head
+        assert 'aria-label="SentryInsight latest report"' in html
+        assert (
+            f'<img class="brand-mark" src="{icon_src}" alt="" width="28" height="28">'
+            in html
+        )
+        assert '<span class="brand-wordmark">SentryInsight</span>' in html
+        assert "brand-logo" not in html
+        assert "logo-lockup-light.png" not in html
+        assert "logo-lockup-dark.png" not in html
+
+    assert "report-kicker" not in report_html
+    assert 'class="eyebrow"' not in archive_html
 
 
 def test_entry_pages_carry_their_styles_and_dated_pages_share_the_file(tmp_path):
@@ -2640,9 +2660,19 @@ def test_site_css_keeps_sentence_case_headers_toc_tree_and_primary_archive_stat(
     tracked_asset_css = (ROOT / "assets" / "site.css").read_text(encoding="utf-8")
 
     assert built_css == source_css == tracked_asset_css
+    assert (
+        (site / "assets" / "report.js").read_text(encoding="utf-8")
+        == (ROOT / "site" / "report.js").read_text(encoding="utf-8")
+        == (ROOT / "assets" / "report.js").read_text(encoding="utf-8")
+    )
     assert "text-transform: uppercase" not in built_css
     assert ".desktop-toc a.finding-link" in built_css
     assert ".report-content table:not(.triage-table)" in built_css
+    assert "font-weight: 550;" in built_css
+    assert "font-weight: 600;" in built_css
+    assert "text-wrap: balance;" in built_css
+    assert "font-size: 1.03125rem;" in built_css
+    assert ".brand-wordmark" in built_css
 
     archive_html = (site / "reports" / "index.html").read_text(encoding="utf-8")
     assert (

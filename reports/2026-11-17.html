@@ -18,27 +18,38 @@
   <meta name="twitter:title" content="SentryInsight report for Tuesday, November 17, 2026">
   <meta name="twitter:description" content="Current exploitation intelligence for rapid defensive triage.">
   <meta name="twitter:image" content="https://sentryinsight.ricomanifesto.com/assets/social-preview.png">
+  <meta name="theme-color" content="#f4f7f9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"SentryInsight","url":"https://sentryinsight.ricomanifesto.com/reports/2026-11-17.html","description":"Current exploitation intelligence for rapid defensive triage.","datePublished":"2026-11-17","dateModified":"2026-11-17T21:20:51Z","author":{"@type":"Person","name":"Michael Rico","url":"https://ricomanifesto.com/"},"sameAs":"https://github.com/ricomanifesto/SentryInsight"}</script>
   <script>(() => {
-  let theme = "light";
+  const prefersDark = Boolean(
+    window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  let theme = prefersDark ? "dark" : "light";
   try {
     const savedTheme = localStorage.getItem("sentryinsight-theme");
     if (savedTheme === "light" || savedTheme === "dark") theme = savedTheme;
   } catch {}
   document.documentElement.dataset.theme = theme;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute(
+      "content",
+      theme === "dark" ? "#10171d" : "#f4f7f9",
+    );
+  }
 })();</script>
   <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-  <meta name="theme-color" content="#11151b">
-  <link rel="stylesheet" href="../assets/site.css?v=d445560fcfd3">
+  <link rel="stylesheet" href="../assets/site.css?v=f57286a057df">
 </head>
 <body>
   <a class="skip-link" href="#report-content">Skip to report</a>
   <header class="site-header">
     <a class="brand" href="../index.html" aria-label="SentryInsight latest report">
-      <img class="brand-logo brand-logo-light" src="../assets/logo-lockup-light.png" alt="SentryInsight" width="264" height="53">
-      <img class="brand-logo brand-logo-dark" src="../assets/logo-lockup-dark.png" alt="" width="264" height="53">
+      <img class="brand-mark" src="../assets/icon.svg" alt="" width="28" height="28">
+      <span class="brand-wordmark">SentryInsight</span>
     </a>
     <nav class="site-actions" aria-label="Report actions">
       <a href="../reports/">Archive</a>
@@ -60,7 +71,7 @@
       <p>On this page</p>
       <nav aria-label="Report sections"><a class="section-link" href="#executive-summary">Executive Summary</a><a class="section-link" href="#active-exploitation-details">Active Exploitation Details</a><a class="finding-link" href="#apple-audiomxd-microphone-permission-bypass">Apple audiomxd Microphone Permission Bypass</a><a class="finding-link" href="#screenconnect-client-file-transfer-and-execution-flaw">ScreenConnect Client File Transfer and Execution Flaw</a><a class="finding-link" href="#n-central-multiple-vulnerabilities">N-central Multiple Vulnerabilities</a><a class="section-link" href="#affected-systems-and-products">Affected Systems and Products</a><a class="section-link" href="#attack-vectors-and-techniques">Attack Vectors and Techniques</a><a class="section-link" href="#threat-actor-activities">Threat Actor Activities</a><a class="section-link" href="#about-this-report">About this report</a><a class="section-link" href="#source-coverage-and-review">Source Coverage and Review</a></nav>
     </aside>
-    <main id="report-content" class="report-content"><h1 id="exploitation-report"><span class="report-kicker">Exploitation Report</span><time datetime="2026-11-17">November 17, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
+    <main id="report-content" class="report-content"><h1 id="exploitation-report"><time datetime="2026-11-17">November 17, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
 <p>Recent exploitation activity centers on remote monitoring and management (RMM) platforms, mobile privacy bypasses, and cloud-based supply chain attacks. N-able patched seventeen vulnerabilities in N-central, including flaws that could allow root command execution and authentication bypass, though exploitation status for these specific CVEs remains unknown. Separately, ConnectWise addressed <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-84869" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-84869</a> in ScreenConnect, a critical flaw that could allow unauthorized file transfer and execution through remote sessions; unknown threat actors have been observed deploying the SCKit toolkit in related campaigns, though confirmed exploitation of this specific CVE is assessed as potential rather than confirmed.</p>
 <p>Apple patched <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-65339" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-65339</a>, an audiomxd audio service flaw that let apps record audio after microphone permission was denied without triggering the orange indicator. Neither Apple nor the reporting researchers observed active exploitation, and CISA's known exploited vulnerabilities catalog does not list it. Broader threat activity includes Operation ShadowCloud, which deploys GitDoor and GraphDoor backdoors through GitHub and SharePoint, and the Trigram campaign targeting developers with infostealers. Phishing kits such as EvilTokens, Knight Office, and Kali365 continue to target Microsoft 365 session tokens through device code phishing, adversary-in-the-middle techniques, and token replay.</p>
 <h2 id="active-exploitation-details">Active Exploitation Details</h2>
@@ -182,7 +193,7 @@
   </footer>
   <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden></div>
   <script id="report-metadata" type="application/json">{"schema_version":5,"report_date":"2026-11-17","generated_at":"2026-11-17T21:20:51Z","finding_count":3,"complete_cve_count":19,"digest_issue_url":"https://sentrydigest.ricomanifesto.com/archive/2026-11-17/","findings":[{"title":"Apple audiomxd Microphone Permission Bypass","slug":"apple-audiomxd-microphone-permission-bypass","severity":"medium","exploitation_status":"unknown","action":"patch","cve_ids":["CVE-2026-65339"],"reporting":[{"publisher":"The Hacker News","title":"Researchers Detail iPhone Flaw That Let Apps Record Audio Despite Denied Microphone Permission","url":"https://thehackernews.com/2026/11/researchers-detail-iphone-flaw-that-let.html","digest_fragment":"reporting-1d648e070068"}],"affected_versions":"Unresolved from supplied sources.","exceptions":"None stated in supplied sources.","recommended_actions":"Install the security updates listed for affected devices; the researchers describe no setting that blocks the bypass, so installing these updates is the fix","vendor_links":["https://support.apple.com/en-us/148282","https://support.apple.com/en-us/149225","https://support.apple.com/en-us/148281","https://support.apple.com/en-us/149043","https://support.apple.com/en-us/149036","https://support.apple.com/en-us/149037","https://support.apple.com/en-us/149038","https://support.apple.com/en-us/149034"],"affected_versions_status":"unresolved"},{"title":"ScreenConnect Client File Transfer and Execution Flaw","slug":"screenconnect-client-file-transfer-and-execution-flaw","severity":"critical","exploitation_status":"potential","action":"patch","cve_ids":["CVE-2026-84869"],"reporting":[{"publisher":"The Hacker News","title":"ConnectWise Warns ScreenConnect Attacks Continue as SCKit Targets Unpatched Systems","url":"https://thehackernews.com/2026/11/connectwise-warns-screenconnect-attacks.html","digest_fragment":"reporting-dd31e5151870"}],"affected_versions":"Unresolved from supplied sources.","exceptions":"Hosted N-central servers require no server-side action as updates are automatically applied.","recommended_actions":"On-premises partners must immediately disable the identified third-party extensions and update ScreenConnect to the latest supported version; ensure the technician client runs version 26.6.5 or later; do not re-enable or reinstall extensions until further guidance, as disabling extensions and updating software do not remove unauthorized access or persistence already established on affected devices.","vendor_links":["https://www.connectwise.com/company/trust/advisories","https://www.connectwise.com/company/trust/security-bulletins/2026-09-08-screenconnect-bulletin"],"affected_versions_status":"unresolved"},{"title":"N-central Multiple Vulnerabilities","slug":"n-central-multiple-vulnerabilities","severity":"unknown","exploitation_status":"unknown","action":"patch","cve_ids":["CVE-2026-129271","CVE-2026-129272","CVE-2026-129273","CVE-2026-129274","CVE-2026-129275","CVE-2026-129276","CVE-2026-129277","CVE-2026-129278","CVE-2026-129279","CVE-2026-129280","CVE-2026-129281","CVE-2026-129282","CVE-2026-129283","CVE-2026-129284","CVE-2026-129285","CVE-2026-129286","CVE-2026-129287"],"reporting":[{"publisher":"The Hacker News","title":"N-able Patches 17 N-central Flaws as Attackers Exploit Earlier Bugs to Deploy Crypto Miners","url":"https://thehackernews.com/2026/11/n-able-patches-17-n-central-flaws-as.html","digest_fragment":"reporting-7d8a94de5f64"}],"affected_versions":"Unresolved from supplied sources.","exceptions":"Hosted N-central servers require no server-side action as updates are automatically applied.","recommended_actions":"Customers running on-premise N-central deployments should upgrade their servers as soon as possible; all customers, hosted and on-premise, must upgrade all Agents and Probes to the latest version to be fully protected, as unupgraded Agents and Probes are susceptible to impersonation.","vendor_links":["https://status.n-able.com/2026/11/16/n-central-2026-4-hf3-release-notes/"],"affected_versions_status":"unresolved"}],"unresolved_version_count":3,"source_coverage":{"schema_version":1,"coverage_id":"dae3934e674fc721f41045b9ab23550535eb37b4eebf4449398d78edc455154d","counts":{"cited_sources":3,"eligible_sources":24,"input_sources":25,"rejected_sources":1,"review_required_sources":0,"unrepresented_eligible_sources":21},"cited_source_keys":["source-1d648e070068","source-7d8a94de5f64","source-dd31e5151870"],"plan_id":"d61cc6164b1c4d575b739e5fc54a8f2a765daa7d46745ba5626d5dee9859ea7c"}}</script>
-  <script src="../assets/vendor/dompurify.min.js?v=d445560fcfd3" defer></script>
-  <script src="../assets/report.js?v=d445560fcfd3" defer></script>
+  <script src="../assets/vendor/dompurify.min.js?v=f57286a057df" defer></script>
+  <script src="../assets/report.js?v=f57286a057df" defer></script>
 </body>
 </html>

@@ -18,19 +18,30 @@
   <meta name="twitter:title" content="SentryInsight report for Wednesday, December 30, 2026">
   <meta name="twitter:description" content="Current exploitation intelligence for rapid defensive triage.">
   <meta name="twitter:image" content="https://sentryinsight.ricomanifesto.com/assets/social-preview.png">
+  <meta name="theme-color" content="#f4f7f9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"SentryInsight","url":"https://sentryinsight.ricomanifesto.com/","description":"Current exploitation intelligence for rapid defensive triage.","datePublished":"2026-12-30","dateModified":"2026-12-30T03:22:25Z","author":{"@type":"Person","@id":"https://ricomanifesto.com/#michael-rico","name":"Michael Rico","url":"https://ricomanifesto.com/","sameAs":["https://github.com/ricomanifesto","https://www.linkedin.com/in/ricomanifesto","https://x.com/ricomanifesto"]},"sameAs":"https://github.com/ricomanifesto/SentryInsight"}</script>
   <script>(() => {
-  let theme = "light";
+  const prefersDark = Boolean(
+    window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  let theme = prefersDark ? "dark" : "light";
   try {
     const savedTheme = localStorage.getItem("sentryinsight-theme");
     if (savedTheme === "light" || savedTheme === "dark") theme = savedTheme;
   } catch {}
   document.documentElement.dataset.theme = theme;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute(
+      "content",
+      theme === "dark" ? "#10171d" : "#f4f7f9",
+    );
+  }
 })();</script>
   <link rel="icon" href="assets/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-  <meta name="theme-color" content="#11151b">
   <style>:root {
   color-scheme: light;
   --bg: #f4f7f9;
@@ -106,10 +117,21 @@ button { font: inherit; }
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-.brand-logo { display: block; height: auto; max-width: min(264px, 48vw); }
-.brand-logo-dark { display: none; }
-:root[data-theme="dark"] .brand-logo-light { display: none; }
-:root[data-theme="dark"] .brand-logo-dark { display: block; }
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  text-decoration: none;
+}
+.brand-mark { display: block; width: 28px; height: 28px; flex: 0 0 auto; }
+.brand-wordmark {
+  font-size: 1.125rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
 .site-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .site-actions a,
 .site-actions button {
@@ -211,13 +233,12 @@ button { font: inherit; }
 .mobile-toc summary { padding: 4px 0; cursor: pointer; font-weight: 700; }
 .mobile-toc nav { margin-top: 10px; }
 .report-content { min-width: 0; overflow-wrap: anywhere; }
-.report-content h1 { margin: 0 0 28px; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.08; letter-spacing: -0.04em; }
+.report-content h1 { margin: 0 0 28px; font-size: clamp(2rem, 5vw, 3.5rem); font-weight: 550; line-height: 1.08; letter-spacing: -0.04em; text-wrap: balance; }
 .report-content h1 time { display: block; color: inherit; }
-.report-kicker { display: block; margin-bottom: 8px; color: var(--accent); font-size: var(--text-small); font-weight: 650; line-height: 1.2; letter-spacing: 0.01em; text-transform: none; }
-.report-content h2 { margin: 48px 0 18px; padding-bottom: 8px; border-bottom: 1px solid var(--border); font-size: clamp(1.35rem, 3vw, 1.8rem); line-height: 1.2; }
+.report-content h2 { margin: 48px 0 18px; padding-bottom: 8px; border-bottom: 1px solid var(--border); font-size: clamp(1.35rem, 3vw, 1.8rem); font-weight: 600; line-height: 1.2; text-wrap: balance; }
 .report-content h3 { margin: 26px 0 10px; font-size: 1.125rem; line-height: 1.35; }
 .report-content p,
-.report-content li { max-width: 76ch; }
+.report-content li { max-width: 76ch; font-size: 1.03125rem; }
 .report-content li { margin: 5px 0; }
 .report-content code { overflow-wrap: anywhere; }
 .report-content table:not(.triage-table) {
@@ -336,7 +357,7 @@ button { font: inherit; }
   max-width: 100%;
   min-width: 0;
 }
-.triage-summary-kicker {
+.triage-summary .triage-summary-kicker {
   margin: 0 0 10px;
   max-width: none;
   color: var(--muted);
@@ -403,7 +424,7 @@ button { font: inherit; }
 .badge-legend { margin: 0 0 18px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
 .badge-legend summary { padding: 4px 0; cursor: pointer; font-weight: 700; }
 .badge-legend-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 24px; margin-top: 10px; }
-.badge-legend-heading { margin: 8px 0 6px; font-size: var(--text-small); font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.badge-legend .badge-legend-heading { margin: 8px 0 6px; font-size: var(--text-small); font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--muted); }
 .badge-legend dl { margin: 0; }
 .badge-legend dt { margin: 8px 0 2px; }
 .badge-legend dd { margin: 0; color: var(--muted); font-size: var(--text-small); line-height: 1.4; }
@@ -503,9 +524,8 @@ button { font: inherit; }
   font-weight: 700;
 }
 .archive-page { width: min(900px, calc(100% - 36px)); margin: 0 auto; padding: 48px 0 72px; }
-.archive-page h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); }
+.archive-page h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); font-weight: 550; text-wrap: balance; }
 .archive-context { max-width: 65ch; color: var(--muted); }
-.eyebrow { margin: 0 0 6px; color: var(--accent); font-size: var(--text-small); font-weight: 650; letter-spacing: 0.01em; text-transform: none; }
 .archive-trends {
   margin: 24px 0 0;
   padding: 18px;
@@ -749,13 +769,16 @@ button { font: inherit; }
   border-left: 3px solid var(--accent);
   border-radius: 0 10px 10px 0;
 }
-.connections-summary-heading { margin: 0 0 8px; font-size: 1.05rem; font-weight: 700; line-height: 1.35; }
+.connections-summary .connections-summary-heading { margin: 0 0 8px; font-size: 1.05rem; font-weight: 700; line-height: 1.35; }
+.connections-summary .connections-disclosure,
 .connections-disclosure { margin: 0 0 12px; color: var(--muted); font-size: var(--text-small); }
 .connections-thread-list { margin: 0; padding-left: 18px; }
 .connections-thread-list > li { margin: 10px 0; }
 .source-thread-heading { margin: 0 0 4px; font-weight: 600; }
 .source-connections { margin-top: 6px; }
-.source-connections-list { margin: 4px 0 0; padding-left: 16px; font-size: var(--text-small); }
+.source-connections-list,
+.source-connections-list li { margin: 4px 0 0; font-size: var(--text-small); }
+.source-connections-list { padding-left: 16px; }
 .source-connection-item { margin: 3px 0; color: var(--muted); }
 .source-connection-basis {
   display: inline-block;
@@ -809,7 +832,7 @@ button { font: inherit; }
 
 @media (max-width: 520px) {
   .site-header { align-items: center; gap: 12px; padding: 14px 18px; }
-  .brand-logo { max-width: min(156px, 42vw); }
+  .brand { gap: 8px; }
   .site-actions { flex-wrap: nowrap; gap: 2px; }
   .site-actions a,
   .site-actions button { padding: 6px; font-size: var(--text-small); }
@@ -838,8 +861,8 @@ button { font: inherit; }
   <a class="skip-link" href="#report-content">Skip to report</a>
   <header class="site-header">
     <a class="brand" href="index.html" aria-label="SentryInsight latest report">
-      <img class="brand-logo brand-logo-light" src="assets/logo-lockup-light.png" alt="SentryInsight" width="264" height="53">
-      <img class="brand-logo brand-logo-dark" src="assets/logo-lockup-dark.png" alt="" width="264" height="53">
+      <img class="brand-mark" src="assets/icon.svg" alt="" width="28" height="28">
+      <span class="brand-wordmark">SentryInsight</span>
     </a>
     <nav class="site-actions" aria-label="Report actions">
       <a href="reports/">Archive</a>
@@ -861,7 +884,7 @@ button { font: inherit; }
       <p>On this page</p>
       <nav aria-label="Report sections"><a class="section-link" href="#executive-summary">Executive Summary</a><a class="section-link" href="#active-exploitation-details">Active Exploitation Details</a><a class="finding-link" href="#cve-2026-19490-citrix-netscaler-authentication-bypass">CVE-2026-19490 Citrix NetScaler Authentication Bypass</a><a class="finding-link" href="#cisa-kev-additions-glpi-pluginsglpi-carel-and-validator-nu-vulnerabilities">CISA KEV Additions: GLPI, pluginsGLPI, CAREL, and Validator.nu Vulnerabilities</a><a class="section-link" href="#affected-systems-and-products">Affected Systems and Products</a><a class="section-link" href="#attack-vectors-and-techniques">Attack Vectors and Techniques</a><a class="section-link" href="#threat-actor-activities">Threat Actor Activities</a><a class="section-link" href="#about-this-report">About this report</a><a class="section-link" href="#source-coverage-and-review">Source Coverage and Review</a></nav>
     </aside>
-    <main id="report-content" class="report-content"><h1 id="exploitation-report"><span class="report-kicker">Exploitation Report</span><time datetime="2026-12-30">December 30, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
+    <main id="report-content" class="report-content"><h1 id="exploitation-report"><time datetime="2026-12-30">December 30, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
 <p>During the reporting period, multiple vulnerabilities were actively exploited in the wild, including a Citrix NetScaler authentication bypass (<a href="https://nvd.nist.gov/vuln/detail/CVE-2026-19490" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-19490</a>) that resulted in mass exploitation across 94 endpoints in under four minutes, and four vulnerabilities newly added to CISA's Known Exploited Vulnerabilities catalog. CISA's KEV additions include <a href="https://nvd.nist.gov/vuln/detail/CVE-2020-15175" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2020-15175</a> (Teclib GLPI), <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-52728" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-52728</a> (pluginsGLPI GenericObject), <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-149358" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-149358</a> (CAREL boss Supervisors), and <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-161211" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-161211</a> (Validator.nu), all assessed as actively exploited based on catalog evidence.</p>
 <p>Separately, source reporting confirms active exploitation of Citrix Endpoint Management via <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-90436" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-90436</a> (Apache Axis), ByteDance UI-TARS via <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-81735" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-81735</a>, SonicWall SMA1000 via <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-152654" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-152654</a>, and Movable Type via <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-139968" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-139968</a>. A broad wave of AI-assisted and agentic attack activity was also observed, with frameworks such as ARTEX, CyberStrikeAI, PentAGI, and Cairn being used against defense suppliers, healthcare organizations, and other targets. Organizations should prioritize patching of KEV-listed and actively exploited flaws while maintaining vigilance for AI-driven intrusion patterns.</p>
 <h2 id="active-exploitation-details">Active Exploitation Details</h2>
@@ -996,7 +1019,7 @@ button { font: inherit; }
   </footer>
   <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden></div>
   <script id="report-metadata" type="application/json">{"schema_version":5,"report_date":"2026-12-30","generated_at":"2026-12-30T03:22:25Z","finding_count":2,"complete_cve_count":5,"digest_issue_url":"https://sentrydigest.ricomanifesto.com/archive/2026-12-30/","findings":[{"title":"CVE-2026-19490 Citrix NetScaler Authentication Bypass","slug":"cve-2026-19490-citrix-netscaler-authentication-bypass","severity":"unknown","exploitation_status":"active","action":"patch","cve_ids":["CVE-2026-19490"],"reporting":[{"publisher":"SOCRadar","title":"CVE-2026-19490 Mass Exploitation Hits 94 NetScaler Endpoints","url":"https://socradar.io/blog/cve-2026-19490-netscaler-mass-exploitation/","digest_fragment":"reporting-8eb9afe2ab7f"}],"affected_versions":"Not stated in supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"Not stated in supplied sources.","vendor_links":[],"affected_versions_status":"not_stated"},{"title":"CISA KEV Additions: GLPI, pluginsGLPI, CAREL, and Validator.nu Vulnerabilities","slug":"cisa-kev-additions-glpi-pluginsglpi-carel-and-validator-nu-vulnerabilities","severity":"unknown","exploitation_status":"active","action":"patch","cve_ids":["CVE-2020-15175","CVE-2026-52728","CVE-2026-149358","CVE-2026-161211"],"reporting":[{"publisher":"CISA Cybersecurity Advisories","title":"CISA Adds Four Known Exploited Vulnerabilities to Catalog","url":"https://www.cisa.gov/news-events/alerts/2026/12/29/cisa-adds-four-known-exploited-vulnerabilities-catalog","digest_fragment":"reporting-9a277e787e17"}],"affected_versions":"Not stated in supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"CISA encourages all organizations to adopt risk-based vulnerability management and prioritize remediation of KEV Catalog vulnerabilities; BOD 26-04 establishes requirements for Federal Civilian Executive Branch agencies to check whether threat actors compromised systems before patching and to prioritize rapid remediation of high-risk vulnerabilities on publicly exposed assets.","vendor_links":[],"affected_versions_status":"not_stated"}],"unresolved_version_count":0,"source_coverage":{"schema_version":1,"coverage_id":"5c62cd8cb7e762807a3be98d8448daf03c0f220001c2db8b97db937a2ce9372c","counts":{"cited_sources":2,"eligible_sources":41,"input_sources":42,"rejected_sources":1,"review_required_sources":0,"unrepresented_eligible_sources":39},"cited_source_keys":["source-8eb9afe2ab7f","source-9a277e787e17"],"plan_id":"8ddad50eb0be8feab7f0f0bd2bf237fc01c6acd5b63ceb94533eda411fc97fc3"}}</script>
-  <script src="assets/vendor/dompurify.min.js?v=d445560fcfd3" defer></script>
-  <script src="assets/report.js?v=d445560fcfd3" defer></script>
+  <script src="assets/vendor/dompurify.min.js?v=f57286a057df" defer></script>
+  <script src="assets/report.js?v=f57286a057df" defer></script>
 </body>
 </html>

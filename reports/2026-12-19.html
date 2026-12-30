@@ -18,27 +18,38 @@
   <meta name="twitter:title" content="SentryInsight report for Saturday, December 19, 2026">
   <meta name="twitter:description" content="Current exploitation intelligence for rapid defensive triage.">
   <meta name="twitter:image" content="https://sentryinsight.ricomanifesto.com/assets/social-preview.png">
+  <meta name="theme-color" content="#f4f7f9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"SentryInsight","url":"https://sentryinsight.ricomanifesto.com/reports/2026-12-19.html","description":"Current exploitation intelligence for rapid defensive triage.","datePublished":"2026-12-19","dateModified":"2026-12-19T21:21:45Z","author":{"@type":"Person","name":"Michael Rico","url":"https://ricomanifesto.com/"},"sameAs":"https://github.com/ricomanifesto/SentryInsight"}</script>
   <script>(() => {
-  let theme = "light";
+  const prefersDark = Boolean(
+    window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  let theme = prefersDark ? "dark" : "light";
   try {
     const savedTheme = localStorage.getItem("sentryinsight-theme");
     if (savedTheme === "light" || savedTheme === "dark") theme = savedTheme;
   } catch {}
   document.documentElement.dataset.theme = theme;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute(
+      "content",
+      theme === "dark" ? "#10171d" : "#f4f7f9",
+    );
+  }
 })();</script>
   <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-  <meta name="theme-color" content="#11151b">
-  <link rel="stylesheet" href="../assets/site.css?v=d445560fcfd3">
+  <link rel="stylesheet" href="../assets/site.css?v=f57286a057df">
 </head>
 <body>
   <a class="skip-link" href="#report-content">Skip to report</a>
   <header class="site-header">
     <a class="brand" href="../index.html" aria-label="SentryInsight latest report">
-      <img class="brand-logo brand-logo-light" src="../assets/logo-lockup-light.png" alt="SentryInsight" width="264" height="53">
-      <img class="brand-logo brand-logo-dark" src="../assets/logo-lockup-dark.png" alt="" width="264" height="53">
+      <img class="brand-mark" src="../assets/icon.svg" alt="" width="28" height="28">
+      <span class="brand-wordmark">SentryInsight</span>
     </a>
     <nav class="site-actions" aria-label="Report actions">
       <a href="../reports/">Archive</a>
@@ -60,7 +71,7 @@
       <p>On this page</p>
       <nav aria-label="Report sections"><a class="section-link" href="#executive-summary">Executive Summary</a><a class="section-link" href="#active-exploitation-details">Active Exploitation Details</a><a class="finding-link" href="#servicenow-ai-platform-sandbox-escape">ServiceNow AI Platform Sandbox Escape</a><a class="finding-link" href="#servicenow-ai-platform-access-control-vulnerability">ServiceNow AI Platform Access Control Vulnerability</a><a class="finding-link" href="#servicenow-ai-platform-cross-site-scripting-vulnerability">ServiceNow AI Platform Cross-Site Scripting Vulnerability</a><a class="section-link" href="#affected-systems-and-products">Affected Systems and Products</a><a class="section-link" href="#attack-vectors-and-techniques">Attack Vectors and Techniques</a><a class="section-link" href="#threat-actor-activities">Threat Actor Activities</a><a class="section-link" href="#about-this-report">About this report</a><a class="section-link" href="#source-coverage-and-review">Source Coverage and Review</a></nav>
     </aside>
-    <main id="report-content" class="report-content"><h1 id="exploitation-report"><span class="report-kicker">Exploitation Report</span><time datetime="2026-12-19">December 19, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
+    <main id="report-content" class="report-content"><h1 id="exploitation-report"><time datetime="2026-12-19">December 19, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
 <p>Multiple active exploitation campaigns are currently targeting enterprise infrastructure and security products. CISA has added vulnerabilities in Mitel MiCollab and MiVoice, Acronis Backup for cPanel/WHM, and Ping Identity PingAM to its Known Exploited Vulnerabilities catalog based on confirmed wild exploitation. Separately, ServiceNow detected limited exploitation of a critical AI Platform sandbox escape prior to remediation, though the supplied assessment classifies its exploitation status as unknown.</p>
 <p>The Linux kernel TCP race condition <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-98432" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-98432</a> is under weaponization watch with a high EPSS score, though Google Project Zero's demonstration was a lab test and no real-world attacks have been reported. A separate critical flaw in the ServiceNow AI Platform (<a href="https://nvd.nist.gov/vuln/detail/CVE-2026-138442" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-138442</a>) enables unauthenticated arbitrary code execution through a sandbox escape, with patches available for hosted and self-hosted instances.</p>
 <p>Broader threat activity includes Iranian espionage campaigns using ClickFix lures through fake news and think-tank websites, GitHub issue comment campaigns delivering malware via fake fixes, and a 1Password supply chain compromise that began with a fraudulent job interview. These incidents highlight continued focus on identity, supply chain, and social engineering vectors alongside direct vulnerability exploitation.</p>
@@ -186,7 +197,7 @@
   </footer>
   <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden></div>
   <script id="report-metadata" type="application/json">{"schema_version":5,"report_date":"2026-12-19","generated_at":"2026-12-19T21:21:45Z","finding_count":3,"complete_cve_count":3,"digest_issue_url":"https://sentrydigest.ricomanifesto.com/archive/2026-12-19/","findings":[{"title":"ServiceNow AI Platform Sandbox Escape","slug":"servicenow-ai-platform-sandbox-escape","severity":"critical","exploitation_status":"unknown","action":"patch","cve_ids":["CVE-2026-138442"],"reporting":[{"publisher":"The Hacker News","title":"Critical ServiceNow AI Platform Bug Exploited in Attacks Allows Unauthenticated Code Execution","url":"https://thehackernews.com/2026/12/critical-servicenow-ai-platform-bug.html","digest_fragment":"reporting-c2b894121577"},{"publisher":"SOCRadar","title":"ServiceNow AI Platform Sandbox Escape Exploited for Code Execution","url":"https://socradar.io/blog/servicenow-ai-platform-sandbox-escape-cve-2026-138442/","digest_fragment":"reporting-ce2f32877f64"}],"affected_versions":"Not stated in supplied sources.","exceptions":"None stated in supplied sources.","recommended_actions":"Self-hosted customers are advised to apply the appropriate updates or upgrade to a patched release as soon as possible.","vendor_links":["https://support.servicenow.com/kb?id=kb_article_view\u0026sysparm_article=KB3241765","https://www.cve.org/CVERecord?id=CVE-2026-138442"],"affected_versions_status":"not_stated"},{"title":"ServiceNow AI Platform Access Control Vulnerability","slug":"servicenow-ai-platform-access-control-vulnerability","severity":"medium","exploitation_status":"unknown","action":"patch","cve_ids":["CVE-2026-133518"],"reporting":[{"publisher":"The Hacker News","title":"Critical ServiceNow AI Platform Bug Exploited in Attacks Allows Unauthenticated Code Execution","url":"https://thehackernews.com/2026/12/critical-servicenow-ai-platform-bug.html","digest_fragment":"reporting-c2b894121577"}],"affected_versions":"Not stated in supplied sources.","exceptions":"None stated in supplied sources.","recommended_actions":"Self-hosted customers are advised to apply the appropriate updates or upgrade to a patched release as soon as possible.","vendor_links":["https://www.cve.org/CVERecord?id=CVE-2026-133518"],"affected_versions_status":"not_stated"},{"title":"ServiceNow AI Platform Cross-Site Scripting Vulnerability","slug":"servicenow-ai-platform-cross-site-scripting-vulnerability","severity":"high","exploitation_status":"unknown","action":"patch","cve_ids":["CVE-2026-129922"],"reporting":[{"publisher":"The Hacker News","title":"Critical ServiceNow AI Platform Bug Exploited in Attacks Allows Unauthenticated Code Execution","url":"https://thehackernews.com/2026/12/critical-servicenow-ai-platform-bug.html","digest_fragment":"reporting-c2b894121577"}],"affected_versions":"Not stated in supplied sources.","exceptions":"None stated in supplied sources.","recommended_actions":"Self-hosted customers are advised to apply the appropriate updates or upgrade to a patched release as soon as possible.","vendor_links":["https://www.cve.org/CVERecord?id=CVE-2026-129922"],"affected_versions_status":"not_stated"}],"unresolved_version_count":0,"source_coverage":{"schema_version":1,"coverage_id":"3bde8bbdfc51f5da2ba153d108f9a61ded8b13dd3b090c9255448155b15030ae","counts":{"cited_sources":2,"eligible_sources":36,"input_sources":36,"rejected_sources":0,"review_required_sources":0,"unrepresented_eligible_sources":34},"cited_source_keys":["source-c2b894121577","source-ce2f32877f64"],"plan_id":"47a79b56ee3962cce8eb4dda3a2cce340b129eee927847473de94732d09e109b"}}</script>
-  <script src="../assets/vendor/dompurify.min.js?v=d445560fcfd3" defer></script>
-  <script src="../assets/report.js?v=d445560fcfd3" defer></script>
+  <script src="../assets/vendor/dompurify.min.js?v=f57286a057df" defer></script>
+  <script src="../assets/report.js?v=f57286a057df" defer></script>
 </body>
 </html>
