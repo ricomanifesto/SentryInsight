@@ -18,27 +18,38 @@
   <meta name="twitter:title" content="SentryInsight report for Saturday, November 28, 2026">
   <meta name="twitter:description" content="Current exploitation intelligence for rapid defensive triage.">
   <meta name="twitter:image" content="https://sentryinsight.ricomanifesto.com/assets/social-preview.png">
+  <meta name="theme-color" content="#f4f7f9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"SentryInsight","url":"https://sentryinsight.ricomanifesto.com/reports/2026-11-28.html","description":"Current exploitation intelligence for rapid defensive triage.","datePublished":"2026-11-28","dateModified":"2026-11-28T18:24:18Z","author":{"@type":"Person","name":"Michael Rico","url":"https://ricomanifesto.com/"},"sameAs":"https://github.com/ricomanifesto/SentryInsight"}</script>
   <script>(() => {
-  let theme = "light";
+  const prefersDark = Boolean(
+    window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  let theme = prefersDark ? "dark" : "light";
   try {
     const savedTheme = localStorage.getItem("sentryinsight-theme");
     if (savedTheme === "light" || savedTheme === "dark") theme = savedTheme;
   } catch {}
   document.documentElement.dataset.theme = theme;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute(
+      "content",
+      theme === "dark" ? "#10171d" : "#f4f7f9",
+    );
+  }
 })();</script>
   <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-  <meta name="theme-color" content="#11151b">
-  <link rel="stylesheet" href="../assets/site.css?v=d445560fcfd3">
+  <link rel="stylesheet" href="../assets/site.css?v=7ce21eae66f0">
 </head>
 <body>
   <a class="skip-link" href="#report-content">Skip to report</a>
   <header class="site-header">
     <a class="brand" href="../index.html" aria-label="SentryInsight latest report">
-      <img class="brand-logo brand-logo-light" src="../assets/logo-lockup-light.png" alt="SentryInsight" width="264" height="53">
-      <img class="brand-logo brand-logo-dark" src="../assets/logo-lockup-dark.png" alt="" width="264" height="53">
+      <img class="brand-mark" src="../assets/icon.svg" alt="" width="28" height="28">
+      <span class="brand-wordmark">SentryInsight</span>
     </a>
     <nav class="site-actions" aria-label="Report actions">
       <a href="../reports/">Archive</a>
@@ -60,7 +71,7 @@
       <p>On this page</p>
       <nav aria-label="Report sections"><a class="section-link" href="#executive-summary">Executive Summary</a><a class="section-link" href="#active-exploitation-details">Active Exploitation Details</a><a class="finding-link" href="#nfs2root-linux-kernel-nfs-vulnerability">NFS2ROOT Linux Kernel NFS Vulnerability</a><a class="finding-link" href="#geoserver-vulnerability">GeoServer Vulnerability</a><a class="finding-link" href="#osticket-sql-injection-vulnerability">osTicket SQL Injection Vulnerability</a><a class="finding-link" href="#cacti-zero-day-remote-code-execution-via-guest-access">Cacti Zero-Day Remote Code Execution via Guest Access</a><a class="section-link" href="#affected-systems-and-products">Affected Systems and Products</a><a class="section-link" href="#attack-vectors-and-techniques">Attack Vectors and Techniques</a><a class="section-link" href="#threat-actor-activities">Threat Actor Activities</a><a class="section-link" href="#about-this-report">About this report</a><a class="section-link" href="#source-coverage-and-review">Source Coverage and Review</a></nav>
     </aside>
-    <main id="report-content" class="report-content"><h1 id="exploitation-report"><span class="report-kicker">Exploitation Report</span><time datetime="2026-11-28">November 28, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
+    <main id="report-content" class="report-content"><h1 id="exploitation-report"><time datetime="2026-11-28">November 28, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
 <p>A critical zero-day vulnerability in the Linux kernel's Network File System server, tracked as <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-99362" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-99362</a>, allows remote attackers to gain root privileges through a heap buffer overflow. The flaw, dubbed NFS2ROOT, has existed since Linux kernel 3.16 (2014) and affects systems with nfsd loaded and TCP port 2049 reachable over the internet. Although a public remote-root exploit exists and a patch has been shared with maintainers, there are no reports of <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-99362" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-99362</a> exploitation in the wild. Affected administrators should apply kernel security updates immediately or restrict access to port 2049 as an interim measure.</p>
 <p>Separately, an unauthenticated zero-day in Cacti Core 1.2.31 enables remote code execution in just four HTTP requests through the guest access surface. Tracked as 4HTTP2SHELL/4HTTP2ROOT, the vulnerability chains second-order SQL injection with unsanitized command execution via PHP's popen(). No CVE identifier has been assigned, no patch is available, and there are no confirmed reports of exploitation in attacks as of November 27, 2026. Administrators are advised to disable the guest account and restrict access to the Cacti web interface.</p>
 <p>Vietnam-linked threat actors conducted the WeaveLotus campaign targeting Southeast Asian military, government, and legislative organizations, exploiting <a href="https://nvd.nist.gov/vuln/detail/CVE-2024-36401" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2024-36401</a> (GeoServer, CVSS 9.8) and <a href="https://nvd.nist.gov/vuln/detail/CVE-2021-42235" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2021-42235</a> (osTicket, CVSS 9.8). The GeoServer flaw carries a potential exploitation assessment based on observed use to deploy SOCKS5 proxies and reverse SSH tunnels, while exploitation status for <a href="https://nvd.nist.gov/vuln/detail/CVE-2021-42235" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2021-42235</a> is unknown. These attacks involved credential theft, lateral movement, and data exfiltration from government targets in Thailand and the Philippines.</p>
@@ -187,7 +198,7 @@
   </footer>
   <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden></div>
   <script id="report-metadata" type="application/json">{"schema_version":5,"report_date":"2026-11-28","generated_at":"2026-11-28T18:24:18Z","finding_count":4,"complete_cve_count":3,"digest_issue_url":"https://sentrydigest.ricomanifesto.com/archive/2026-11-28/","findings":[{"title":"NFS2ROOT Linux Kernel NFS Vulnerability","slug":"nfs2root-linux-kernel-nfs-vulnerability","severity":"critical","exploitation_status":"not_observed","action":"patch","cve_ids":["CVE-2026-99362"],"reporting":[{"publisher":"Bleeping Computer","title":"New NFS2ROOT Linux flaw can let attackers gain root privileges","url":"https://www.bleepingcomputer.com/news/security/new-nfs2root-linux-flaw-can-let-attackers-gain-root-privileges/","digest_fragment":"reporting-0f84e2352a98"}],"affected_versions":"Unresolved from supplied sources.","exceptions":"Systems where NFS sharing is not required; administrators can stop and disable the nfs-server service in /etc/nfs.conf","recommended_actions":"Apply the latest kernel security updates from their Linux distribution vendor immediately to block potential attacks, then reboot the system to ensure the patched kernel is in use.; Those who can't apply a patch immediately should restrict access to the NFS server over TCP port 2049 to trusted clients or networks.; Additionally, if NFS sharing is not required on the system, admins can stop and disable the nfs-server service in /etc/nfs.conf.","vendor_links":["https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/commit/?id=35ff1a7a7e3835c3e974bc5c45d335897564ceae","https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/commit/?id=47ee52986472dba068e8223cbaf1b65d74238781","https://opensec.in/blog/nfs2root-cve-2026-99362"],"affected_versions_status":"unresolved"},{"title":"GeoServer Vulnerability","slug":"geoserver-vulnerability","severity":"critical","exploitation_status":"potential","action":"patch","cve_ids":["CVE-2024-36401"],"reporting":[{"publisher":"The Hacker News","title":"Suspected Vietnam-Linked Hackers Target Southeast Asia in South China Sea Espionage Campaign","url":"https://thehackernews.com/2026/11/suspected-vietnam-linked-hackers-target.html","digest_fragment":"reporting-a061202fd8df"}],"affected_versions":"Unresolved from supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"Not stated in supplied sources.","vendor_links":["https://socradar.io/blog/redops-weavelotus-southeast-asian-governments/"],"affected_versions_status":"unresolved"},{"title":"osTicket SQL Injection Vulnerability","slug":"osticket-sql-injection-vulnerability","severity":"critical","exploitation_status":"unknown","action":"patch","cve_ids":["CVE-2021-42235"],"reporting":[{"publisher":"The Hacker News","title":"Suspected Vietnam-Linked Hackers Target Southeast Asia in South China Sea Espionage Campaign","url":"https://thehackernews.com/2026/11/suspected-vietnam-linked-hackers-target.html","digest_fragment":"reporting-a061202fd8df"}],"affected_versions":"Unresolved from supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"Not stated in supplied sources.","vendor_links":["https://socradar.io/blog/redops-weavelotus-southeast-asian-governments/"],"affected_versions_status":"unresolved"},{"title":"Cacti Zero-Day Remote Code Execution via Guest Access","slug":"cacti-zero-day-remote-code-execution-via-guest-access","severity":"unknown","exploitation_status":"unknown","action":"mitigate","cve_ids":[],"reporting":[{"publisher":"The Hacker News","title":"Unpatched Cacti Zero-Day Enables RCE in Just Four HTTP Requests via Guest Access","url":"https://thehackernews.com/2026/11/unpatched-cacti-zero-day-enables-rce-in.html","digest_fragment":"reporting-27f1645ed04a"},{"publisher":"Bleeping Computer","title":"Unpatched Cacti zero-day with public PoC gives remote code execution","url":"https://www.bleepingcomputer.com/news/security/unpatched-cacti-zero-day-with-public-poc-gives-remote-code-execution/","digest_fragment":"reporting-9064d3864e25"}],"affected_versions":"Unresolved from supplied sources.","exceptions":"The guest account is disabled by default starting with Cacti version 0.8.7","recommended_actions":"In the absence of a fix, users are advised to disable the guest account and restrict access to the Cacti web interface to mitigate potential risks. It's also essential to review poller configuration entries for unexpected command values and apply the fixes as soon as they become available.; Until a patch is released, administrators are advised to deactivate the Cacti guest account and restrict access to the application's web interface to trusted networks.","vendor_links":["https://github.com/ekomsSavior/Sad-Girls-0day-Club/tree/main/4http2shell","https://watchtowr.com/intelligence/4http2root-cacti-zero-day-faq/","https://ravenai.sh/blog/four-requests-to-shell-cacti"],"affected_versions_status":"unresolved"}],"unresolved_version_count":4,"source_coverage":{"schema_version":1,"coverage_id":"fa2ab4ef02d1cbdcf6deca45af5930b68d7bc9d132b25aedc3f6311475ccee7a","counts":{"cited_sources":4,"eligible_sources":20,"input_sources":23,"rejected_sources":3,"review_required_sources":0,"unrepresented_eligible_sources":16},"cited_source_keys":["source-0f84e2352a98","source-27f1645ed04a","source-9064d3864e25","source-a061202fd8df"],"plan_id":"e601fa77d18d337309b4a1957f3ae4ec681d2c1d59040e6239393030f9d66a38"}}</script>
-  <script src="../assets/vendor/dompurify.min.js?v=d445560fcfd3" defer></script>
-  <script src="../assets/report.js?v=d445560fcfd3" defer></script>
+  <script src="../assets/vendor/dompurify.min.js?v=7ce21eae66f0" defer></script>
+  <script src="../assets/report.js?v=7ce21eae66f0" defer></script>
 </body>
 </html>

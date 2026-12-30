@@ -21,8 +21,12 @@ async function enableDarkTheme(page) {
   await expect(theme).toHaveAttribute("aria-pressed", "true");
   await expect(theme).toHaveText("Light theme");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.locator(".brand-logo-dark")).toBeVisible();
-  await expect(page.locator(".brand-logo-light")).toBeHidden();
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+    "content",
+    "#10171d",
+  );
+  await expect(page.locator(".brand-mark")).toBeVisible();
+  await expect(page.locator(".brand-wordmark")).toBeVisible();
   await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
 }
 
@@ -91,7 +95,7 @@ test("renders trustworthy content without JavaScript", async ({ browser }) => {
     "datetime",
     metadata.report_date,
   );
-  await expect(page.locator("h1 .report-kicker")).toHaveText("Exploitation Report");
+  await expect(page.locator("h1 .report-kicker")).toHaveCount(0);
   const editionLabel = new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
     month: "long",
@@ -101,7 +105,7 @@ test("renders trustworthy content without JavaScript", async ({ browser }) => {
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: `Exploitation Report ${editionLabel}`,
+      name: editionLabel,
     }),
   ).toBeVisible();
   const sectionCount = await page.locator("#report-content h2, #report-content h3").count();
@@ -110,8 +114,13 @@ test("renders trustworthy content without JavaScript", async ({ browser }) => {
     metadata.finding_count * 3,
   );
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(page.locator(".brand-logo-light")).toBeVisible();
-  await expect(page.locator(".brand-logo-dark")).toBeHidden();
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+    "content",
+    "#f4f7f9",
+  );
+  await expect(page.locator(".brand-mark")).toBeVisible();
+  await expect(page.locator(".brand-mark")).toHaveAttribute("src", "assets/icon.svg");
+  await expect(page.locator(".brand-wordmark")).toHaveText("SentryInsight");
   await expect(page.getByText(reportShape(metadata))).toBeVisible();
   await expect(
     page.locator(".report-method strong").getByText("AI-assisted defensive triage.", {
@@ -149,23 +158,204 @@ test("applies a stored dark theme before the deferred client script", async ({ b
   await page.goto("/index.html");
 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.locator(".brand-logo-dark")).toBeVisible();
-  await expect(page.locator(".brand-logo-light")).toBeHidden();
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+    "content",
+    "#10171d",
+  );
+  await expect(page.locator(".brand-mark")).toBeVisible();
+  await expect(page.locator(".brand-wordmark")).toBeVisible();
   await context.close();
 });
 
 
-test("defaults to light when the operating system prefers dark", async ({ browser }) => {
-  const context = await browser.newContext({ colorScheme: "dark" });
-  const page = await context.newPage();
+test("honors OS dark preference before deferred JS and syncs theme-color and toggle state", async ({
+  browser,
+}) => {
+  const bootstrapContext = await browser.newContext({ colorScheme: "dark" });
+  const bootstrapPage = await bootstrapContext.newPage();
+  await bootstrapPage.route("**/assets/report.js?*", (route) => route.abort());
 
-  await page.goto("/index.html");
+  await bootstrapPage.goto("/index.html");
+  await expect(bootstrapPage.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(bootstrapPage.locator('meta[name="theme-color"]')).toHaveAttribute(
+    "content",
+    "#10171d",
+  );
+  await bootstrapContext.close();
 
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(page.locator(".brand-logo-light")).toBeVisible();
-  await expect(page.locator(".brand-logo-dark")).toBeHidden();
-  await context.close();
+  for (const scenario of [
+    {
+      name: "unset storage with OS dark resolves to dark",
+      colorScheme: "dark",
+      stored: null,
+      expectedTheme: "dark",
+      expectedThemeColor: "#10171d",
+      expectedPressed: "true",
+      expectedToggleLabel: "Light theme",
+    },
+    {
+      name: "stored light overrides OS dark",
+      colorScheme: "dark",
+      stored: "light",
+      expectedTheme: "light",
+      expectedThemeColor: "#f4f7f9",
+      expectedPressed: "false",
+      expectedToggleLabel: "Dark theme",
+    },
+    {
+      name: "stored dark overrides OS light",
+      colorScheme: "light",
+      stored: "dark",
+      expectedTheme: "dark",
+      expectedThemeColor: "#10171d",
+      expectedPressed: "true",
+      expectedToggleLabel: "Light theme",
+    },
+    {
+      name: "invalid stored theme falls back to OS dark",
+      colorScheme: "dark",
+      stored: "sepia",
+      expectedTheme: "dark",
+      expectedThemeColor: "#10171d",
+      expectedPressed: "true",
+      expectedToggleLabel: "Light theme",
+    },
+  ]) {
+    const context = await browser.newContext({ colorScheme: scenario.colorScheme });
+    const page = await context.newPage();
+    if (scenario.stored !== null) {
+      await page.addInitScript((value) => {
+        localStorage.setItem("sentryinsight-theme", value);
+      }, scenario.stored);
+    }
+
+    await page.goto("/index.html");
+
+    await expect(page.locator("html"), scenario.name).toHaveAttribute(
+      "data-theme",
+      scenario.expectedTheme,
+    );
+    await expect(
+      page.locator('meta[name="theme-color"]'),
+      scenario.name,
+    ).toHaveAttribute("content", scenario.expectedThemeColor);
+    await expect(page.locator("#theme-toggle"), scenario.name).toHaveAttribute(
+      "aria-pressed",
+      scenario.expectedPressed,
+    );
+    await expect(page.locator("#theme-toggle"), scenario.name).toHaveText(
+      scenario.expectedToggleLabel,
+    );
+
+    const toggledTheme = scenario.expectedTheme === "dark" ? "light" : "dark";
+    const toggledColor = toggledTheme === "dark" ? "#10171d" : "#f4f7f9";
+    await page.locator("#theme-toggle").click();
+    await expect(page.locator("html"), `${scenario.name} toggle`).toHaveAttribute(
+      "data-theme",
+      toggledTheme,
+    );
+    await expect(
+      page.locator('meta[name="theme-color"]'),
+      `${scenario.name} toggle`,
+    ).toHaveAttribute("content", toggledColor);
+    await expect(
+      page.locator("#theme-toggle"),
+      `${scenario.name} toggle`,
+    ).toHaveAttribute("aria-pressed", String(toggledTheme === "dark"));
+
+    await context.close();
+  }
 });
+
+
+async function changeColorScheme(page, colorScheme) {
+  const expectedMatches = colorScheme === "dark";
+  await page.evaluate(() => {
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    window.nextSchemeChange = new Promise((resolve) => {
+      query.addEventListener("change", (event) => resolve(event.matches), {
+        once: true,
+      });
+    });
+  });
+  await page.emulateMedia({ colorScheme });
+  const matches = await page.evaluate(() => window.nextSchemeChange);
+  expect(matches).toBe(expectedMatches);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }),
+  );
+}
+
+
+for (const route of ["/index.html", "/reports/"]) {
+  test(`retains manual theme override on ${route} across OS scheme changes when localStorage throws`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ colorScheme: "dark" });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const blocked = () => {
+        throw new DOMException("Storage blocked", "SecurityError");
+      };
+      Object.defineProperty(Storage.prototype, "getItem", {
+        configurable: true,
+        value: blocked,
+      });
+      Object.defineProperty(Storage.prototype, "setItem", {
+        configurable: true,
+        value: blocked,
+      });
+    });
+
+    await page.goto(route);
+
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("#theme-toggle")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      "content",
+      "#10171d",
+    );
+
+    await changeColorScheme(page, "light");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("#theme-toggle")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      "content",
+      "#f4f7f9",
+    );
+
+    await changeColorScheme(page, "dark");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("#theme-toggle")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      "content",
+      "#10171d",
+    );
+
+    await page.locator("#theme-toggle").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("#theme-toggle")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      "content",
+      "#f4f7f9",
+    );
+
+    await changeColorScheme(page, "light");
+    await changeColorScheme(page, "dark");
+
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("#theme-toggle")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      "content",
+      "#f4f7f9",
+    );
+
+    await context.close();
+  });
+}
 
 
 test("uses independent accessible finding controls", async ({ context, page }) => {
@@ -608,7 +798,6 @@ test("uses sentence-case micro-headers, indented finding TOC stems, and masthead
   const microHeaders = await page.evaluate(() => {
     const selectors = [
       ".desktop-toc p",
-      ".report-kicker",
       ".triage-summary-kicker",
       ".triage-table thead th",
       ".badge-legend-heading",
@@ -624,10 +813,58 @@ test("uses sentence-case micro-headers, indented finding TOC stems, and masthead
     });
   });
 
+  await expect(page.locator(".report-kicker")).toHaveCount(0);
   for (const item of microHeaders) {
     expect(item.textTransform, item.selector).toBe("none");
     expect(item.fontWeight, item.selector).toBeGreaterThanOrEqual(600);
   }
+
+  const typography = await page.evaluate(() => {
+    const readFont = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const computed = getComputedStyle(element);
+      return {
+        fontSize: Number.parseFloat(computed.fontSize),
+        fontWeight: Number(computed.fontWeight),
+        textWrap: computed.textWrap,
+      };
+    };
+    const brandMark = document.querySelector(".brand-mark");
+    const markRect = brandMark ? brandMark.getBoundingClientRect() : null;
+    return {
+      h1: readFont(".report-content h1"),
+      h2: readFont(".report-content h2"),
+      paragraph: readFont(
+        ".report-content p:not(.triage-summary-kicker):not(.badge-legend-heading)",
+      ),
+      triageTable: readFont(".triage-table"),
+      triageKicker: readFont(".triage-summary-kicker"),
+      badge: readFont(".badge"),
+      reportDate: readFont(".report-date"),
+      tocLink: readFont(".desktop-toc a"),
+      brandMarkSrc: brandMark ? brandMark.getAttribute("src") : null,
+      brandMarkWidth: markRect ? markRect.width : null,
+      brandMarkHeight: markRect ? markRect.height : null,
+      wordmark: readFont(".brand-wordmark"),
+    };
+  });
+
+  expect(typography.h1.fontWeight).toBe(550);
+  expect(typography.h1.textWrap).toBe("balance");
+  expect(typography.h2.fontWeight).toBe(600);
+  expect(typography.h2.textWrap).toBe("balance");
+  expect(typography.paragraph.fontSize).toBeCloseTo(16.5, 2);
+  expect(typography.triageTable.fontSize).toBeCloseTo(14, 2);
+  expect(typography.triageKicker.fontSize).toBeCloseTo(14, 2);
+  expect(typography.badge.fontSize).toBeCloseTo(14, 2);
+  expect(typography.reportDate.fontSize).toBeCloseTo(14, 2);
+  expect(typography.tocLink.fontSize).toBeCloseTo(14, 2);
+  expect(typography.brandMarkSrc).toBe("assets/icon.svg");
+  expect(typography.brandMarkWidth).toBe(28);
+  expect(typography.brandMarkHeight).toBe(28);
+  expect(typography.wordmark.fontSize).toBeCloseTo(18, 2);
+  expect(typography.wordmark.fontWeight).toBe(650);
 
   for (const theme of ["light", "dark"]) {
     if (theme === "dark") {

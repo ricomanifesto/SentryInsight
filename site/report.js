@@ -5,6 +5,7 @@
   const copyToast = document.getElementById("copy-toast");
   let copyToastTimer = null;
   let revealFrameId = null;
+  let manualTheme = null;
 
   function readMetadata() {
     if (!metadataElement) return { findings: [] };
@@ -17,10 +18,22 @@
 
   function storedTheme() {
     try {
-      return localStorage.getItem("sentryinsight-theme");
+      const saved = localStorage.getItem("sentryinsight-theme");
+      return saved === "light" || saved === "dark" ? saved : null;
     } catch {
       return null;
     }
+  }
+
+  function prefersDarkScheme() {
+    return Boolean(
+      window.matchMedia &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches,
+    );
+  }
+
+  function resolveTheme() {
+    return manualTheme || storedTheme() || (prefersDarkScheme() ? "dark" : "light");
   }
 
   function saveTheme(theme) {
@@ -32,10 +45,18 @@
   }
 
   function applyTheme(theme) {
-    root.dataset.theme = theme;
+    const resolved = theme === "dark" ? "dark" : "light";
+    root.dataset.theme = resolved;
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) {
+      themeColor.setAttribute(
+        "content",
+        resolved === "dark" ? "#10171d" : "#f4f7f9",
+      );
+    }
     if (themeToggle) {
-      themeToggle.setAttribute("aria-pressed", String(theme === "dark"));
-      themeToggle.textContent = theme === "dark" ? "Light theme" : "Dark theme";
+      themeToggle.setAttribute("aria-pressed", String(resolved === "dark"));
+      themeToggle.textContent = resolved === "dark" ? "Light theme" : "Dark theme";
     }
   }
 
@@ -365,9 +386,20 @@
   }
 
   const metadata = readMetadata();
-  applyTheme(storedTheme() === "dark" ? "dark" : "light");
+  applyTheme(resolveTheme());
+  if (window.matchMedia) {
+    const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    if (typeof colorSchemeQuery.addEventListener === "function") {
+      colorSchemeQuery.addEventListener("change", (event) => {
+        if (!(manualTheme || storedTheme())) {
+          applyTheme(event.matches ? "dark" : "light");
+        }
+      });
+    }
+  }
   themeToggle?.addEventListener("click", () => {
     const nextTheme = root.dataset.theme === "dark" ? "light" : "dark";
+    manualTheme = nextTheme;
     saveTheme(nextTheme);
     applyTheme(nextTheme);
   });

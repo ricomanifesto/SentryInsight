@@ -350,7 +350,15 @@ test("uses sentence-case archive headers, concentric 10px/6px radii, and primary
       };
     };
     return {
-      eyebrow: read(".eyebrow"),
+      heading: read(".archive-page h1"),
+      headingTextWrap: (() => {
+        const element = document.querySelector(".archive-page h1");
+        return element ? getComputedStyle(element).textWrap : null;
+      })(),
+      brandMarkSrc: document.querySelector(".brand-mark")?.getAttribute("src") ?? null,
+      brandMarkWidth:
+        document.querySelector(".brand-mark")?.getBoundingClientRect().width ?? null,
+      brandWordmark: read(".brand-wordmark"),
       trends: read(".archive-trends"),
       trendsStat: read(".archive-trends-stat"),
       trendsStatLabel: read(".archive-trends-stat dt"),
@@ -366,7 +374,13 @@ test("uses sentence-case archive headers, concentric 10px/6px radii, and primary
     };
   });
 
-  expect(styles.eyebrow.textTransform).toBe("none");
+  await expect(page.locator(".eyebrow")).toHaveCount(0);
+  expect(styles.heading.fontWeight).toBe(550);
+  expect(styles.headingTextWrap).toBe("balance");
+  expect(styles.brandMarkSrc).toBe("../assets/icon.svg");
+  expect(styles.brandMarkWidth).toBe(28);
+  expect(styles.brandWordmark.fontSize).toBeCloseTo(18, 2);
+  expect(styles.brandWordmark.fontWeight).toBe(650);
   expect(styles.trendsStatLabel.textTransform).toBe("none");
   if (styles.trendsSubheading) {
     expect(styles.trendsSubheading.textTransform).toBe("none");
@@ -391,4 +405,59 @@ test("uses sentence-case archive headers, concentric 10px/6px radii, and primary
     styles.secondaryValue.fontSize,
   );
   expect(failures).toEqual([]);
+});
+
+test("honors OS dark preference and syncs theme-color on archive page", async ({
+  browser,
+}) => {
+  for (const scenario of [
+    {
+      name: "unset storage with OS dark resolves to dark",
+      colorScheme: "dark",
+      stored: null,
+      expectedTheme: "dark",
+      expectedThemeColor: "#10171d",
+      expectedPressed: "true",
+    },
+    {
+      name: "stored light overrides OS dark",
+      colorScheme: "dark",
+      stored: "light",
+      expectedTheme: "light",
+      expectedThemeColor: "#f4f7f9",
+      expectedPressed: "false",
+    },
+    {
+      name: "stored dark overrides OS light",
+      colorScheme: "light",
+      stored: "dark",
+      expectedTheme: "dark",
+      expectedThemeColor: "#10171d",
+      expectedPressed: "true",
+    },
+  ]) {
+    const context = await browser.newContext({ colorScheme: scenario.colorScheme });
+    const page = await context.newPage();
+    if (scenario.stored !== null) {
+      await page.addInitScript((value) => {
+        localStorage.setItem("sentryinsight-theme", value);
+      }, scenario.stored);
+    }
+
+    await page.goto("/reports/");
+
+    await expect(page.locator("html"), scenario.name).toHaveAttribute(
+      "data-theme",
+      scenario.expectedTheme,
+    );
+    await expect(
+      page.locator('meta[name="theme-color"]'),
+      scenario.name,
+    ).toHaveAttribute("content", scenario.expectedThemeColor);
+    await expect(page.locator("#theme-toggle"), scenario.name).toHaveAttribute(
+      "aria-pressed",
+      scenario.expectedPressed,
+    );
+    await context.close();
+  }
 });

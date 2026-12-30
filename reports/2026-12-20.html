@@ -18,27 +18,38 @@
   <meta name="twitter:title" content="SentryInsight report for Sunday, December 20, 2026">
   <meta name="twitter:description" content="Current exploitation intelligence for rapid defensive triage.">
   <meta name="twitter:image" content="https://sentryinsight.ricomanifesto.com/assets/social-preview.png">
+  <meta name="theme-color" content="#f4f7f9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"SentryInsight","url":"https://sentryinsight.ricomanifesto.com/reports/2026-12-20.html","description":"Current exploitation intelligence for rapid defensive triage.","datePublished":"2026-12-20","dateModified":"2026-12-20T18:21:35Z","author":{"@type":"Person","name":"Michael Rico","url":"https://ricomanifesto.com/"},"sameAs":"https://github.com/ricomanifesto/SentryInsight"}</script>
   <script>(() => {
-  let theme = "light";
+  const prefersDark = Boolean(
+    window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  let theme = prefersDark ? "dark" : "light";
   try {
     const savedTheme = localStorage.getItem("sentryinsight-theme");
     if (savedTheme === "light" || savedTheme === "dark") theme = savedTheme;
   } catch {}
   document.documentElement.dataset.theme = theme;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute(
+      "content",
+      theme === "dark" ? "#10171d" : "#f4f7f9",
+    );
+  }
 })();</script>
   <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-  <meta name="theme-color" content="#11151b">
-  <link rel="stylesheet" href="../assets/site.css?v=d445560fcfd3">
+  <link rel="stylesheet" href="../assets/site.css?v=7ce21eae66f0">
 </head>
 <body>
   <a class="skip-link" href="#report-content">Skip to report</a>
   <header class="site-header">
     <a class="brand" href="../index.html" aria-label="SentryInsight latest report">
-      <img class="brand-logo brand-logo-light" src="../assets/logo-lockup-light.png" alt="SentryInsight" width="264" height="53">
-      <img class="brand-logo brand-logo-dark" src="../assets/logo-lockup-dark.png" alt="" width="264" height="53">
+      <img class="brand-mark" src="../assets/icon.svg" alt="" width="28" height="28">
+      <span class="brand-wordmark">SentryInsight</span>
     </a>
     <nav class="site-actions" aria-label="Report actions">
       <a href="../reports/">Archive</a>
@@ -60,7 +71,7 @@
       <p>On this page</p>
       <nav aria-label="Report sections"><a class="section-link" href="#executive-summary">Executive Summary</a><a class="section-link" href="#active-exploitation-details">Active Exploitation Details</a><a class="finding-link" href="#cve-2026-138442-servicenow-ai-platform-sandbox-escape">CVE-2026-138442 ServiceNow AI Platform Sandbox Escape</a><a class="finding-link" href="#cve-2026-129922-servicenow-ai-platform-xss-flaw">CVE-2026-129922 ServiceNow AI Platform XSS Flaw</a><a class="finding-link" href="#cve-2026-133518-servicenow-ai-platform-access-control-flaw">CVE-2026-133518 ServiceNow AI Platform Access Control Flaw</a><a class="finding-link" href="#suomirat-rust-based-backdoor-delivered-via-clickfix-attacks">SUOMIRAT Rust-Based Backdoor Delivered via ClickFix Attacks</a><a class="finding-link" href="#fake-meta-muse-apps-hijack-facebook-accounts">Fake Meta Muse Apps Hijack Facebook Accounts</a><a class="section-link" href="#affected-systems-and-products">Affected Systems and Products</a><a class="section-link" href="#attack-vectors-and-techniques">Attack Vectors and Techniques</a><a class="section-link" href="#threat-actor-activities">Threat Actor Activities</a><a class="section-link" href="#about-this-report">About this report</a><a class="section-link" href="#source-coverage-and-review">Source Coverage and Review</a></nav>
     </aside>
-    <main id="report-content" class="report-content"><h1 id="exploitation-report"><span class="report-kicker">Exploitation Report</span><time datetime="2026-12-20">December 20, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
+    <main id="report-content" class="report-content"><h1 id="exploitation-report"><time datetime="2026-12-20">December 20, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
 <p>Recently patched flaws in the ServiceNow AI Platform include a critical sandbox escape tracked as <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-138442" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-138442</a> that could allow an unauthenticated user to bypass script sandbox restrictions and execute arbitrary code on an affected instance. Patches are available for hosted and self-hosted deployments, though the supplied evidence does not establish confirmed active exploitation.</p>
 <p>Separate activity involves malware distribution and social engineering rather than a single product vulnerability. A Rust-based backdoor called SUOMIRAT is being deployed through ClickFix lures on compromised WordPress sites via the KongTuke traffic distribution system. Additionally, five fake Meta Muse apps on Apple's App Store were observed hijacking live Facebook sessions despite two-factor authentication before being removed.</p>
 <h2 id="active-exploitation-details">Active Exploitation Details</h2>
@@ -204,7 +215,7 @@
   </footer>
   <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden></div>
   <script id="report-metadata" type="application/json">{"schema_version":5,"report_date":"2026-12-20","generated_at":"2026-12-20T18:21:35Z","finding_count":5,"complete_cve_count":3,"digest_issue_url":"https://sentrydigest.ricomanifesto.com/archive/2026-12-20/","findings":[{"title":"CVE-2026-138442 ServiceNow AI Platform Sandbox Escape","slug":"cve-2026-138442-servicenow-ai-platform-sandbox-escape","severity":"critical","exploitation_status":"unknown","action":"patch","cve_ids":["CVE-2026-138442"],"reporting":[{"publisher":"The Hacker News","title":"Critical ServiceNow AI Platform Bug Exploited in Attacks Allows Unauthenticated Code Execution","url":"https://thehackernews.com/2026/12/critical-servicenow-ai-platform-bug.html","digest_fragment":"reporting-c2b894121577"},{"publisher":"SOCRadar","title":"ServiceNow AI Platform Sandbox Escape Exploited for Code Execution","url":"https://socradar.io/blog/servicenow-ai-platform-sandbox-escape-cve-2026-138442/","digest_fragment":"reporting-ce2f32877f64"}],"affected_versions":"Not stated in supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"Self-hosted customers are advised to apply the appropriate updates or upgrade to a patched release as soon as possible.; ServiceNow has deployed an update to hosted instances.","vendor_links":["https://support.servicenow.com/kb?id=kb_article_view\u0026sysparm_article=KB3241765","https://www.cve.org/CVERecord?id=CVE-2026-138442"],"affected_versions_status":"not_stated"},{"title":"CVE-2026-129922 ServiceNow AI Platform XSS Flaw","slug":"cve-2026-129922-servicenow-ai-platform-xss-flaw","severity":"high","exploitation_status":"unknown","action":"patch","cve_ids":["CVE-2026-129922"],"reporting":[{"publisher":"The Hacker News","title":"Critical ServiceNow AI Platform Bug Exploited in Attacks Allows Unauthenticated Code Execution","url":"https://thehackernews.com/2026/12/critical-servicenow-ai-platform-bug.html","digest_fragment":"reporting-c2b894121577"}],"affected_versions":"Not stated in supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"Self-hosted customers are advised to apply the appropriate updates or upgrade to a patched release as soon as possible.","vendor_links":["https://www.cve.org/CVERecord?id=CVE-2026-129922"],"affected_versions_status":"not_stated"},{"title":"CVE-2026-133518 ServiceNow AI Platform Access Control Flaw","slug":"cve-2026-133518-servicenow-ai-platform-access-control-flaw","severity":"medium","exploitation_status":"unknown","action":"patch","cve_ids":["CVE-2026-133518"],"reporting":[{"publisher":"The Hacker News","title":"Critical ServiceNow AI Platform Bug Exploited in Attacks Allows Unauthenticated Code Execution","url":"https://thehackernews.com/2026/12/critical-servicenow-ai-platform-bug.html","digest_fragment":"reporting-c2b894121577"}],"affected_versions":"Not stated in supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"Self-hosted customers are advised to apply the appropriate updates or upgrade to a patched release as soon as possible.","vendor_links":["https://www.cve.org/CVERecord?id=CVE-2026-133518"],"affected_versions_status":"not_stated"},{"title":"SUOMIRAT Rust-Based Backdoor Delivered via ClickFix Attacks","slug":"suomirat-rust-based-backdoor-delivered-via-clickfix-attacks","severity":"unknown","exploitation_status":"unknown","action":"monitor","cve_ids":[],"reporting":[{"publisher":"The Hacker News","title":"New Rust-Based SUOMIRAT Backdoor With Worming Capabilities Deployed via ClickFix Attacks","url":"https://thehackernews.com/2026/12/new-rust-based-suomirat-backdoor-with.html","digest_fragment":"reporting-0841f86686a7"}],"affected_versions":"Not stated in supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"Not stated in supplied sources.","vendor_links":["https://www.elastic.co/security-labs/threat-command/suomirat-rust-backdoor-clickfix-kongtuke","https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-08-12-ClickFix-Campaign-Abuses-Mozilla-Firefox-Binary.txt"],"affected_versions_status":"not_stated"},{"title":"Fake Meta Muse Apps Hijack Facebook Accounts","slug":"fake-meta-muse-apps-hijack-facebook-accounts","severity":"high","exploitation_status":"unknown","action":"mitigate","cve_ids":[],"reporting":[{"publisher":"The Hacker News","title":"Five Fake Meta Muse Apps on Apple's App Store Hijack Facebook Accounts Despite 2FA","url":"https://thehackernews.com/2026/12/five-fake-meta-muse-apps-on-apples-app.html","digest_fragment":"reporting-492f9b46b46e"}],"affected_versions":"Not stated in supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"Users who have downloaded one of the aforementioned apps are advised to uninstall them with immediate effect, sign out of other sessions from a trusted device, and change their account passwords.","vendor_links":["https://husseinsaleh.com/2026/12/17/fake-meta-muse-ai-apps-steal-facebook-accounts/"],"affected_versions_status":"not_stated"}],"unresolved_version_count":0,"source_coverage":{"schema_version":1,"coverage_id":"8f7da8d4b63b446b0ed6780cd0346dea3de0547c4cfb86a5687c9fdfdd7f5e67","counts":{"cited_sources":4,"eligible_sources":35,"input_sources":35,"rejected_sources":0,"review_required_sources":0,"unrepresented_eligible_sources":31},"cited_source_keys":["source-0841f86686a7","source-492f9b46b46e","source-c2b894121577","source-ce2f32877f64"],"plan_id":"7deff97f358c879095494ad97b5422b905f3138261d7bf2027dc5c25097a90a3"}}</script>
-  <script src="../assets/vendor/dompurify.min.js?v=d445560fcfd3" defer></script>
-  <script src="../assets/report.js?v=d445560fcfd3" defer></script>
+  <script src="../assets/vendor/dompurify.min.js?v=7ce21eae66f0" defer></script>
+  <script src="../assets/report.js?v=7ce21eae66f0" defer></script>
 </body>
 </html>
