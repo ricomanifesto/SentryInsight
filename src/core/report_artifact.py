@@ -447,9 +447,12 @@ def _parse_findings(
             and fields["Vendor Links"] != "Not stated in supplied sources."
         ):
             try:
+                # A link listed twice is one link: keep its first position.
                 vendor_links = tuple(
-                    normalize_reporting_url(link.strip())
-                    for link in fields["Vendor Links"].split(";")
+                    dict.fromkeys(
+                        normalize_reporting_url(link.strip())
+                        for link in fields["Vendor Links"].split(";")
+                    )
                 )
             except ReportingGroundingError as exc:
                 raise ReportArtifactError(
