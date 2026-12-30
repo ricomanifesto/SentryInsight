@@ -1,10 +1,11 @@
 """Fresh generation cannot silently union contradictory finding identities."""
 
 import asyncio
+import json
 
 import pytest
 
-from src.core.finding_evidence import EvidenceError
+from src.core.finding_evidence import EvidenceError, grounding_failure_diagnostic
 from src.core.report_artifact import parse_report_artifact
 from src.core.reviewed_report import resolve_reviewed_analysis
 from src.core.validation_diagnostics import validation_diagnostic
@@ -52,6 +53,66 @@ def test_valid_combined_scope_can_name_one_or_all_members(advisory, heading):
     assert set(parse_report_artifact(report.source).findings[0].cve_ids) == {A, B}
 
 
+@pytest.mark.parametrize(
+    ("heading", "field", "field_cves", "shape"),
+    [
+        (A, f"- **CVE IDs**: {B}\n", [B], "ids_only"),
+        (f"{A} and {B}", f"- **CVE IDs**: {A}\n", [A], "ids_only"),
+        (f"{A} and {B}", f"- **CVE IDs**: {A}/5678\n", [A], "ids_with_other_text"),
+        (A, "- **CVE IDs**: PRIVATE\n", [], "text_without_ids"),
+        (A, "- **CVE IDs**:\n", [], "empty"),
+        (A, "", [], "missing"),
+        (A, f"- **CVE IDs**: {A}\n- **CVE IDs**: {B}\n", [A, B], "repeated"),
+        (A, f"- **CVE IDs**: {A.replace('-', chr(0x2011))}\n", [], "unusual_hyphen"),
+        # A dash that separates words is not a badly written ID.
+        (A, f"- **CVE IDs**: {B} \u2013 PRIVATE\n", [B], "ids_with_other_text"),
+        (
+            f"{A} and {B}",
+            f"- **CVE IDs**:\n  - {A}\n  - {B}\n",
+            [A],
+            "ids_on_following_lines",
+        ),
+        # IDs in the next field or a later paragraph are not part of this one.
+        (A, f"- **CVE IDs**: {B}\n- **Notes**: {A}\n", [B], "ids_only"),
+        (A, f"- **CVE IDs**: {B}\n\n{A} PRIVATE\n\n", [B], "ids_only"),
+    ],
+)
+def test_mismatch_diagnostic_separates_heading_and_field(
+    heading, field, field_cves, shape
+):
+    result = candidate(heading, "unused")
+    result["exploitation_report"] = result["exploitation_report"].replace(
+        "- **CVE IDs**: unused\n", field
+    )
+    with pytest.raises(EvidenceError) as caught:
+        resolve_reviewed_analysis(result)
+    diagnostic = grounding_failure_diagnostic("PRIVATE", {}, caught.value)
+    assert diagnostic["code"] == "finding_cve_identity_mismatch"
+    assert diagnostic["heading_cves"] == [cve for cve in (A, B) if cve in heading]
+    assert diagnostic["field_cves"] == field_cves
+    assert diagnostic["cve_field_shape"] == shape
+    assert "PRIVATE" not in json.dumps(diagnostic)
+
+
+def test_mismatch_diagnostic_bounds_both_id_lists():
+    many = [f"CVE-2026-{number}" for number in range(1000, 1040)]
+    oversized = "CVE-2026-" + "1" * 80
+    result = candidate(
+        " ".join([oversized, *many]),
+        ", ".join([oversized, *many[1:]]),
+    )
+    with pytest.raises(EvidenceError) as caught:
+        resolve_reviewed_analysis(result)
+    diagnostic = grounding_failure_diagnostic("", {}, caught.value)
+    assert diagnostic["heading_cves"] == many[:32]
+    assert diagnostic["field_cves"] == many[1:33]
+
+
+def test_other_rejections_log_no_heading_or_field_ids():
+    diagnostic = grounding_failure_diagnostic("", {}, EvidenceError("rejected"))
+    assert not {"heading_cves", "field_cves", "cve_field_shape"} & diagnostic.keys()
+
+
 def test_historical_artifact_parser_keeps_legacy_identity_compatibility():
     valid = resolve_reviewed_analysis(candidate(A, A))
     historical = valid.source.replace(f"**CVE IDs**: {A}", f"**CVE IDs**: {B}")
@@ -81,7 +142,9 @@ def test_heading_identity_requires_one_explicit_field(advisory, mutation):
 
 
 @pytest.mark.parametrize("advisory", [False, True])
-def test_identity_failure_preserves_the_last_report_and_fingerprint(advisory, tmp_path):
+def test_identity_failure_preserves_the_last_report_and_fingerprint(
+    advisory, tmp_path, caplog
+):
     from src.core.source_review import (
         PLAN_KEY,
         digest,
@@ -117,7 +180,25 @@ def test_identity_failure_preserves_the_last_report_and_fingerprint(advisory, tm
     assert failed["failure"]["codes"] == ["finding_cve_identity_mismatch"]
     assert failed["failure"]["field"] == "CVE IDs"
     assert failed["failure"]["stage"] == "reporting_identity"
-    assert failed["failure_diagnostic"]["stage"] == "reporting_identity"
+    # The receipt keeps its fixed labels; only the log separates the IDs.
+    assert failed["failure_diagnostic"] == {
+        "schema_version": 1,
+        "stage": "reporting_identity",
+        "codes": ["finding_cve_identity_mismatch"],
+        "field": "CVE IDs",
+        "finding_index": 1,
+        "issues_truncated": False,
+        "expected": True,
+        "observed": False,
+    }
+    [message] = [
+        record.getMessage()
+        for record in caplog.records
+        if record.getMessage().startswith("Report grounding failed: ")
+    ]
+    logged = json.loads(message.split(": ", 1)[1])
+    assert (logged["heading_cves"], logged["field_cves"]) == ([A], [B])
+    assert logged["cve_field_shape"] == "ids_only"
     assert output.read_text() == "LAST VALID REPORT"
     assert fingerprint.read_text() == "LAST VALID FINGERPRINT"
     assert not (tmp_path / "reports").exists()

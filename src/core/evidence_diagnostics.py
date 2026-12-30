@@ -34,6 +34,10 @@ class EvidenceError(ValueError):
         self.cves: tuple[str, ...] = ()
         self.source_keys: tuple[str, ...] = ()
         self.finding_sha256: str | None = None
+        # Set only when a finding's heading and CVE IDs field disagree.
+        self.heading_cves: tuple[str, ...] = ()
+        self.field_cves: tuple[str, ...] = ()
+        self.cve_field_shape: str | None = None
 
 
 def _identify(
@@ -68,6 +72,10 @@ def _safe_diagnostic_value(value: str | int | bool | None) -> str | int | bool |
     )
 
 
+def _logged_cves(cves: tuple[str, ...]) -> list[str]:
+    return [cve for cve in cves if len(cve) <= 64][:32]
+
+
 def grounding_failure_diagnostic(
     report: str,
     catalog: Mapping[str, ReportingSource],
@@ -76,7 +84,7 @@ def grounding_failure_diagnostic(
     """Bounded metadata for logs; never include source, candidate, URL or error text."""
     evidence_error = error if isinstance(error, EvidenceError) else None
     cves = evidence_error.cves if evidence_error else ()
-    logged_cves = [cve for cve in cves if len(cve) <= 64][:32]
+    logged_cves = _logged_cves(cves)
     selected = evidence_error.source_keys if evidence_error else ()
     relevant = [catalog[key] for key in dict.fromkeys(selected) if key in catalog]
     relevant.extend(
@@ -120,6 +128,15 @@ def grounding_failure_diagnostic(
         "finding_sha256": evidence_error.finding_sha256 if evidence_error else None,
         "cves": logged_cves,
         "cves_truncated": len(cves) - len(logged_cves),
+        **(
+            {
+                "heading_cves": _logged_cves(evidence_error.heading_cves),
+                "field_cves": _logged_cves(evidence_error.field_cves),
+                "cve_field_shape": evidence_error.cve_field_shape,
+            }
+            if evidence_error and evidence_error.cve_field_shape
+            else {}
+        ),
         "report_sha256": hashlib.sha256(report.encode()).hexdigest(),
         "sources": [
             {
