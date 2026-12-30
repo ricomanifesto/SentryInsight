@@ -91,9 +91,7 @@ def test_queue_persistence_failure_prevents_provider_call(tmp_path, monkeypatch)
     client.generate.assert_not_awaited()
 
 
-def test_preflight_and_packet_persistence_happen_even_before_unchanged_skip(
-    tmp_path, monkeypatch
-):
+def test_preflight_and_packet_persistence_happen_even_before_unchanged_skip(tmp_path):
     _, workflow = load_modules()
     articles = [source("A campaign advisory.", "good"), source(AMBIGUOUS, "held")]
     first = asyncio.run(workflow.filter_articles(state_for(tmp_path, articles)))
@@ -108,7 +106,7 @@ def test_preflight_and_packet_persistence_happen_even_before_unchanged_skip(
     assert second[PLAN_KEY] == first[PLAN_KEY]
 
 
-def test_pending_recovery_blocks_before_analysis(tmp_path, monkeypatch):
+def test_pending_recovery_blocks_before_analysis(tmp_path):
     _, workflow = load_modules()
     from src.core.publication_transaction import JOURNAL_DIRECTORY
 
@@ -133,7 +131,7 @@ def test_new_generation_requires_preflight_proof_before_writing(tmp_path):
 
 
 def test_partial_valid_report_advances_bound_fingerprint_and_discloses_coverage(
-    tmp_path, monkeypatch
+    tmp_path,
 ):
     _, workflow = load_modules()
     articles = [source("A campaign advisory.", "good"), source(AMBIGUOUS, "held")]
@@ -155,7 +153,7 @@ def test_partial_valid_report_advances_bound_fingerprint_and_discloses_coverage(
     assert result["status"] == "completed_with_review"
 
 
-def test_analysis_catalog_cannot_omit_preflight_held_inputs(tmp_path, monkeypatch):
+def test_analysis_catalog_cannot_omit_preflight_held_inputs(tmp_path):
     _, workflow = load_modules()
     good, held = source("A campaign advisory.", "good"), source(AMBIGUOUS, "held")
     state = asyncio.run(workflow.filter_articles(state_for(tmp_path, [good, held])))

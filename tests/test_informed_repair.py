@@ -1130,7 +1130,7 @@ def test_step_summary_and_history_projection_carry_attempt_lines(monkeypatch):
 # --- Workflow wiring ---------------------------------------------------------
 
 
-def _workflow_state(tmp_path, monkeypatch, *, eligible: bool):
+def _workflow_state(tmp_path, *, eligible: bool):
     from test_review_pipeline import load_modules, state_for
 
     _, workflow = load_modules()
@@ -1148,7 +1148,7 @@ def _workflow_state(tmp_path, monkeypatch, *, eligible: bool):
 def test_workflow_publishes_a_repaired_report_and_records_attempts(
     tmp_path, monkeypatch
 ):
-    workflow, state, keys = _workflow_state(tmp_path, monkeypatch, eligible=True)
+    workflow, state, keys = _workflow_state(tmp_path, eligible=True)
     stub = install(monkeypatch, [finding(TITLES[1], keys[1])])
     result = asyncio.run(workflow.generate_report(state))
     assert result["status"] != "failed", result.get("failure")
@@ -1168,7 +1168,7 @@ def test_workflow_publishes_a_repaired_report_and_records_attempts(
 def test_workflow_without_an_eligible_original_request_never_repairs(
     tmp_path, monkeypatch
 ):
-    workflow, state, keys = _workflow_state(tmp_path, monkeypatch, eligible=False)
+    workflow, state, keys = _workflow_state(tmp_path, eligible=False)
     stub = install(monkeypatch, [finding(TITLES[1], keys[1])])
     result = asyncio.run(workflow.generate_report(state))
     assert result["status"] == "failed" and stub.calls == []

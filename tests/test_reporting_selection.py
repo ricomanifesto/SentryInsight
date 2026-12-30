@@ -144,9 +144,7 @@ def test_prompt_ends_with_exact_admitted_source_contract(tmp_path):
     assert "Do not invent a flaw type or exploitation claim" in client.prompt
 
 
-def test_identity_failure_preserves_last_good_tree_and_reports_actual_stage(
-    tmp_path, monkeypatch
-):
+def test_identity_failure_preserves_last_good_tree_and_reports_actual_stage(tmp_path):
     from test_review_pipeline import load_modules, state_for
 
     _, workflow = load_modules()
