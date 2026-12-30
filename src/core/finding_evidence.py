@@ -1284,19 +1284,8 @@ def _validate_finding(
             )
 
 
+@derivation_scope()
 def validate_finding_evidence(
-    report: str,
-    catalog: Mapping[str, ReportingSource],
-    *,
-    exploitation_signals: "ExploitationSignalsSnapshot | None" = None,
-) -> None:
-    with derivation_scope():
-        _validate_finding_evidence(
-            report, catalog, exploitation_signals=exploitation_signals
-        )
-
-
-def _validate_finding_evidence(
     report: str,
     catalog: Mapping[str, ReportingSource],
     *,

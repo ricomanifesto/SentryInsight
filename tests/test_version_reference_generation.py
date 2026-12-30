@@ -285,8 +285,10 @@ def test_adapters_prepare_identical_raw_reports_before_resolving(
     class ReachedGrounding(Exception):
         pass
 
-    def inspect(candidate, sources):
-        validate_finding_evidence(candidate, sources)
+    def inspect(candidate, sources, *, exploitation_signals):
+        validate_finding_evidence(
+            candidate, sources, exploitation_signals=exploitation_signals
+        )
         seen.append(candidate)
         raise ReachedGrounding
 

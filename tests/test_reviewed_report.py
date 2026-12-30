@@ -8,7 +8,7 @@ from src.core.finding_evidence import EvidenceError
 from src.core.report_artifact import ReportArtifactError, parse_report_artifact
 from src.core.reviewed_report import resolve_reviewed_analysis
 from src.core.reporting import serialize_reporting_catalog
-from src.core.source_coverage import COVERAGE_HEADING
+from src.core.source_coverage import COVERAGE_HEADING, coverage_markdown
 from src.core.source_review import PLAN_KEY, SourceReviewError, prepare_source_review
 from src.core.version_references import PROTOCOL_KEY, PROTOCOL_VERSION
 from test_source_review import AMBIGUOUS, A
@@ -42,7 +42,7 @@ def test_valid_independent_candidate_progresses_with_visible_held_source():
     assert candidate.coverage["counts"]["review_required_sources"] == 1
     assert "https://example.test/good" in candidate.report
     assert "https://example.test/held" not in candidate.report
-    assert "https://example.test/held" in candidate.covered_report
+    assert "https://example.test/held" in coverage_markdown(candidate.coverage)
     assert COVERAGE_HEADING not in candidate.report
     assert "Affected Versions Status**: not_stated" in candidate.report
     assert parse_report_artifact(candidate.source).source_coverage == candidate.coverage

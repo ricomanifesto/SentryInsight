@@ -10,10 +10,7 @@ from .article_prompt import format_article_summary
 from .cve import CVE_ID_PATTERN, extract_cve_ids
 from .derivations import derivation_scope
 from .exploitation_coverage import collect_exploitation_relevant_prompt_cves
-from .exploitation_signals import (
-    ExploitationSignalsSnapshot,
-    coerce_exploitation_signals,
-)
+from .exploitation_signals import coerce_exploitation_signals
 from .finding_evidence import (
     UNICODE_DASH_RE,
     EvidenceError,
@@ -81,10 +78,6 @@ class ReviewedReport:
     grounded_report: str
     # Bounded advisory grounding and non-blocking severity observations.
     advisories: tuple[dict, ...] = ()
-
-    @property
-    def covered_report(self) -> str:
-        return self.report.rstrip() + "\n\n" + coverage_markdown(self.coverage)
 
 
 def analysis_review_plan(
@@ -179,31 +172,6 @@ def prepare_reporting_selection(
     return canonical, sorted(cited)
 
 
-def resolve_reviewed_analysis(
-    result: Mapping[str, Any],
-    *,
-    on_stage: Callable[[str], None] | None = None,
-    advisory: bool = False,
-    dropped_findings: Sequence[dict[str, Any]] = (),
-    exploitation_signals: ExploitationSignalsSnapshot | Mapping[str, Any] | None = None,
-) -> ReviewedReport:
-    """Validate every finding; optionally observe fixed stage names, never text.
-
-    ``advisory`` keeps site-safety, structure and source-identity checks
-    blocking, but records accuracy rejections (unresolvable versions,
-    ungrounded finding evidence, out-of-scope CVEs, report-quality issues) as
-    bounded reasons in ``advisories`` and publishes the report.
-    """
-    with derivation_scope():
-        return _resolve_reviewed_analysis(
-            result,
-            on_stage=on_stage,
-            advisory=advisory,
-            dropped_findings=dropped_findings,
-            exploitation_signals=exploitation_signals,
-        )
-
-
 # The rest of a field's line, then any lines before a blank line or a new field.
 _FIELD_REMAINDER = re.compile(r".*(?:\n(?!-\s+\*\*|\s*$).*)*", re.MULTILINE)
 
@@ -268,14 +236,21 @@ def _validate_finding_identities(report: str) -> None:
             raise error
 
 
-def _resolve_reviewed_analysis(
+@derivation_scope()
+def resolve_reviewed_analysis(
     result: Mapping[str, Any],
     *,
-    on_stage: Callable[[str], None] | None,
-    advisory: bool,
+    on_stage: Callable[[str], None] | None = None,
+    advisory: bool = False,
     dropped_findings: Sequence[dict[str, Any]] = (),
-    exploitation_signals: ExploitationSignalsSnapshot | Mapping[str, Any] | None = None,
 ) -> ReviewedReport:
+    """Validate every finding; optionally observe fixed stage names, never text.
+
+    ``advisory`` keeps site-safety, structure and source-identity checks
+    blocking, but records accuracy rejections (unresolvable versions,
+    ungrounded finding evidence, out-of-scope CVEs, report-quality issues) as
+    bounded reasons in ``advisories`` and publishes the report.
+    """
     from .validation_diagnostics import severity_advisory, validation_diagnostic
 
     advisories: list[dict] = []
@@ -366,18 +341,11 @@ def _resolve_reviewed_analysis(
         )
         # Source identity stays blocking even when grounding is advisory.
         validate_vendor_links(canonical, catalog)
-    resolved_signals = coerce_exploitation_signals(
-        exploitation_signals
-        if exploitation_signals is not None
-        else result.get("exploitation_signals")
-    )
+    resolved_signals = coerce_exploitation_signals(result.get("exploitation_signals"))
     try:
-        if resolved_signals is not None:
-            validate_finding_evidence(
-                canonical, catalog, exploitation_signals=resolved_signals
-            )
-        else:
-            validate_finding_evidence(canonical, catalog)
+        validate_finding_evidence(
+            canonical, catalog, exploitation_signals=resolved_signals
+        )
     except EvidenceError as exc:
         if not advisory:
             raise
