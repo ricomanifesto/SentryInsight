@@ -16,6 +16,8 @@ with every report currently under ``reports/``.
 
 from __future__ import annotations
 
+import dataclasses
+import enum
 import hashlib
 import json
 import sys
@@ -27,13 +29,33 @@ GOLDEN = Path(__file__).with_name("derivations.json")
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
 from evals.grounding.dataset import load_cases  # noqa: E402
-from goldens.trace_plugin import _plain  # noqa: E402
 from review_fixtures import reviewed_analysis  # noqa: E402
 from src.core.exploitation_prompt import build_exploitation_prompt  # noqa: E402
 from src.core.report_artifact import parse_report_artifact  # noqa: E402
 from src.core.reporting import serialize_reporting_catalog  # noqa: E402
 from src.core.reviewed_report import resolve_reviewed_analysis  # noqa: E402
 from src.core.source_review import packet_bytes, prepare_source_review  # noqa: E402
+
+
+def _plain(value: Any) -> Any:
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return {
+            "__type__": type(value).__name__,
+            **{
+                field.name: _plain(getattr(value, field.name))
+                for field in dataclasses.fields(value)
+            },
+        }
+    if isinstance(value, enum.Enum):
+        return value.value
+    if isinstance(value, dict):
+        return {str(key): _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        items = [_plain(item) for item in value]
+        return sorted(items, key=repr) if isinstance(value, (set, frozenset)) else items
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return repr(value)
 
 
 def sha256(value: str | bytes) -> str:
