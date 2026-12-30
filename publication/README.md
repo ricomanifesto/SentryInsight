@@ -40,12 +40,16 @@ and GRCInsight; only `site.json` differs.
    `_release/served-inventory.txt`.
 4. With proof on, the publisher proves the production origin serves exactly
    that release: listing, descriptor, receipt fields, every payload file in batches of six, and a 404
-   for the adapter and `vercel.json`.
+   for the adapter and `vercel.json`. It makes up to six attempts within ten
+   minutes, waits included. It waits longer between attempts when the origin
+   sends `Retry-After`, and stops when that wait does not fit. A check that
+   runs out of time is recorded as `verification-failed`.
 5. SentryDigest then notifies each downstream site whose last delivered
    content differs, only when publication is `active` both in the release
    and at the current `main` head. Before every send it checks again that
    the release is still the artifact tip, still proved at the production
-   origin, and that `main` is still `active`; otherwise delivery is held and
+   origin in one attempt of at most two minutes, and that `main` is still
+   `active`; otherwise delivery is held and
    the next run sends only the consumers still missing.
 
 Restrict writes to the production artifact, state and admission branches to

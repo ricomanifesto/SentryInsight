@@ -5,7 +5,12 @@ import { inventoryOfDir, sha256 } from "./canonical";
 import { PublicationState, SiteConfig, ConsumerConfig, loadSiteConfig } from "./config";
 import { PublisherError, errorMessage, isCompareAndSetLost } from "./errors";
 import { createGit } from "./git";
-import { FetchUrlFn, ProofResult, proveServing } from "./proof";
+import {
+  FetchUrlFn,
+  ProofResult,
+  SEND_PROOF_TIME_LIMIT_MS,
+  proveServing,
+} from "./proof";
 import {
   BuiltDescriptor,
   LAYOUT,
@@ -15,6 +20,7 @@ import {
   parseDescriptor,
 } from "./release";
 import {
+  MonotonicNowFn,
   NowFn,
   SleepFn,
   defaultNow,
@@ -155,6 +161,7 @@ export interface CreatePublisherOptions {
   readonly proofBaseDelayMs?: number;
   readonly sleep?: SleepFn;
   readonly now?: NowFn;
+  readonly monotonic?: MonotonicNowFn;
   readonly gitEnv?: NodeJS.ProcessEnv;
   readonly hooks?: PublisherHooks;
   readonly log?: (message: string) => void;
@@ -175,6 +182,7 @@ export function createPublisher(options: CreatePublisherOptions) {
     proofBaseDelayMs = 10000,
     sleep = defaultSleep,
     now = defaultNow,
+    monotonic,
     gitEnv = process.env,
     hooks = {},
     log = () => {},
@@ -304,6 +312,7 @@ export function createPublisher(options: CreatePublisherOptions) {
   async function prove(
     entry: Pick<ArtifactHistoryEntry, "commit" | "releaseKey">,
     attempts = proofAttempts,
+    timeLimitMs?: number,
   ): Promise<ProofResult> {
     const { bytes } = descriptorOf(entry.commit);
     return proveServing({
@@ -317,8 +326,10 @@ export function createPublisher(options: CreatePublisherOptions) {
       fetchUrl,
       attempts,
       baseDelayMs: proofBaseDelayMs,
+      timeLimitMs,
       sleep,
       now,
+      monotonic,
     });
   }
 
@@ -388,7 +399,7 @@ export function createPublisher(options: CreatePublisherOptions) {
     if (mainHead?.mode !== "active") {
       return `main head publication is ${mainHead?.mode ?? "unknown"}`;
     }
-    const proof = await prove(entry, 1);
+    const proof = await prove(entry, 1, SEND_PROOF_TIME_LIMIT_MS);
     if (!proof.ok) return `release is not proved serving now: ${proof.failures[0]}`;
     return null;
   }

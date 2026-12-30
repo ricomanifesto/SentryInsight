@@ -1,4 +1,4 @@
-import { Duration, Effect, Predicate, Schedule, Schema } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 
 import { Sha1HexSchema, Sha256HexSchema, sha256 } from "./canonical";
 import type { SiteConfig } from "./config";
@@ -8,6 +8,12 @@ import type { FetchUrlFn } from "./proof";
 import { LAYOUT, SHA1, SHA256, releaseKeyOf } from "./release";
 import { createRepairBudget } from "./repair-budget";
 import { createRequestBudget } from "./request-budget";
+import {
+  requestTimeoutMs,
+  requestedWaitMs,
+  retryWithin,
+  startTimeLimit,
+} from "./retry";
 import {
   MonotonicNowFn,
   NowFn,
@@ -21,6 +27,9 @@ import { StateRecord, createStore } from "./store";
 import { createVerificationBudget } from "./verification-budget";
 
 export const DIGEST_REPOSITORY = "ricomanifesto/SentryDigest";
+// Five 30-second downloads and 50 seconds of waits fit, so only a longer wait
+// that the server asks for can reach this limit.
+export const SNAPSHOT_TIME_LIMIT_MS = 240_000;
 export const SNAPSHOT_FEED_PATH = `${LAYOUT.payloadPrefix}feed.xml`;
 
 const NEW_SHAPE_FIELDS = [
@@ -354,9 +363,21 @@ function completedRecord(
   };
 }
 
+class RefusedRequest extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterMs: number,
+  ) {
+    super(message);
+  }
+}
+
 class SnapshotFetchUnsatisfied {
   readonly _tag = "SnapshotFetchUnsatisfied" as const;
-  constructor(readonly reason: string) {}
+  constructor(
+    readonly reason: string,
+    readonly retryAfterMs: number,
+  ) {}
 }
 
 export interface CreateAdmissionOptions {
@@ -512,12 +533,13 @@ export function createAdmission(options: CreateAdmissionOptions) {
     return null;
   }
 
-  async function fetchBytes(url: string): Promise<Buffer> {
-    const response = await fetchUrl(url);
+  async function fetchBytes(url: string, timeoutMs?: number): Promise<Buffer> {
+    const response = await fetchUrl(url, { timeoutMs });
     if (response.status !== 200) {
-      throw new AdmissionError({
-        message: `${url} returned ${response.status}`,
-      });
+      throw new RefusedRequest(
+        `${url} returned ${response.status}`,
+        requestedWaitMs(response, now().getTime()),
+      );
     }
     return Buffer.isBuffer(response.body)
       ? response.body
@@ -573,18 +595,14 @@ export function createAdmission(options: CreateAdmissionOptions) {
       return { decision: "binding-failed", reason: "not fetched" };
     }
 
-    const linearSchedule = Schedule.recurs(
-      Math.max(0, bindingAttempts - 1),
-    ).pipe(
-      Schedule.addDelay((meta) =>
-        Effect.succeed(Duration.millis(bindingBaseDelayMs * meta.attempt)),
-      ),
-    );
-
-    const fetchSnapshot = Effect.suspend(() =>
+    const fetchSnapshot = Effect.flatMap(startTimeLimit(SNAPSHOT_TIME_LIMIT_MS), (limit) =>
       Effect.tryPromise({
-        try: () => fetchBytes(url),
-        catch: (error) => new SnapshotFetchUnsatisfied(errorMessage(error)),
+        try: async () => fetchBytes(url, requestTimeoutMs(limit)),
+        catch: (error) =>
+          new SnapshotFetchUnsatisfied(
+            errorMessage(error),
+            error instanceof RefusedRequest ? error.retryAfterMs : 0,
+          ),
       }).pipe(
         Effect.flatMap((bytes) =>
           sha256(bytes) === payload.feed_sha256
@@ -595,12 +613,18 @@ export function createAdmission(options: CreateAdmissionOptions) {
             : Effect.fail(
                 new SnapshotFetchUnsatisfied(
                   "snapshot bytes differ from feed_sha256",
+                  0,
                 ),
               ),
         ),
+        Effect.retry(
+          retryWithin(limit, {
+            retries: bindingAttempts - 1,
+            backoffMs: (attempt) => bindingBaseDelayMs * attempt,
+          }),
+        ),
       ),
     ).pipe(
-      Effect.retry(linearSchedule),
       Effect.catchTag("SnapshotFetchUnsatisfied", (failed) =>
         Effect.succeed({
           decision: "binding-failed" as const,
