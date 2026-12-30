@@ -114,6 +114,13 @@ def test_the_publisher_writes_the_outputs_the_check_reads(tmp_path):
         # A repeated rollback names no current state, so a resume reads it.
         ("rollback", ["no-op", "serving:serving"], True),
         ("rollback", ["no-op", "verification-failed:verification-failed"], False),
+        ("rollback", ["no-op", "failed-attested:failed-attested"], False),
+        ("rollback", ["no-op", "none:none"], False),
+        (
+            "publish",
+            ["superseded:alias-regressed", "failed-attested:failed-attested"],
+            False,
+        ),
         # A repaired release first reports the fault, then its real state.
         ("resume", ["alias-regressed:alias-regressed", "serving:serving"], True),
         (

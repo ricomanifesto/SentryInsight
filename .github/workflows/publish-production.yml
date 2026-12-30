@@ -195,11 +195,17 @@ jobs:
           node publication/cli.js "$INVOCATION" "$@"
           # A repeated rollback reports no current state, and a release repaired
           # after production fell back still reports the fault. A resume reads the
-          # state the release ended in, and its result replaces the first one.
+          # state the release ended in.
           result() { sed -n "s/^$1=//p" "$GITHUB_OUTPUT" | tail -n 1; }
-          case "$INVOCATION:$(result outcome):$(result tip_outcome)" in
+          outcome=$(result outcome)
+          case "$INVOCATION:$outcome:$(result tip_outcome)" in
             rollback:no-op:*|*:alias-regressed:*|*:no-op:alias-regressed|*:superseded:alias-regressed)
               node publication/cli.js resume
+              # A run that released nothing keeps its own outcome, so it passes
+              # only when the current release is recorded as proved live.
+              case "$outcome" in
+                no-op|superseded) echo "outcome=$outcome" >> "$GITHUB_OUTPUT" ;;
+              esac
               ;;
           esac
 
