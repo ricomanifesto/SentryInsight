@@ -488,8 +488,9 @@ def _stance_quote_items_html(
             '<li class="stance-claim-item">'
             f'<span class="stance-claim-publisher">{html.escape(claim.publisher)}</span>'
             '<span aria-hidden="true"> · </span>'
-            f'<a class="stance-claim-fragment" href="{html.escape(href)}">'
-            f"{html.escape(fragment)}</a>"
+            f'<a class="stance-claim-fragment" href="{html.escape(href)}" '
+            f'title="Digest context for {html.escape(claim.publisher)}">'
+            "Digest context</a>"
             f'<blockquote class="stance-claim-quote">{html.escape(claim.quote)}</blockquote>'
             "</li>"
         )

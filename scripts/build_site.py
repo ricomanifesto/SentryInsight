@@ -902,7 +902,7 @@ def _archive_trends_html(current: ReportArtifact, trends: dict[str, Any]) -> str
         f"<dd><strong>{html.escape(coverage_value)}</strong>"
         f"<span>{html.escape(coverage_note)}</span></dd>"
         "</div>"
-        '<div class="archive-trends-stat">'
+        '<div class="archive-trends-stat archive-trends-stat-primary">'
         "<dt>Distinct CVEs (30d)</dt>"
         f"<dd><strong>{distinct_cves}</strong>"
         f"<span>{distinct_rate:.2f} distinct CVEs per report date.</span></dd>"

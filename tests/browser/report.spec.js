@@ -594,3 +594,74 @@ test("re-triggering copy toast cancels the superseded hide timer", async ({ cont
   await page.clock.runFor(1500);
   await expect(page.locator("#copy-toast")).toBeHidden();
 });
+
+test("uses sentence-case micro-headers, indented finding TOC stems, and masthead hairlines", async ({
+  page,
+}) => {
+  const failures = collectPageFailures(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/index.html");
+
+  await page.locator(".badge-legend summary").click();
+
+  const microHeaders = await page.evaluate(() => {
+    const selectors = [
+      ".desktop-toc p",
+      ".report-kicker",
+      ".triage-summary-kicker",
+      ".triage-table thead th",
+      ".badge-legend-heading",
+    ];
+    return selectors.map((selector) => {
+      const element = document.querySelector(selector);
+      const style = element ? getComputedStyle(element) : null;
+      return {
+        selector,
+        textTransform: style?.textTransform || null,
+        fontWeight: style ? Number(style.fontWeight) : null,
+      };
+    });
+  });
+
+  for (const item of microHeaders) {
+    expect(item.textTransform, item.selector).toBe("none");
+    expect(item.fontWeight, item.selector).toBeGreaterThanOrEqual(600);
+  }
+
+  for (const theme of ["light", "dark"]) {
+    if (theme === "dark") {
+      await enableDarkTheme(page);
+    }
+    const geometry = await page.evaluate(() => {
+      const sectionLink = document.querySelector(".desktop-toc a.section-link");
+      const findingLink = document.querySelector(".desktop-toc a.finding-link");
+      const header = document.querySelector(".site-header");
+      const reportDate = document.querySelector(".report-date");
+      const findingStyle = findingLink ? getComputedStyle(findingLink) : null;
+      const headerStyle = header ? getComputedStyle(header) : null;
+      const dateStyle = reportDate ? getComputedStyle(reportDate) : null;
+      return {
+        sectionLeft: sectionLink?.getBoundingClientRect().left ?? null,
+        findingLeft: findingLink?.getBoundingClientRect().left ?? null,
+        findingBorderLeftWidth: findingStyle?.borderLeftWidth ?? null,
+        findingBorderLeftStyle: findingStyle?.borderLeftStyle ?? null,
+        headerBorderBottomWidth: headerStyle?.borderBottomWidth ?? null,
+        headerBorderBottomStyle: headerStyle?.borderBottomStyle ?? null,
+        dateBorderBottomWidth: dateStyle?.borderBottomWidth ?? null,
+        dateBorderBottomStyle: dateStyle?.borderBottomStyle ?? null,
+      };
+    });
+
+    expect(geometry.findingLeft, `${theme} TOC indent`).toBeGreaterThan(
+      geometry.sectionLeft + 10,
+    );
+    expect(geometry.findingBorderLeftWidth, `${theme} TOC stem width`).toBe("1px");
+    expect(geometry.findingBorderLeftStyle, `${theme} TOC stem style`).toBe("solid");
+    expect(geometry.headerBorderBottomWidth, `${theme} header hairline`).toBe("1px");
+    expect(geometry.headerBorderBottomStyle, `${theme} header hairline`).toBe("solid");
+    expect(geometry.dateBorderBottomWidth, `${theme} dateline hairline`).toBe("1px");
+    expect(geometry.dateBorderBottomStyle, `${theme} dateline hairline`).toBe("solid");
+  }
+
+  expect(failures).toEqual([]);
+});

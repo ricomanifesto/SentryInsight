@@ -81,3 +81,59 @@ for (const javaScriptEnabled of [true, false]) {
     });
   }
 }
+
+for (const width of [320, 375]) {
+  test(`styles the source coverage table without horizontal overflow at ${width}px`, async ({
+    page,
+  }) => {
+    const failures = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+    await page.setViewportSize({ width, height: 844 });
+    await page.route("**/synthetic-source-coverage.html", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        body: rendered,
+      }),
+    );
+    await page.goto("/synthetic-source-coverage.html");
+
+    const coverage = page.getByRole("region", {
+      name: "Source Coverage and Review",
+    });
+    await expect(coverage.getByRole("table")).toBeVisible();
+    await expect(coverage.locator("tbody tr")).toHaveCount(4);
+
+    const metrics = await page.evaluate(() => {
+      const table = document.querySelector(
+        'section[aria-labelledby="source-coverage-and-review"] table',
+      );
+      const headerCell = table?.querySelector("thead th");
+      const bodyCell = table?.querySelector("tbody td");
+      const tableStyle = table ? getComputedStyle(table) : null;
+      const thStyle = headerCell ? getComputedStyle(headerCell) : null;
+      const tdStyle = bodyCell ? getComputedStyle(bodyCell) : null;
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+        tableBorderTopWidth: tableStyle?.borderTopWidth ?? null,
+        tableBorderTopStyle: tableStyle?.borderTopStyle ?? null,
+        tableVariantNumeric: tableStyle?.fontVariantNumeric ?? null,
+        thFontWeight: thStyle ? Number(thStyle.fontWeight) : null,
+        thBorderBottomWidth: thStyle?.borderBottomWidth ?? null,
+        tdPaddingTop: tdStyle ? Number.parseFloat(tdStyle.paddingTop) : null,
+        tdPaddingLeft: tdStyle ? Number.parseFloat(tdStyle.paddingLeft) : null,
+      };
+    });
+
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
+    expect(metrics.tableBorderTopWidth).toBe("1px");
+    expect(metrics.tableBorderTopStyle).toBe("solid");
+    expect(metrics.tableVariantNumeric).toContain("tabular-nums");
+    expect(metrics.thFontWeight).toBeGreaterThanOrEqual(600);
+    expect(metrics.thBorderBottomWidth).toBe("1px");
+    expect(metrics.tdPaddingTop).toBeGreaterThanOrEqual(8);
+    expect(metrics.tdPaddingLeft).toBeGreaterThanOrEqual(8);
+    expect(failures).toEqual([]);
+  });
+}
