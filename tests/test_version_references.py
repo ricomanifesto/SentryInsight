@@ -5,6 +5,7 @@ import pytest
 
 from src.core.finding_evidence import ABSENT, EvidenceError, validate_finding_evidence
 from src.core.reporting import build_reporting_catalog
+from src.core.version_references import resolve_version_references as resolve
 
 CVE = "CVE-2026-1234"
 OTHER = "CVE-2026-5678"
@@ -53,12 +54,6 @@ def contract(catalog, cves=(CVE,)):
         for item in build_version_reference_context(catalog)
         if item["cves"] == list(cves)
     )
-
-
-def resolve(candidate, catalog):
-    from src.core.version_references import resolve_version_references
-
-    return resolve_version_references(candidate, catalog)
 
 
 def test_no_range_scope_has_explicit_absence_without_inferred_fixed_versions():

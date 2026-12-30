@@ -31,8 +31,6 @@ def test_read_stored_fingerprint_returns_none_when_missing(tmp_path):
 
 
 def test_source_content_change_invalidates_fingerprint():
-    from src.core.content_fingerprint import compute_articles_fingerprint
-
     before = [
         {"link": "https://example.test/advisory", "content": "Exploitation is unknown."}
     ]

@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 
 from src.core.finding_evidence import EvidenceError
-from src.core.report_artifact import parse_report_artifact
+from src.core.report_artifact import ReportArtifactError, parse_report_artifact
+from src.core.report_findings import report_findings
 from src.core.report_validation import ReportValidationIssue, blocking_issues
 from src.core.reviewed_report import (
     ReviewedReportValidationError,
@@ -212,8 +213,6 @@ def test_second_finding_position_is_recorded_on_dropped_vendor_link_and_version_
         item["url"].rsplit("/", 1)[-1]: item["key"]
         for item in result["reporting_sources"]
     }
-    from src.core.report_findings import report_findings
-
     original = result["exploitation_report"]
     existing = report_findings(original).rows[0]
     two_findings = (
@@ -503,8 +502,6 @@ def test_colon_inside_bold_canonical_finding_fields_normalize_before_parsing():
 def test_omitted_required_finding_fields_block_strict_and_fallback_in_advisory(
     omitted_line,
 ):
-    from src.core.report_artifact import ReportArtifactError
-
     strict = prepared_result()
     strict["exploitation_report"] = strict["exploitation_report"].replace(
         omitted_line, ""
@@ -557,8 +554,6 @@ def test_omitted_required_finding_fields_block_strict_and_fallback_in_advisory(
 def test_triage_enum_slips_block_strict_and_normalize_conservatively_in_advisory(
     old, new, attr, expected_value
 ):
-    from src.core.report_artifact import ReportArtifactError
-
     strict = prepared_result()
     strict["exploitation_report"] = strict["exploitation_report"].replace(old, new)
     with pytest.raises((EvidenceError, ReportArtifactError)):
@@ -581,8 +576,6 @@ def test_triage_enum_slips_block_strict_and_normalize_conservatively_in_advisory
     ],
 )
 def test_placeholder_cve_ids_on_non_cve_finding_are_dropped_in_advisory(placeholder):
-    from src.core.report_artifact import ReportArtifactError
-
     strict = prepared_result()
     strict["exploitation_report"] = strict["exploitation_report"].replace(
         "- **Reporting**:", f"{placeholder}\n- **Reporting**:"
@@ -600,8 +593,6 @@ def test_placeholder_cve_ids_on_non_cve_finding_are_dropped_in_advisory(placehol
 
 
 def test_formatted_cve_ids_normalize_in_advisory_while_partial_cves_still_block():
-    from src.core.report_artifact import ReportArtifactError
-
     other = "CVE-2026-5678"
     article = source(f"{CVE} and {other} affect Gateway.", "good")
     result = prepared_result([article])
@@ -623,8 +614,6 @@ def test_formatted_cve_ids_normalize_in_advisory_while_partial_cves_still_block(
 
 
 def test_duplicate_finding_fields_and_slugs_are_resolved_deterministically_in_advisory():
-    from src.core.report_findings import report_findings
-
     first = source("First cloud router incident.", "first")
     first["source_links"] = ["https://vendor.example/first"]
     second = source("Second cloud router incident.", "second")

@@ -18,35 +18,7 @@ def import_analyze_with_stubs():
         encode=lambda value: value.split()
     )
 
-    opencode_client_module = types.ModuleType("src.core.opencode_client")
-
-    class OpenCodeUnavailable(RuntimeError):
-        pass
-
-    class OpenCodeClient:
-        pass
-
-    class ModelSelection:
-        def __init__(self, provider_id="", model_id=""):
-            self.provider_id = provider_id
-            self.model_id = model_id
-
-    def parse_model_selection(model_name):
-        provider_id, model_id = model_name.split("/", 1)
-        return types.SimpleNamespace(provider_id=provider_id, model_id=model_id)
-
-    opencode_client_module.OpenCodeClient = OpenCodeClient
-    opencode_client_module.OpenCodeUnavailable = OpenCodeUnavailable
-    opencode_client_module.ModelSelection = ModelSelection
-    opencode_client_module.parse_model_selection = parse_model_selection
-
-    with patch.dict(
-        sys.modules,
-        {
-            "src.core.opencode_client": opencode_client_module,
-            "tiktoken": tiktoken_module,
-        },
-    ):
+    with patch.dict(sys.modules, {"tiktoken": tiktoken_module}):
         module = importlib.import_module("src.core.analyze")
     module._test_directory = tempfile.TemporaryDirectory()
     atexit.register(module._test_directory.cleanup)

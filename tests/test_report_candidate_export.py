@@ -1,7 +1,6 @@
 """A failed browser check can retain the exact, bounded generated report."""
 
 import hashlib
-import importlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +9,7 @@ import sys
 
 import pytest
 
+from scripts import export_report_candidate as exporter
 from src.core.failure_receipt import make_receipt, write_receipt
 from src.core.reviewed_report import resolve_reviewed_analysis
 from src.core.source_review import PLAN_KEY
@@ -56,13 +56,9 @@ def candidate_case(tmp_path):
     }, data
 
 
-def exporter():
-    return importlib.import_module("scripts.export_report_candidate")
-
-
 def test_exports_exact_markdown_and_only_a_bound_manifest(candidate_case):
     options, data = candidate_case
-    manifest = exporter().export_candidate(**options)
+    manifest = exporter.export_candidate(**options)
     output = options["output"]
     assert {p.name for p in output.iterdir()} == {"index.md", "manifest.json"}
     assert (output / "index.md").read_bytes() == data
@@ -91,8 +87,8 @@ def test_exports_exact_markdown_and_only_a_bound_manifest(candidate_case):
 def test_mismatched_run_identity_exports_nothing(candidate_case, field, value):
     options, data = candidate_case
     options[field] = value
-    with pytest.raises(exporter().CandidateExportError):
-        exporter().export_candidate(**options)
+    with pytest.raises(exporter.CandidateExportError):
+        exporter.export_candidate(**options)
     assert not options["output"].exists()
     assert (options["report_root"] / "index.md").read_bytes() == data
 
@@ -113,8 +109,8 @@ def test_stale_or_unconfirmed_generation_exports_nothing(candidate_case, change)
             "codes": ["missing_expected_cves"],
         }
     options["receipt_path"].write_text(json.dumps(receipt))
-    with pytest.raises(exporter().CandidateExportError):
-        exporter().export_candidate(**options)
+    with pytest.raises(exporter.CandidateExportError):
+        exporter.export_candidate(**options)
     assert not options["output"].exists()
 
 
@@ -136,16 +132,16 @@ def test_symlinks_are_never_followed(candidate_case, tmp_path, kind):
         link = tmp_path / "alias"
         link.symlink_to(outside, target_is_directory=True)
         options["output"] = link / "candidate" if kind == "output-parent" else link
-        with pytest.raises(exporter().CandidateExportError):
-            exporter().export_candidate(**options)
+        with pytest.raises(exporter.CandidateExportError):
+            exporter.export_candidate(**options)
         assert (outside / "marker").read_text() == "preserve"
         assert not (outside / "index.md").exists()
         return
     original = source.with_name(source.name + ".original")
     source.rename(original)
     source.symlink_to(original, target_is_directory=kind == "root")
-    with pytest.raises(exporter().CandidateExportError):
-        exporter().export_candidate(**options)
+    with pytest.raises(exporter.CandidateExportError):
+        exporter.export_candidate(**options)
     assert not options["output"].exists()
     if kind == "report":
         assert original.read_bytes() == data
@@ -157,9 +153,8 @@ def test_symlinks_are_never_followed(candidate_case, tmp_path, kind):
 def test_unsafe_or_unsupported_report_exports_nothing(candidate_case, kind):
     options, data = candidate_case
     source = options["report_root"] / "index.md"
-    module = exporter()
     if kind == "large":
-        source.write_bytes(b"x" * (module.MAX_REPORT_BYTES + 1))
+        source.write_bytes(b"x" * (exporter.MAX_REPORT_BYTES + 1))
     elif kind in {"directory", "fifo"}:
         source.unlink()
         source.mkdir() if kind == "directory" else os.mkfifo(source)
@@ -174,17 +169,16 @@ def test_unsafe_or_unsupported_report_exports_nothing(candidate_case, kind):
                 b"# Exploitation Report\n<script>private-marker</script>",
             )
         )
-    with pytest.raises(module.CandidateExportError):
-        module.export_candidate(**options)
+    with pytest.raises(exporter.CandidateExportError):
+        exporter.export_candidate(**options)
     assert not options["output"].exists()
 
 
 def test_report_limit_is_inclusive_and_preserves_bytes(candidate_case):
     options, data = candidate_case
-    module = exporter()
-    data += b"\n" * (module.MAX_REPORT_BYTES - len(data))
+    data += b"\n" * (exporter.MAX_REPORT_BYTES - len(data))
     (options["report_root"] / "index.md").write_bytes(data)
-    module.export_candidate(**options)
+    exporter.export_candidate(**options)
     assert (options["output"] / "index.md").read_bytes() == data
 
 
@@ -195,7 +189,7 @@ def test_completed_partial_report_keeps_its_review_metadata(candidate_case):
     receipt = json.loads(options["receipt_path"].read_text())
     receipt["status"] = "completed_with_review"
     write_receipt(options["receipt_path"], receipt)
-    exporter().export_candidate(**options)
+    exporter.export_candidate(**options)
     retained = (options["output"] / "index.md").read_bytes()
     assert retained == data
     coverage = parse_report_artifact(retained.decode()).source_coverage
@@ -208,21 +202,20 @@ def test_existing_output_is_never_overwritten(candidate_case):
     options["output"].mkdir()
     marker = options["output"] / "manifest.json"
     marker.write_text("preserve")
-    with pytest.raises(exporter().CandidateExportError):
-        exporter().export_candidate(**options)
+    with pytest.raises(exporter.CandidateExportError):
+        exporter.export_candidate(**options)
     assert marker.read_text() == "preserve"
 
 
 def test_write_failure_leaves_no_complete_candidate(candidate_case, monkeypatch):
     options, data = candidate_case
-    module = exporter()
 
     def fail(_):
         raise OSError("private-error-marker")
 
-    monkeypatch.setattr(module.os, "fsync", fail)
-    with pytest.raises(module.CandidateExportError):
-        module.export_candidate(**options)
+    monkeypatch.setattr(exporter.os, "fsync", fail)
+    with pytest.raises(exporter.CandidateExportError):
+        exporter.export_candidate(**options)
     assert not options["output"].exists()
     assert (options["report_root"] / "index.md").read_bytes() == data
 
