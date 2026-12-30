@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 
 import httpx
 import pytest
 
 from src.control_plane.projection import projection_request
 from src.control_plane.run_snapshot import build_run_snapshot
-from src.core import report_repair
+from src.core import model_client, report_repair
 from src.core.attempt_budget import AttemptBudgetError
 from src.core.exploitation_prompt import (
     ANALYSIS_SYSTEM_PROMPT,
@@ -481,6 +482,64 @@ def test_fail_fast_repair_failure_stops_repair(monkeypatch):
     )
 
 
+# --- All repair requests together may take 20 minutes -------------------------
+
+
+def slow_repair(monkeypatch, answers, seconds):
+    """Repair three bad findings through the real client, on a clock that only the
+    model moves.
+
+    The first ``answers`` requests each take ``seconds`` and return a finding that
+    is still bad. Later ones get no answer. Return the outcome, the number of
+    requests and the seconds that all of them took.
+    """
+    plan, keys, results = world(4)
+    bad = [finding(TITLES[i], keys[i], Severity="urgent") for i in (1, 2, 3)]
+    clock = [1000.0]
+    sent = []
+
+    async def model(request):
+        sent.append(request)
+        if len(sent) > answers:
+            # Without any time limit this ends after an hour on the clock.
+            for _second in range(3600):
+                clock[0] += 1
+                await asyncio.sleep(0)
+            return httpx.Response(500)
+        clock[0] += seconds
+        choice = {"message": {"content": bad[0]}, "finish_reason": "stop"}
+        name = MODEL.removeprefix("openrouter/")
+        return httpx.Response(200, json={"model": name, "choices": [choice]})
+
+    def build(**options):
+        client = model_client.build_repair_client(**options)
+        client.transport = httpx.MockTransport(model)
+        return client
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", SECRET)
+    monkeypatch.setattr(report_repair, "build_repair_client", build)
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    outcome = run(results, draft([finding(TITLES[0], keys[0]), *bad]), plan)
+    return outcome, len(sent), clock[0] - 1000
+
+
+def test_repair_stops_when_its_total_time_is_used_up(monkeypatch):
+    # The run may send six requests. After five, 25 seconds are left.
+    outcome, sent, elapsed = slow_repair(monkeypatch, answers=6, seconds=235)
+    assert (sent, elapsed) == (5, 5 * 235)
+    assert outcomes(outcome)[-1][-1] == "budget_refused"
+    assert outcome.artifact is None
+
+
+def test_a_repair_request_is_cut_off_when_the_total_time_ends(monkeypatch):
+    # The sixth request starts with 50 seconds left. On its own it could take 240,
+    # which would end at 1390. The cancellation itself takes a moment.
+    outcome, sent, elapsed = slow_repair(monkeypatch, answers=5, seconds=230)
+    assert sent == 6
+    assert 20 * 60 <= elapsed < 20 * 60 + 10
+    assert "repair_request_failed" in [line["outcome"] for line in outcome.attempts]
+
+
 # --- The original episode is never reused ------------------------------------
 
 
@@ -846,8 +905,6 @@ def test_unreachable_model_never_causes_a_drop(monkeypatch):
 
 
 def test_without_the_production_client_no_repair_is_sent(monkeypatch):
-    from src.core import model_client
-
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     with pytest.raises(RepairBudgetError):
         model_client.build_repair_client(
