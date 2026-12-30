@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 let rendered;
@@ -69,7 +68,6 @@ for (const [name, viewport] of Object.entries({
     expect(afterHeight).toBeLessThan(beforeHeight);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect(errors).toEqual([]);
-    writeFileSync(`test-results/grouping-layout-${name}.json`, JSON.stringify({ beforeHeight, afterHeight, viewport }));
     await page.screenshot({ path: `test-results/screenshots/grouping-${name}.png`, fullPage: true });
   });
 }
