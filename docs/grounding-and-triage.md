@@ -269,6 +269,10 @@ selection and evidence extraction. HTML outer list items retain their nested
 qualifications and entry boundaries, including repeated soft line breaks.
 Repeated breaks outside list items retain paragraph separation.
 
+Hidden elements such as `<script>` are left out when an article's HTML is
+extracted. When the extracted text itself shows a tag that nothing closes, the
+tag is removed and the text after it is kept.
+
 ### Foreign-CVE ownership guard
 
 Version assessment also retains a separate view of evidence whose CVE ownership
@@ -418,7 +422,8 @@ in the dated report history. There is no automatic review approval command.
 Offline tools (none contacts a model):
 
 ```bash
-# Input is a complete JSON array of normalized article objects.
+# Input is a complete JSON array of normalized article objects. A record whose
+# content_kind is article holds extracted text; other content is parsed as HTML.
 python scripts/review_sources.py preflight articles.json --root /path/to/review
 python scripts/review_sources.py inspect /path/to/review/.sentryinsight-review/PLAN_ID.json
 python scripts/review_sources.py package --root /path/to/review --output /path/to/new-package

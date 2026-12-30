@@ -10,7 +10,7 @@ from functools import lru_cache
 from typing import Any, Iterable, Mapping
 from urllib.parse import quote, urlsplit
 
-from ..services.article_content import normalize_feed_content
+from ..services.article_content import article_text
 from .report_findings import (  # noqa: F401 - the finding grammar's public names
     ACTIVE_SECTION_PATTERN,
     FINDING_PATTERN,
@@ -146,9 +146,7 @@ def build_reporting_catalog(
             publisher=_clean_text(article.get("source"), "publisher"),
             title=_clean_text(article.get("title"), "title"),
             url=url,
-            content=normalize_feed_content(
-                article.get("content") or article.get("summary")
-            ),
+            content=article_text(article),
             content_kind=str(article.get("content_kind", "feed")),
             links=tuple(
                 normalize_reporting_url(link)

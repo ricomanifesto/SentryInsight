@@ -1,9 +1,10 @@
 """Static article-owned text extraction; no rendered-page or whole-page fallback."""
 
 from dataclasses import dataclass, field
+from html import unescape
 import html5lib
 import re
-from typing import Any
+from typing import Any, Mapping
 from urllib.parse import urljoin, urlsplit
 
 from .source_tables import normalize_around_tables, render_source_table, source_tables
@@ -224,3 +225,78 @@ def normalize_feed_content(value: Any) -> str:
         return text.strip()
     document = _Document(text, fragment=True)
     return _extract(document.root, "").text
+
+
+# A private-use character, so a real article does not hold it.
+_TAIL = "\uf8ff"
+# Only headings have a digit in their name. "<v2 and other builds>" is a version.
+_SHOWN_TAG = re.compile(r"<(/?)(h[1-6]|[a-z][a-z:-]*)(?:[\s/][^<>]*)?>", re.I)
+_HIDING_TAGS = frozenset("script style nav aside footer form noscript template".split())
+# Words on either side of these tags are apart. Other tags can stand in a word.
+_SPACING_TAGS = frozenset(
+    "p li div section article blockquote h1 h2 h3 h4 h5 h6 br "
+    "table caption tr th td".split()
+)
+
+
+def _as_plain_text(text: str) -> str:
+    """Take shown tags out of ``text`` and leave every other word where it is."""
+    parts = []
+    start = 0
+    unclosed = set()
+    for tag in _SHOWN_TAG.finditer(text):
+        if tag.start() < start:
+            continue
+        parts.append(text[start : tag.start()])
+        start = tag.end()
+        name = tag[2].casefold()
+        if not tag[1] and name in _HIDING_TAGS:
+            end = None
+            if name not in unclosed:
+                end = re.compile(rf"</{name}\s*>", re.I).search(text, start)
+            if end:
+                start = end.end()
+            else:
+                unclosed.add(name)
+                parts.append(" ")
+        elif name in _SPACING_TAGS:
+            parts.append(" ")
+    parts.append(text[start:])
+    # What is left is not a tag. Keep the words, but not in the form of one.
+    return re.sub(r"<(?=[a-z/!?])", "< ", unescape("".join(parts)), flags=re.I)
+
+
+def _words(text: str) -> list[str]:
+    """The words of ``text``, without the marks that a shown heading tag adds."""
+    return [word for word in text.split() if word.strip("#")]
+
+
+def normalize_extracted_text(text: str) -> str:
+    """Remove the tags that extracted text shows, but not the text after them.
+
+    Extraction already left out hidden elements. A shown tag such as <script>
+    that nothing closes would hide the rest of the article a second time.
+    """
+    if source_tables(text):
+        return normalize_around_tables(text, normalize_extracted_text)
+    kept = normalize_feed_content(text)
+    if normalize_feed_content(f"{text} {_TAIL}").endswith(_TAIL):
+        return kept
+    plain = _normalize_extracted_whitespace(_as_plain_text(text))
+    first, second = _words(kept), _words(plain)
+    # Use the plain reading only when it adds to the end of what was kept.
+    if len(second) > len(first) and second[: len(first)] == first:
+        return plain
+    return kept
+
+
+def article_text(article: Mapping[str, Any]) -> str:
+    """The article's text; ``content_kind`` says whether it was extracted."""
+    content = article.get("content")
+    if (
+        isinstance(content, str)
+        and content
+        and article.get("content_kind") == "article"
+    ):
+        return normalize_extracted_text(content)
+    return normalize_feed_content(content or article.get("summary"))

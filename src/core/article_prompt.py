@@ -4,7 +4,7 @@ from typing import Any, Dict, Sequence
 
 from .cve import extract_cve_ids
 from .reporting import ReportingGroundingError, ReportingSource, reporting_key
-from ..services.article_content import normalize_feed_content
+from ..services.article_content import article_text
 
 UNKNOWN_SOURCE_SENTINELS = {"unknown source"}
 
@@ -27,10 +27,7 @@ def format_article_summary(article: Dict[str, Any]) -> str:
     title = clean_text(article.get("title"), "Untitled article") or "Untitled article"
     source = clean_article_source(article.get("source"))
     link = clean_text(article.get("link"))
-    content = (
-        normalize_feed_content(article.get("content") or article.get("summary"))
-        or "No content available"
-    )
+    content = article_text(article) or "No content available"
 
     metadata = []
     if source:

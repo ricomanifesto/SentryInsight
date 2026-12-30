@@ -7,6 +7,7 @@ the repair path. The model is a stub; nothing reaches the network.
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import time
 
@@ -33,6 +34,7 @@ from src.core.repair_budget import (
     RepairBudgetError,
     RepairSlotAttemptBudget,
 )
+from src.core.report_rendering import _render_markdown
 from src.core.report_repair import (
     InsufficientValidFindingsError,
     validate_and_repair_report,
@@ -40,8 +42,13 @@ from src.core.report_repair import (
 from src.core.reporting import reporting_key, serialize_reporting_catalog
 from src.core.source_coverage import coverage_markdown, source_disposition
 from src.core.source_review import PLAN_KEY, prepare_source_review
-from src.core.version_references import PROTOCOL_KEY, PROTOCOL_VERSION
+from src.core.version_references import (
+    PROTOCOL_KEY,
+    PROTOCOL_VERSION,
+    build_version_reference_context,
+)
 from src.core.version_state import ABSENT
+from src.services.article_content import extract_article_content
 from scripts.export_failure_receipt import format_attempts_summary
 
 MODEL = "openrouter/nvidia/nemotron-3.5-super-vl:free"
@@ -822,6 +829,65 @@ def test_active_content_blocks_without_repair_or_drop(monkeypatch):
     assert outcomes(outcome)[0][1] == "fail_fast"
 
 
+SHOWN_TAGS = ["<script>", "<iframe>", "<object>", "<embed>", "<img src=x onerror=y>"]
+ADVICE = "Users should apply the vendor update to stop {}injection."
+
+
+@pytest.mark.parametrize(
+    "line,field,value",
+    [
+        (
+            "Affected versions: Forms plugin before 2.4 (stored {}injection)",
+            "Affected Versions",
+            "Forms plugin before 2.4 (stored {}injection)",
+        ),
+        (ADVICE, "Recommended Actions", ADVICE),
+        (
+            "Affected versions: Gateway 2.3, and users of the {}edition 2.3.9 "
+            "are not affected",
+            "Exceptions",
+            "the {}edition 2.3.9",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "tags,words",
+    [
+        *((tag, "") for tag in [*SHOWN_TAGS, " ".join(SHOWN_TAGS)]),
+        # A tag shown in escaped form must not become a tag in the evidence.
+        ("<script> not &lt;script&gt;", "not < script> "),
+    ],
+)
+def test_a_source_that_shows_a_tag_is_published(
+    monkeypatch, tags, words, line, field, value
+):
+    cve = "CVE-2026-44444"
+    shown = html.escape(line.format(f"{tags} "))
+    page = f"<article><p>{cve} affects Gateway.</p><p>{shown}</p></article>"
+    content = extract_article_content(page, "").text
+    assert line.format(f"{tags} ") in content
+    _, keys, results = world()
+    plan = prepare_source_review(
+        [source(content, "one"), source(*SOURCES[1])], advisory=True
+    )
+    results |= {
+        PLAN_KEY: plan.packet,
+        "reporting_sources": serialize_reporting_catalog(plan.catalog),
+    }
+    scopes = build_version_reference_context(plan.catalog)
+    [scope] = [scope for scope in scopes if scope["cves"] == [cve]]
+    versions = "; ".join(item["id"] for item in scope["constraints"]) or ABSENT
+    fields = {"CVE IDs": cve, "Action": "patch", field: value.format(words)}
+    fields["Affected Versions"] = versions
+    install(monkeypatch, ["unused"])
+    report = draft([finding(TITLES[0], keys[0], **fields), finding(TITLES[1], keys[1])])
+    outcome = run(results, report, plan, advisory=True)
+    assert [line["outcome"] for line in outcome.attempts] == ["validated"]
+    assert outcome.dropped_findings == ()
+    rendered = _render_markdown(outcome.artifact)[0]
+    assert html.escape(value.format(words)) in rendered
+
+
 def test_unknown_reporting_identity_blocks_without_repair(monkeypatch):
     plan, keys, results = world()
     stub = install(monkeypatch, ["unused"])
@@ -861,9 +927,9 @@ def test_repair_may_not_cite_a_source_the_finding_did_not_cite(monkeypatch):
 
 def test_degradation_below_min_findings_blocks_publication(monkeypatch):
     plan, keys, results = world()
-    still_bad = finding(TITLES[1], keys[1], Severity="urgent")
-    install(monkeypatch, [still_bad])
-    report = draft([finding(TITLES[0], keys[0]), still_bad])
+    still_invalid = finding(TITLES[1], keys[1], Severity="urgent")
+    install(monkeypatch, [still_invalid])
+    report = draft([finding(TITLES[0], keys[0]), still_invalid])
     outcome = run(results, report, plan, min_findings=2)
     assert isinstance(outcome.error, InsufficientValidFindingsError)
     assert (outcome.error.remaining, outcome.error.required) == (1, 2)
@@ -873,9 +939,9 @@ def test_degradation_below_min_findings_blocks_publication(monkeypatch):
 
 def test_dropping_the_only_finding_never_publishes_an_empty_report(monkeypatch):
     plan, keys, results = world(1)
-    still_bad = finding(TITLES[0], keys[0], Severity="urgent")
-    install(monkeypatch, [still_bad])
-    outcome = run(results, draft([still_bad]), plan)
+    still_invalid = finding(TITLES[0], keys[0], Severity="urgent")
+    install(monkeypatch, [still_invalid])
+    outcome = run(results, draft([still_invalid]), plan)
     assert isinstance(outcome.error, InsufficientValidFindingsError)
     assert outcome.artifact is None
 
@@ -934,9 +1000,9 @@ def test_repair_disabled_sends_nothing(monkeypatch):
 
 def _degraded_outcome(monkeypatch):
     plan, keys, results = world()
-    still_bad = finding(TITLES[1], keys[1], Severity="urgent")
-    install(monkeypatch, [still_bad])
-    return run(results, draft([finding(TITLES[0], keys[0]), still_bad]), plan)
+    still_invalid = finding(TITLES[1], keys[1], Severity="urgent")
+    install(monkeypatch, [still_invalid])
+    return run(results, draft([finding(TITLES[0], keys[0]), still_invalid]), plan)
 
 
 def test_receipt_lines_are_bounded_labels_without_text(monkeypatch):
