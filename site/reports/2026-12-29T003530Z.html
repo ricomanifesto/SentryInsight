@@ -18,27 +18,38 @@
   <meta name="twitter:title" content="SentryInsight report for Tuesday, December 29, 2026">
   <meta name="twitter:description" content="Current exploitation intelligence for rapid defensive triage.">
   <meta name="twitter:image" content="https://sentryinsight.ricomanifesto.com/assets/social-preview.png">
+  <meta name="theme-color" content="#f4f7f9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"SentryInsight","url":"https://sentryinsight.ricomanifesto.com/reports/2026-12-29T003530Z.html","description":"Current exploitation intelligence for rapid defensive triage.","datePublished":"2026-12-29","dateModified":"2026-12-29T00:35:30Z","author":{"@type":"Person","name":"Michael Rico","url":"https://ricomanifesto.com/"},"sameAs":"https://github.com/ricomanifesto/SentryInsight"}</script>
   <script>(() => {
-  let theme = "light";
+  const prefersDark = Boolean(
+    window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  let theme = prefersDark ? "dark" : "light";
   try {
     const savedTheme = localStorage.getItem("sentryinsight-theme");
     if (savedTheme === "light" || savedTheme === "dark") theme = savedTheme;
   } catch {}
   document.documentElement.dataset.theme = theme;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute(
+      "content",
+      theme === "dark" ? "#10171d" : "#f4f7f9",
+    );
+  }
 })();</script>
   <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-  <meta name="theme-color" content="#11151b">
-  <link rel="stylesheet" href="../assets/site.css?v=d445560fcfd3">
+  <link rel="stylesheet" href="../assets/site.css?v=7ce21eae66f0">
 </head>
 <body>
   <a class="skip-link" href="#report-content">Skip to report</a>
   <header class="site-header">
     <a class="brand" href="../index.html" aria-label="SentryInsight latest report">
-      <img class="brand-logo brand-logo-light" src="../assets/logo-lockup-light.png" alt="SentryInsight" width="264" height="53">
-      <img class="brand-logo brand-logo-dark" src="../assets/logo-lockup-dark.png" alt="" width="264" height="53">
+      <img class="brand-mark" src="../assets/icon.svg" alt="" width="28" height="28">
+      <span class="brand-wordmark">SentryInsight</span>
     </a>
     <nav class="site-actions" aria-label="Report actions">
       <a href="../reports/">Archive</a>
@@ -60,7 +71,7 @@
       <p>On this page</p>
       <nav aria-label="Report sections"><a class="section-link" href="#executive-summary">Executive Summary</a><a class="section-link" href="#active-exploitation-details">Active Exploitation Details</a><a class="finding-link" href="#cve-2026-139968-six-apart-movable-type-code-injection-vulnerability">CVE-2026-139968 Six Apart Movable Type Code Injection Vulnerability</a><a class="finding-link" href="#cve-2026-152654-sonicwall-sma1000-appliances-authentication-bypass-vulnerability">CVE-2026-152654 SonicWall SMA1000 Appliances Authentication Bypass Vulnerability</a><a class="finding-link" href="#cve-2026-155261-rocket-software-rocket-terminal-emulator-missing-authentication-vulnerability">CVE-2026-155261 Rocket Software Rocket Terminal Emulator Missing Authentication Vulnerability</a><a class="section-link" href="#affected-systems-and-products">Affected Systems and Products</a><a class="section-link" href="#attack-vectors-and-techniques">Attack Vectors and Techniques</a><a class="section-link" href="#threat-actor-activities">Threat Actor Activities</a><a class="section-link" href="#about-this-report">About this report</a><a class="section-link" href="#source-coverage-and-review">Source Coverage and Review</a></nav>
     </aside>
-    <main id="report-content" class="report-content"><h1 id="exploitation-report"><span class="report-kicker">Exploitation Report</span><time datetime="2026-12-29">December 29, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
+    <main id="report-content" class="report-content"><h1 id="exploitation-report"><time datetime="2026-12-29">December 29, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
 <p>CISA has added three vulnerabilities to its Known Exploited Vulnerabilities (KEV) Catalog based on evidence of active exploitation: <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-139968" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-139968</a> affecting Six Apart Movable Type, <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-152654" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-152654</a> affecting SonicWall SMA1000 appliances, and <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-155261" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-155261</a> affecting Rocket Software Rocket Terminal Emulator. These vulnerabilities are actively exploited in the wild and pose significant risks to federal enterprises under Binding Operational Directive 26-04, which requires rapid remediation of KEV-listed vulnerabilities on publicly exposed assets.</p>
 <p>Separately, the supplied sources describe multiple additional security incidents with unconfirmed or unknown exploitation status, including Lazarus Group deploying a rewritten BLINDINGCAN backdoor against targets in Japan, a critical Adminer pre-authentication remote code execution flaw, and active exploitation attempts against self-hosted HaloPSA platforms. Exploitation status for these items is unknown or not confirmed in the supplied evidence, and inclusion in this report does not establish active exploitation.</p>
 <h2 id="active-exploitation-details">Active Exploitation Details</h2>
@@ -226,7 +237,7 @@
   </footer>
   <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden></div>
   <script id="report-metadata" type="application/json">{"schema_version":5,"report_date":"2026-12-29","generated_at":"2026-12-29T00:35:30Z","finding_count":3,"complete_cve_count":3,"digest_issue_url":"https://sentrydigest.ricomanifesto.com/archive/2026-12-29/","findings":[{"title":"CVE-2026-139968 Six Apart Movable Type Code Injection Vulnerability","slug":"cve-2026-139968-six-apart-movable-type-code-injection-vulnerability","severity":"unknown","exploitation_status":"active","action":"patch","cve_ids":["CVE-2026-139968"],"reporting":[{"publisher":"CISA Cybersecurity Advisories","title":"CISA Adds Three Known Exploited Vulnerabilities to Catalog","url":"https://www.cisa.gov/news-events/alerts/2026/12/28/cisa-adds-three-known-exploited-vulnerabilities-catalog","digest_fragment":"reporting-253932536ab0"}],"affected_versions":"Not stated in supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"CISA encourages all organizations to adopt risk-based vulnerability management and prioritize remediation of KEV Catalog vulnerabilities; Binding Operational Directive 26-04 requires federal agencies to prioritize rapid remediation of high-risk vulnerabilities on publicly exposed assets and establish expectations for checking whether threat actors compromised systems before patches were applied.","vendor_links":[],"affected_versions_status":"not_stated"},{"title":"CVE-2026-152654 SonicWall SMA1000 Appliances Authentication Bypass Vulnerability","slug":"cve-2026-152654-sonicwall-sma1000-appliances-authentication-bypass-vulnerability","severity":"unknown","exploitation_status":"active","action":"patch","cve_ids":["CVE-2026-152654"],"reporting":[{"publisher":"CISA Cybersecurity Advisories","title":"CISA Adds Three Known Exploited Vulnerabilities to Catalog","url":"https://www.cisa.gov/news-events/alerts/2026/12/28/cisa-adds-three-known-exploited-vulnerabilities-catalog","digest_fragment":"reporting-253932536ab0"}],"affected_versions":"Not stated in supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"CISA encourages all organizations to adopt risk-based vulnerability management and prioritize remediation of KEV Catalog vulnerabilities; Binding Operational Directive 26-04 requires federal agencies to prioritize rapid remediation of high-risk vulnerabilities on publicly exposed assets and establish expectations for checking whether threat actors compromised systems before patches were applied.","vendor_links":[],"affected_versions_status":"not_stated"},{"title":"CVE-2026-155261 Rocket Software Rocket Terminal Emulator Missing Authentication Vulnerability","slug":"cve-2026-155261-rocket-software-rocket-terminal-emulator-missing-authentication-vulnerability","severity":"unknown","exploitation_status":"active","action":"patch","cve_ids":["CVE-2026-155261"],"reporting":[{"publisher":"CISA Cybersecurity Advisories","title":"CISA Adds Three Known Exploited Vulnerabilities to Catalog","url":"https://www.cisa.gov/news-events/alerts/2026/12/28/cisa-adds-three-known-exploited-vulnerabilities-catalog","digest_fragment":"reporting-253932536ab0"}],"affected_versions":"Not stated in supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"CISA encourages all organizations to adopt risk-based vulnerability management and prioritize remediation of KEV Catalog vulnerabilities; Binding Operational Directive 26-04 requires federal agencies to prioritize rapid remediation of high-risk vulnerabilities on publicly exposed assets and establish expectations for checking whether threat actors compromised systems before patches were applied.","vendor_links":[],"affected_versions_status":"not_stated"}],"unresolved_version_count":0,"source_coverage":{"schema_version":1,"coverage_id":"9c7ce7f4e23149aa0e08a6482e7a3b0568751824ed42aa84eda96dbbf4a89bd6","counts":{"cited_sources":1,"eligible_sources":37,"input_sources":38,"rejected_sources":1,"review_required_sources":0,"unrepresented_eligible_sources":36},"cited_source_keys":["source-253932536ab0"],"plan_id":"ff56b1f0f8b3434af353c273243dd8e0f83bcf866adf916c4bd90ef9abaee92b"}}</script>
-  <script src="../assets/vendor/dompurify.min.js?v=d445560fcfd3" defer></script>
-  <script src="../assets/report.js?v=d445560fcfd3" defer></script>
+  <script src="../assets/vendor/dompurify.min.js?v=7ce21eae66f0" defer></script>
+  <script src="../assets/report.js?v=7ce21eae66f0" defer></script>
 </body>
 </html>

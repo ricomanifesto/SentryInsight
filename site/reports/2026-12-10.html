@@ -18,27 +18,38 @@
   <meta name="twitter:title" content="SentryInsight report for Thursday, December 10, 2026">
   <meta name="twitter:description" content="Current exploitation intelligence for rapid defensive triage.">
   <meta name="twitter:image" content="https://sentryinsight.ricomanifesto.com/assets/social-preview.png">
+  <meta name="theme-color" content="#f4f7f9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"SentryInsight","url":"https://sentryinsight.ricomanifesto.com/reports/2026-12-10.html","description":"Current exploitation intelligence for rapid defensive triage.","datePublished":"2026-12-10","dateModified":"2026-12-10T22:09:03Z","author":{"@type":"Person","name":"Michael Rico","url":"https://ricomanifesto.com/"},"sameAs":"https://github.com/ricomanifesto/SentryInsight"}</script>
   <script>(() => {
-  let theme = "light";
+  const prefersDark = Boolean(
+    window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  let theme = prefersDark ? "dark" : "light";
   try {
     const savedTheme = localStorage.getItem("sentryinsight-theme");
     if (savedTheme === "light" || savedTheme === "dark") theme = savedTheme;
   } catch {}
   document.documentElement.dataset.theme = theme;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute(
+      "content",
+      theme === "dark" ? "#10171d" : "#f4f7f9",
+    );
+  }
 })();</script>
   <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-  <meta name="theme-color" content="#11151b">
-  <link rel="stylesheet" href="../assets/site.css?v=d445560fcfd3">
+  <link rel="stylesheet" href="../assets/site.css?v=7ce21eae66f0">
 </head>
 <body>
   <a class="skip-link" href="#report-content">Skip to report</a>
   <header class="site-header">
     <a class="brand" href="../index.html" aria-label="SentryInsight latest report">
-      <img class="brand-logo brand-logo-light" src="../assets/logo-lockup-light.png" alt="SentryInsight" width="264" height="53">
-      <img class="brand-logo brand-logo-dark" src="../assets/logo-lockup-dark.png" alt="" width="264" height="53">
+      <img class="brand-mark" src="../assets/icon.svg" alt="" width="28" height="28">
+      <span class="brand-wordmark">SentryInsight</span>
     </a>
     <nav class="site-actions" aria-label="Report actions">
       <a href="../reports/">Archive</a>
@@ -60,7 +71,7 @@
       <p>On this page</p>
       <nav aria-label="Report sections"><a class="section-link" href="#executive-summary">Executive Summary</a><a class="section-link" href="#active-exploitation-details">Active Exploitation Details</a><a class="finding-link" href="#microsoft-iis-path-equivalence-zero-day-cve-2026-105519">Microsoft IIS Path-Equivalence Zero-Day</a><a class="finding-link" href="#cisco-secure-email-gateway-anti-spam-remote-code-execution-cve-2026-131530">Cisco Secure Email Gateway Anti-Spam Remote Code Execution</a><a class="finding-link" href="#jetbrains-teamcity-authorization-bypass-cve-2026-136858">JetBrains TeamCity Authorization Bypass</a><a class="finding-link" href="#iis2bleed-information-disclosure-cve-2026-145705">IIS2Bleed Information Disclosure</a><a class="section-link" href="#affected-systems-and-products">Affected Systems and Products</a><a class="section-link" href="#attack-vectors-and-techniques">Attack Vectors and Techniques</a><a class="section-link" href="#threat-actor-activities">Threat Actor Activities</a><a class="section-link" href="#about-this-report">About this report</a><a class="section-link" href="#source-coverage-and-review">Source Coverage and Review</a></nav>
     </aside>
-    <main id="report-content" class="report-content"><h1 id="exploitation-report"><span class="report-kicker">Exploitation Report</span><time datetime="2026-12-10">December 10, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
+    <main id="report-content" class="report-content"><h1 id="exploitation-report"><time datetime="2026-12-10">December 10, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
 <p>Microsoft has confirmed active exploitation of <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-105519" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-105519</a>, a critical zero-day vulnerability in Internet Information Services (IIS) involving improper path-equivalence resolution. The flaw allows remote unauthenticated attackers to bypass ASP.NET Forms authentication and configuration-based access restrictions, potentially leading to sensitive information access, denial of service, or remote code execution. Microsoft released emergency out-of-band security updates and urged immediate patching, prioritizing internet-facing IIS servers.</p>
 <p>CISA added <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-131530" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-131530</a> (Cisco Secure Email Gateway Anti-Spam engine) and <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-136858" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-136858</a> (JetBrains TeamCity authorization bypass) to its Known Exploited Vulnerabilities catalog based on evidence of active exploitation. Cisco disclosed that attackers are exploiting <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-131530" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-131530</a> to run commands as root via a single crafted email, while TeamCity exploitation involves authorization bypass through a user-controlled key.</p>
 <p>Separately, <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-145705" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-145705</a> (IIS2Bleed) is an out-of-bounds read in the Windows HTTP.sys driver that can expose IIS machineKeys and web.config contents over HTTP/2 or HTTP/3. While Microsoft classifies it as information disclosure, researchers demonstrated that the leak can open a path to remote code execution on some ASP.NET sites. Exploitation status for this vulnerability is unknown based on supplied sources.</p>
@@ -196,7 +207,7 @@
   </footer>
   <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden></div>
   <script id="report-metadata" type="application/json">{"schema_version":5,"report_date":"2026-12-10","generated_at":"2026-12-10T22:09:03Z","finding_count":4,"complete_cve_count":4,"digest_issue_url":"https://sentrydigest.ricomanifesto.com/archive/2026-12-10/","findings":[{"title":"Microsoft IIS Path-Equivalence Zero-Day (CVE-2026-105519)","slug":"microsoft-iis-path-equivalence-zero-day-cve-2026-105519","severity":"critical","exploitation_status":"active","action":"patch","cve_ids":["CVE-2026-105519"],"reporting":[{"publisher":"Bleeping Computer","title":"Microsoft releases emergency patch for new IIS zero-day exploited in attacks","url":"https://www.bleepingcomputer.com/news/security/microsoft-releases-emergency-patch-for-new-iis-zero-day-exploited-in-attacks/","digest_fragment":"reporting-65410d09bff0"}],"affected_versions":"Not stated in supplied sources.","exceptions":"None stated in supplied sources.","recommended_actions":"Install the emergency out-of-band security updates promptly, starting with internet-facing IIS servers and systems hosting sensitive or business-critical applications; rotate compromised ASP.NET machine keys; investigate potentially compromised IIS servers for theft of machine keys; add Azure Front Door custom WAF rules to block attacks while deploying updates; verify restart completion as systems are not protected until restart finishes.","vendor_links":["https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519","https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519"],"affected_versions_status":"not_stated"},{"title":"Cisco Secure Email Gateway Anti-Spam Remote Code Execution (CVE-2026-131530)","slug":"cisco-secure-email-gateway-anti-spam-remote-code-execution-cve-2026-131530","severity":"unknown","exploitation_status":"active","action":"patch","cve_ids":["CVE-2026-131530"],"reporting":[{"publisher":"SOCRadar","title":"Cisco Secure Email Gateway CVE-2026-131530 Exploited for Root","url":"https://socradar.io/blog/cisco-secure-email-gateway-cve-2026-131530-exploited/","digest_fragment":"reporting-32c8bd3798ed"}],"affected_versions":"Not stated in supplied sources.","exceptions":"None stated in supplied sources.","recommended_actions":"Not stated in supplied sources.","vendor_links":[],"affected_versions_status":"not_stated"},{"title":"JetBrains TeamCity Authorization Bypass (CVE-2026-136858)","slug":"jetbrains-teamcity-authorization-bypass-cve-2026-136858","severity":"unknown","exploitation_status":"active","action":"patch","cve_ids":["CVE-2026-136858"],"reporting":[{"publisher":"CISA Cybersecurity Advisories","title":"CISA Adds Four Known Exploited Vulnerabilities to Catalog","url":"https://www.cisa.gov/news-events/alerts/2026/12/10/cisa-adds-four-known-exploited-vulnerabilities-catalog","digest_fragment":"reporting-dc2b27ca8fad"}],"affected_versions":"Not stated in supplied sources.","exceptions":"None stated in supplied sources.","recommended_actions":"Not stated in supplied sources.","vendor_links":[],"affected_versions_status":"not_stated"},{"title":"IIS2Bleed Information Disclosure (CVE-2026-145705)","slug":"iis2bleed-information-disclosure-cve-2026-145705","severity":"unknown","exploitation_status":"unknown","action":"investigate","cve_ids":["CVE-2026-145705"],"reporting":[{"publisher":"SOCRadar","title":"IIS2Bleed (CVE-2026-145705) Leaks IIS machineKeys, Opens Path to RCE","url":"https://socradar.io/blog/iis2bleed-cve-2026-145705-http-sys-iis-machinekey-leak/","digest_fragment":"reporting-43396aac61ac"}],"affected_versions":"Not stated in supplied sources.","exceptions":"None stated in supplied sources.","recommended_actions":"Not stated in supplied sources.","vendor_links":[],"affected_versions_status":"not_stated"}],"unresolved_version_count":0,"source_coverage":{"schema_version":1,"coverage_id":"39b87840fd43139dd606d101f2e8b6ac30cfd227292be618c7a8a9ff13fc55ff","counts":{"cited_sources":4,"eligible_sources":37,"input_sources":37,"rejected_sources":0,"review_required_sources":0,"unrepresented_eligible_sources":33},"cited_source_keys":["source-32c8bd3798ed","source-43396aac61ac","source-65410d09bff0","source-dc2b27ca8fad"],"plan_id":"f5188c22cdda9b1e79b13db7933498d20306debf7e58948d3174b39d099e9339"}}</script>
-  <script src="../assets/vendor/dompurify.min.js?v=d445560fcfd3" defer></script>
-  <script src="../assets/report.js?v=d445560fcfd3" defer></script>
+  <script src="../assets/vendor/dompurify.min.js?v=7ce21eae66f0" defer></script>
+  <script src="../assets/report.js?v=7ce21eae66f0" defer></script>
 </body>
 </html>

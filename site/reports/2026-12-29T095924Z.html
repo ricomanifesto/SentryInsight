@@ -18,27 +18,38 @@
   <meta name="twitter:title" content="SentryInsight report for Tuesday, December 29, 2026">
   <meta name="twitter:description" content="Current exploitation intelligence for rapid defensive triage.">
   <meta name="twitter:image" content="https://sentryinsight.ricomanifesto.com/assets/social-preview.png">
+  <meta name="theme-color" content="#f4f7f9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"SentryInsight","url":"https://sentryinsight.ricomanifesto.com/reports/2026-12-29T095924Z.html","description":"Current exploitation intelligence for rapid defensive triage.","datePublished":"2026-12-29","dateModified":"2026-12-29T09:59:24Z","author":{"@type":"Person","name":"Michael Rico","url":"https://ricomanifesto.com/"},"sameAs":"https://github.com/ricomanifesto/SentryInsight"}</script>
   <script>(() => {
-  let theme = "light";
+  const prefersDark = Boolean(
+    window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  let theme = prefersDark ? "dark" : "light";
   try {
     const savedTheme = localStorage.getItem("sentryinsight-theme");
     if (savedTheme === "light" || savedTheme === "dark") theme = savedTheme;
   } catch {}
   document.documentElement.dataset.theme = theme;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute(
+      "content",
+      theme === "dark" ? "#10171d" : "#f4f7f9",
+    );
+  }
 })();</script>
   <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-  <meta name="theme-color" content="#11151b">
-  <link rel="stylesheet" href="../assets/site.css?v=d445560fcfd3">
+  <link rel="stylesheet" href="../assets/site.css?v=7ce21eae66f0">
 </head>
 <body>
   <a class="skip-link" href="#report-content">Skip to report</a>
   <header class="site-header">
     <a class="brand" href="../index.html" aria-label="SentryInsight latest report">
-      <img class="brand-logo brand-logo-light" src="../assets/logo-lockup-light.png" alt="SentryInsight" width="264" height="53">
-      <img class="brand-logo brand-logo-dark" src="../assets/logo-lockup-dark.png" alt="" width="264" height="53">
+      <img class="brand-mark" src="../assets/icon.svg" alt="" width="28" height="28">
+      <span class="brand-wordmark">SentryInsight</span>
     </a>
     <nav class="site-actions" aria-label="Report actions">
       <a href="../reports/">Archive</a>
@@ -60,7 +71,7 @@
       <p>On this page</p>
       <nav aria-label="Report sections"><a class="section-link" href="#executive-summary">Executive Summary</a><a class="section-link" href="#active-exploitation-details">Active Exploitation Details</a><a class="finding-link" href="#halopsa-zero-day-exploit-chain-halo2shell">HaloPSA Zero-Day Exploit Chain (Halo2Shell)</a><a class="finding-link" href="#cisa-kev-six-apart-movable-type-sonicwall-sma1000-and-rocket-terminal-emulator-vulnerabilities">CISA KEV: Six Apart Movable Type, SonicWall SMA1000, and Rocket Terminal Emulator Vulnerabilities</a><a class="section-link" href="#affected-systems-and-products">Affected Systems and Products</a><a class="section-link" href="#attack-vectors-and-techniques">Attack Vectors and Techniques</a><a class="section-link" href="#threat-actor-activities">Threat Actor Activities</a><a class="section-link" href="#about-this-report">About this report</a><a class="section-link" href="#source-coverage-and-review">Source Coverage and Review</a></nav>
     </aside>
-    <main id="report-content" class="report-content"><h1 id="exploitation-report"><span class="report-kicker">Exploitation Report</span><time datetime="2026-12-29">December 29, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
+    <main id="report-content" class="report-content"><h1 id="exploitation-report"><time datetime="2026-12-29">December 29, 2026</time></h1><h2 id="executive-summary">Executive Summary</h2>
 <p>CISA has added three vulnerabilities to its Known Exploited Vulnerabilities Catalog based on evidence of active exploitation: <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-139968" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-139968</a> affecting Six Apart Movable Type, <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-152654" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-152654</a> affecting SonicWall SMA1000 appliances, and <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-155261" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-155261</a> affecting Rocket Software Rocket Terminal Emulator. These findings carry confirmed active exploitation status and require prioritized remediation under Binding Operational Directive 26-04 for federal agencies, with CISA encouraging all organizations to adopt risk-based vulnerability management.</p>
 <p>A zero-day exploit chain in HaloPSA, publicly known as Halo2Shell with no CVE assigned, presents unknown exploitation status across the supplied sources. Public proof-of-concept code exists and patches have been issued for hosted instances, but fixed versions for self-hosted deployments are not confirmed in the referenced sources. Affected versions are not stated for any of the covered findings.</p>
 <p>Additional vulnerability reporting exists for Citrix <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-90436" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-90436</a>, PaperCut flaws, ByteDance UI-TARS <a href="https://nvd.nist.gov/vuln/detail/CVE-2026-81735" class="cve-link" target="_blank" rel="noopener noreferrer">CVE-2026-81735</a>, and others, but affected-version evidence is blocked in the supplied references, preventing complete vulnerability findings for those items in this report.</p>
@@ -173,7 +184,7 @@
   </footer>
   <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden></div>
   <script id="report-metadata" type="application/json">{"schema_version":5,"report_date":"2026-12-29","generated_at":"2026-12-29T09:59:24Z","finding_count":2,"complete_cve_count":3,"digest_issue_url":"https://sentrydigest.ricomanifesto.com/archive/2026-12-29/","findings":[{"title":"HaloPSA Zero-Day Exploit Chain (Halo2Shell)","slug":"halopsa-zero-day-exploit-chain-halo2shell","severity":"critical","exploitation_status":"unknown","action":"patch","cve_ids":[],"reporting":[{"publisher":"Bleeping Computer","title":"HaloPSA urges self-hosted users to go offline amid zero-day attacks","url":"https://www.bleepingcomputer.com/news/security/halopsa-urges-self-hosted-users-to-go-offline-amid-zero-day-attacks/","digest_fragment":"reporting-88d1867898fb"}],"affected_versions":"Unresolved from supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"The exploit requires no authentication and can lead to remote code execution with SYSTEM privileges. Vendor Halo is urging customers with self-hosted instances to take them offline and apply the fix.; \"We strongly recommend all self-hosted customers to take their instance offline and apply the patch that has been published through our standard channels,\" Halo says in the latest update today.","vendor_links":[],"affected_versions_status":"unresolved"},{"title":"CISA KEV: Six Apart Movable Type, SonicWall SMA1000, and Rocket Terminal Emulator Vulnerabilities","slug":"cisa-kev-six-apart-movable-type-sonicwall-sma1000-and-rocket-terminal-emulator-vulnerabilities","severity":"unknown","exploitation_status":"active","action":"patch","cve_ids":["CVE-2026-139968","CVE-2026-152654","CVE-2026-155261"],"reporting":[{"publisher":"CISA Cybersecurity Advisories","title":"CISA Adds Three Known Exploited Vulnerabilities to Catalog","url":"https://www.cisa.gov/news-events/alerts/2026/12/28/cisa-adds-three-known-exploited-vulnerabilities-catalog","digest_fragment":"reporting-253932536ab0"}],"affected_versions":"Not stated in supplied sources.","exceptions":"Not stated in supplied sources.","recommended_actions":"Binding Operational Directive (BOD) 26-04: Prioritizing Security Updates Based on Risk establishes vulnerability management requirements for Federal Civilian Executive Branch (FCEB) agencies.; BOD 26-04 reinforces the importance of the KEV Catalog and requires federal agencies to prioritize rapid remediation of high-risk vulnerabilities, specifically those identified by Common Vulnerabilities and Exposures (CVEs) listed in CISA's KEV Catalog on publicly exposed assets that grant total control of the asset post-exploitation, while deferring action for lower-risk vulnerabilities.; BOD 26-04 further establishes basic expectations for when agencies must check whether threat actors compromised the system before the patch was applied.; While BOD 26-04 applies only to FCEB agencies, CISA encourages all organizations to adopt risk-based vulnerability management and prioritize remediation of KEV Catalog vulnerabilities.","vendor_links":[],"affected_versions_status":"not_stated"}],"unresolved_version_count":1,"source_coverage":{"schema_version":1,"coverage_id":"c9a30febd9029b8d03573c397fc095126a8fc2e4d99c139677ba5c66bb87bf58","counts":{"cited_sources":2,"eligible_sources":40,"input_sources":41,"rejected_sources":1,"review_required_sources":0,"unrepresented_eligible_sources":38},"cited_source_keys":["source-253932536ab0","source-88d1867898fb"],"plan_id":"f0627855bbb4f856de07da6ce9506b6127b04ec5be5a33315d885c702c8d3fdc"}}</script>
-  <script src="../assets/vendor/dompurify.min.js?v=d445560fcfd3" defer></script>
-  <script src="../assets/report.js?v=d445560fcfd3" defer></script>
+  <script src="../assets/vendor/dompurify.min.js?v=7ce21eae66f0" defer></script>
+  <script src="../assets/report.js?v=7ce21eae66f0" defer></script>
 </body>
 </html>
