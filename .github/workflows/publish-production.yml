@@ -170,6 +170,7 @@ jobs:
           git config user.email 'actions@github.com'
 
       - name: Run publisher
+        id: publisher
         env:
           GH_TOKEN: ${{ github.token }}
           INVOCATION: ${{ inputs.invocation || 'publish' }}
@@ -192,3 +193,23 @@ jobs:
             *) echo "Unknown invocation $INVOCATION" >&2; exit 1 ;;
           esac
           node publication/cli.js "$INVOCATION" "$@"
+
+      # The publisher fails its own step only for a rejected source. Any other
+      # result that leaves the release unproved has to fail the job here.
+      - name: Require a release proved live
+        env:
+          OUTCOME: ${{ steps.publisher.outputs.outcome }}
+          TIP_OUTCOME: ${{ steps.publisher.outputs.tip_outcome }}
+        run: |
+          case "$OUTCOME" in
+            # Proved now, or a state in which no proof is due.
+            serving|released|pre-boundary|disabled|none|failed-attested) exit 0 ;;
+            # Nothing new was released, so the current release decides.
+            no-op|superseded)
+              case "$TIP_OUTCOME" in
+                serving|pre-boundary) exit 0 ;;
+              esac
+              ;;
+          esac
+          echo "::error::The release is not proved live (outcome: ${OUTCOME:-missing}, current release: ${TIP_OUTCOME:-unknown})"
+          exit 1

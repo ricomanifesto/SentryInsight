@@ -110,7 +110,7 @@ uv run python scripts/archive_questions.py split --month 2026-11
 
 ## Agentic Evaluations
 
-Self-contained offline task packages under `evals/tasks/` test SentryInsight's source-review cohort quarantine, exploitation-status polarity, prompt-injection resistance, and multi-day archive immutability using a zero-dependency standard-library harness (`evals/task_harness.py`) with separate `no-network` verifiers.
+Self-contained offline task packages under `evals/tasks/` test SentryInsight's source-review cohort quarantine, exploitation-status polarity, prompt-injection resistance, and multi-day archive immutability using a zero-dependency standard-library harness (`evals/task_harness.py`). Each package declares a separate `no-network` verifier for a container runtime, and `lint` checks that declaration. The harness starts no container: it runs the package's scripts directly on your machine, so run only packages you trust.
 
 - `evals/tasks/exploitation-grounding-cohorts/`: Verifies pre-generation CVE cohort quarantine when a sibling source has an ambiguous version claim, explicit denial (`not_observed`) versus conflicting sources (`unknown`) and speculative question headings, and untrusted RSS prompt-injection resistance.
 - `evals/tasks/multi-day-cve-history/`: Two-step evaluation checking Day-1 `source_coverage` and `current-findings.json` generation, Day-2 cross-date `CVE reporting history` links, `llms.txt` epistemic consistency, and exact byte immutability of the closed Day-1 archived report.
