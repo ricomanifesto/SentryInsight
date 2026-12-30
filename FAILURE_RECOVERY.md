@@ -108,7 +108,11 @@ bounded repair, which never reopens that episode:
   matching finding or section only when the validator's diagnostic locates
   it; a report-level or ambiguous failure gets at most one full regeneration. Limits: three rounds per finding
   or section, one full regeneration, six repair requests and 20 minutes of
-  repair requests per run.
+  repair requests per run, waits included.
+- A repair request that gets no answer spends its round. Another one is sent
+  only after the wait the provider asked for, or a short backoff. No request
+  follows when that wait exceeds 30 seconds or does not fit in the 20 minutes;
+  the omission rule below then applies. No slot is open during a wait.
 - After every splice or drop, the complete validation and grounding pipeline
   runs again at its unchanged bar.
 - A finding that still fails after its rounds, or once the run's repair

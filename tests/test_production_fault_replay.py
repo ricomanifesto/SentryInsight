@@ -128,6 +128,7 @@ def test_global_cap_with_no_repair_response_does_not_drop_a_finding(monkeypatch)
     invalid_id = finding(TITLES[2], keys[2], **{"CVE IDs": "CVE-2099-12"})
     outage = OpenRouterError("offline fixture", retryable=True, http_status=503)
     worker = install(monkeypatch, [outage])
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
     report = draft([finding(TITLES[0], keys[0]), broken, invalid_id])
 
     outcome = run(

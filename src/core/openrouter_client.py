@@ -99,6 +99,8 @@ class OpenRouterError(RuntimeError):
         self.provider_code = provider_code
         self.request_state = request_state
         self.attempts: int | None = None
+        # Seconds to wait before another request, once the client computed it.
+        self.retry_delay: float | None = None
 
 
 class OpenRouterUnavailable(OpenRouterError):
@@ -672,6 +674,7 @@ class OpenRouterClient:
                     disposition = failure.request_state
                     self.last_request["provider_code"] = failure.provider_code
                     delay = self._retry_delay(response, attempt)
+                    failure.retry_delay = delay
                     if disposition in {"not_sent", "retryable_rejection"} and (
                         payload["model"] == alternate
                         or not math.isfinite(delay)

@@ -22,6 +22,7 @@ verification.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, replace
 import hashlib
 import json
@@ -74,6 +75,7 @@ from .report_validation import (
     prepare_generated_report,
 )
 from .reporting import ReportingGroundingError, reporting_key
+from .retry_policy import MAX_RETRY_DELAY
 from .reviewed_report import (
     ReviewedReport,
     ReviewedReportValidationError,
@@ -101,6 +103,9 @@ REPORT_REPAIR_TIMEOUT_SECONDS = 600.0
 # Wall-clock bound for all repair requests in one run, so repair cannot push
 # the job past its timeout and leave a slot unresolved.
 REPAIR_WALL_CLOCK_SECONDS = 1200.0
+MIN_REPAIR_TIMEOUT_SECONDS = 30.0
+# The wait after a failed request when its client did not compute one.
+DEFAULT_RETRY_DELAY_SECONDS = 1.0
 
 REPAIR_SYSTEM_PROMPT = (
     "You repair one rejected part of a vulnerability report draft. Use only the "
@@ -633,8 +638,17 @@ def _request_digest(system_prompt: str, user_prompt: str, model: str) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def _retry_delay(error: Exception) -> float:
+    delay = getattr(error, "retry_delay", None)
+    return DEFAULT_RETRY_DELAY_SECONDS if delay is None else delay
+
+
 class _Sender:
-    """Sends one repair request per budget slot, never more than the run cap."""
+    """Sends one repair request per budget slot, never more than the run cap.
+
+    A request that got no answer sets the wait before the next one. The wait is
+    taken only when another request follows, while no slot is open.
+    """
 
     def __init__(self, config: Mapping[str, Any], budget: RepairBudget):
         self.config = config
@@ -642,27 +656,50 @@ class _Sender:
         self.used = 0
         self.cap = min(budget.max_repairs, MAX_REPAIR_REQUESTS_PER_RUN)
         self.deadline = time.monotonic() + REPAIR_WALL_CLOCK_SECONDS
+        self.delay = 0.0
         self.model_name = resolve_model(dict(config))
         validate_model(self.model_name)
         self.selection: ModelSelection | None = parse_model_selection(self.model_name)
 
     @property
+    def deferred(self) -> bool:
+        """Only the wait stops the next request: it is too long or leaves no time."""
+        if self.used >= self.cap or self.delay <= 0:
+            return False
+        remaining = self.deadline - time.monotonic() - self.delay
+        return self.delay > MAX_RETRY_DELAY or remaining < MIN_REPAIR_TIMEOUT_SECONDS
+
+    @property
     def available(self) -> bool:
-        return self.used < self.cap
+        return self.used < self.cap and not self.deferred
 
     async def send(
         self, system_prompt: str, user_prompt: str, *, full_report: bool
     ) -> tuple[str, str]:
         """Return (text, request_sha256). RepairBudgetError means stop repairing."""
         if not self.available:
-            raise RepairBudgetError("Repair request cap reached")
+            raise RepairBudgetError("No repair request is left")
+        if self.delay > 0:
+            await asyncio.sleep(self.delay)
+            self.delay = 0.0
+        try:
+            return await self._send(system_prompt, user_prompt, full_report=full_report)
+        except RepairBudgetError:
+            raise
+        except Exception as exc:
+            self.delay = _retry_delay(exc)
+            raise
+
+    async def _send(
+        self, system_prompt: str, user_prompt: str, *, full_report: bool
+    ) -> tuple[str, str]:
         limit = (
             REPORT_REPAIR_TIMEOUT_SECONDS
             if full_report
             else UNIT_REPAIR_TIMEOUT_SECONDS
         )
         timeout = min(limit, self.deadline - time.monotonic())
-        if timeout < 30:
+        if timeout < MIN_REPAIR_TIMEOUT_SECONDS:
             raise RepairBudgetError("Repair wall-clock budget exhausted")
         analysis = self.config.get("analysis") or {}
         configured = int(analysis.get("max_tokens", UNIT_REPAIR_MAX_TOKENS))
@@ -706,7 +743,10 @@ class _Sender:
         except Exception as exc:
             transient = classify_failure(error=exc).failure_class == "transient"
             disposition = "retryable_rejection" if transient else "permanent_rejection"
-            await self.budget.finish(reservation, disposition)
+            delay = _retry_delay(exc) if transient else 0
+            if delay > MAX_RETRY_DELAY:
+                disposition, delay = "deferred_rejection", 0
+            await self.budget.finish(reservation, disposition, retry_after=delay)
             raise
         await self.budget.finish(reservation, "response_received")
         return text, digest
@@ -821,10 +861,10 @@ async def validate_and_repair_report(
         if row is not None and origin is not None:
             rounds = finding_rounds.get(origin, 0)
             if rounds >= MAX_REPAIR_ROUNDS_PER_FINDING or not sender.available:
-                if rounds and not answered.get(origin):
+                if (rounds or sender.deferred) and not answered.get(origin):
                     # The global cap may run out before this finding reaches
                     # its own cap. Transport failures alone cannot justify
-                    # omitting a finding that was sent for repair.
+                    # omitting a finding, whether or not it was sent for repair.
                     if not sender.available:
                         record(
                             "repair_finding",
@@ -933,7 +973,9 @@ async def validate_and_repair_report(
                 finding_index=origin,
             )
             if failed.failure_class == "transient":
-                continue  # The round is spent; the caps still bound the loop.
+                # The round is spent; the caps still bound the loop. The next
+                # request, if one follows, waits first.
+                continue
             return done(rejection)
 
         if unit.kind == "finding" and unit.row is not None and origin is not None:

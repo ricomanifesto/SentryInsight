@@ -49,6 +49,21 @@ ORIGINAL_SHA = "b" * 64
 SECRET = "sk-or-secret-marker-0000"
 
 
+@pytest.fixture(autouse=True)
+def waits(monkeypatch) -> list[float]:
+    """Record each wait between requests instead of taking it."""
+    taken: list[float] = []
+    real = asyncio.sleep
+
+    async def sleep(seconds):
+        if seconds:
+            taken.append(seconds)
+        await real(0)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    return taken
+
+
 def source(content: str, suffix: str) -> dict:
     return {
         "title": f"Synthetic advisory {suffix}",
@@ -541,6 +556,193 @@ def test_a_repair_request_is_cut_off_when_the_total_time_ends(monkeypatch):
     assert sent == 6
     assert 20 * 60 <= elapsed < 20 * 60 + 60
     assert "repair_request_failed" in [line["outcome"] for line in outcome.attempts]
+
+
+# --- A rejected repair request is not repeated before its wait ends -----------
+
+
+def rate_limit(retry_after=None, *, status=429, envelope=True) -> httpx.Response:
+    headers = {} if retry_after is None else {"Retry-After": str(retry_after)}
+    body = {"error": {"code": status}} if envelope else {}
+    return httpx.Response(status, headers=headers, json=body)
+
+
+def answer(text: str) -> httpx.Response:
+    choice = {"message": {"content": text}, "finish_reason": "stop"}
+    name = MODEL.removeprefix("openrouter/")
+    return httpx.Response(200, json={"model": name, "choices": [choice]})
+
+
+def scheduled_repair(monkeypatch, responses, *, took=0.0, count=2):
+    """Repair the bad findings through the real client on a clock that only
+    requests and waits move. The first finding is valid; the last response
+    repeats. Return the outcome, the budget and each request's start and end."""
+    plan, keys, results = world(count)
+    bad = [finding(TITLES[i], keys[i], Severity="urgent") for i in range(1, count)]
+    clock = [0.0]
+    spans: list[tuple[float, float]] = []
+    budget = MemoryRepairBudget()
+    real = asyncio.sleep
+    remaining = [item(keys) if callable(item) else item for item in responses]
+
+    async def model(request):
+        start = clock[0]
+        clock[0] += took
+        spans.append((start, clock[0]))
+        return remaining.pop(0) if len(remaining) > 1 else remaining[0]
+
+    async def sleep(seconds):
+        assert budget.active is None, "a slot is open during the wait"
+        clock[0] += seconds
+        await real(0)
+
+    def build(**options):
+        client = model_client.build_repair_client(**options)
+        client.transport = httpx.MockTransport(model)
+        return client
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", SECRET)
+    monkeypatch.setattr(report_repair, "build_repair_client", build)
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    outcome = run(
+        results, draft([finding(TITLES[0], keys[0]), *bad]), plan, budget=budget
+    )
+    return outcome, budget, spans
+
+
+def gaps(spans) -> list[float]:
+    return [after[0] - before[1] for before, after in zip(spans, spans[1:])]
+
+
+def fixed(keys) -> httpx.Response:
+    return answer(finding(TITLES[1], keys[1]))
+
+
+@pytest.mark.parametrize(
+    "response,wait",
+    [
+        (rate_limit(7), 7.0),
+        (rate_limit(30), 30.0),
+        (rate_limit(), 1.0),
+        (rate_limit(7, status=503), 7.0),
+        # Without an error envelope the outcome is uncertain, not the wait.
+        (rate_limit(7, envelope=False), 7.0),
+    ],
+)
+def test_the_next_repair_request_waits_as_long_as_the_provider_asked(
+    monkeypatch, response, wait
+):
+    outcome, budget, spans = scheduled_repair(monkeypatch, [response, fixed])
+    assert gaps(spans) == [wait]
+    assert outcome.error is None and outcome.dropped_findings == ()
+    assert budget.slot == 2
+
+
+def test_every_rejected_round_waits_and_none_of_them_drops_the_finding(monkeypatch):
+    outcome, budget, spans = scheduled_repair(monkeypatch, [rate_limit(20)])
+    assert gaps(spans) == [20.0, 20.0]
+    # Nothing is sent after the third round, so nothing waits for it either.
+    assert time.monotonic() == 40.0
+    assert [entry["disposition"] for entry in budget.history] == [
+        "retryable_rejection"
+    ] * 3
+    assert outcome.dropped_findings == () and outcome.artifact is None
+
+
+@pytest.mark.parametrize("retry_after", [31, 3600, "Infinity"])
+def test_a_wait_over_the_limit_stops_repair_instead_of_sending_early(
+    monkeypatch, retry_after
+):
+    outcome, budget, spans = scheduled_repair(
+        monkeypatch, [rate_limit(retry_after), fixed]
+    )
+    assert len(spans) == 1 and time.monotonic() == 0.0
+    assert [entry["disposition"] for entry in budget.history] == ["deferred_rejection"]
+    assert [line["outcome"] for line in outcome.attempts] == [
+        "rejected",
+        "repair_request_failed",
+        "budget_refused",
+    ]
+    assert outcome.dropped_findings == () and outcome.artifact is None
+
+
+def still_invalid(keys) -> httpx.Response:
+    return answer(finding(TITLES[1], keys[1], Severity="urgent"))
+
+
+def test_a_wait_over_the_limit_still_drops_a_finding_that_was_answered(monkeypatch):
+    outcome, _budget, spans = scheduled_repair(
+        monkeypatch, [still_invalid, rate_limit(60)]
+    )
+    assert len(spans) == 2 and time.monotonic() == 0.0
+    assert outcome.attempts[-1]["outcome"] == "dropped_and_validated"
+    assert [entry["finding_index"] for entry in outcome.dropped_findings] == [2]
+    assert outcome.artifact is not None
+
+
+def test_a_wait_over_the_limit_never_drops_a_finding_that_was_not_answered(
+    monkeypatch,
+):
+    # The second finding is dropped. The third was never sent, so it stops repair.
+    outcome, _budget, spans = scheduled_repair(
+        monkeypatch, [still_invalid, rate_limit(60)], count=3
+    )
+    assert len(spans) == 2
+    assert outcome.attempts[-1]["outcome"] == "budget_refused"
+    assert outcome.attempts[-1]["finding_index"] == 3
+    assert outcome.artifact is None
+
+
+@pytest.mark.parametrize("retry_after", [1, 60])
+def test_a_wait_after_the_last_request_changes_nothing(monkeypatch, retry_after):
+    outcome, _budget, spans = scheduled_repair(
+        monkeypatch, [*[still_invalid] * 5, rate_limit(retry_after)], count=4
+    )
+    assert len(spans) == 6
+    assert outcome.attempts[-1]["outcome"] == "dropped_and_validated"
+    assert [entry["finding_index"] for entry in outcome.dropped_findings] == [2, 3, 4]
+
+
+def test_a_wait_that_passes_the_total_time_stops_repair(monkeypatch):
+    # Five requests of 230 seconds and a 25 second wait would leave 25 seconds.
+    outcome, budget, spans = scheduled_repair(
+        monkeypatch, [*[still_invalid] * 4, rate_limit(25)], took=230.0, count=4
+    )
+    assert len(spans) == 5 and time.monotonic() == 5 * 230.0
+    assert outcome.attempts[-1]["outcome"] == "budget_refused"
+    assert outcome.artifact is None
+
+
+def test_a_wait_is_spent_once(monkeypatch):
+    _outcome, _budget, spans = scheduled_repair(
+        monkeypatch, [rate_limit(7), still_invalid, fixed]
+    )
+    assert gaps(spans) == [7.0, 0.0]
+
+
+@pytest.mark.parametrize(
+    "delay,dispositions,recorded,taken",
+    [
+        (None, ["retryable_rejection", "response_received"], 1.0, [1.0]),
+        (12.0, ["retryable_rejection", "response_received"], 12.0, [12.0]),
+        (31.0, ["deferred_rejection"], 0, []),
+    ],
+)
+def test_another_client_waits_and_stops_by_the_same_rule(
+    monkeypatch, waits, delay, dispositions, recorded, taken
+):
+    plan, keys, results = world()
+    transient = OpenRouterError("unavailable", retryable=True, http_status=503)
+    transient.retry_delay = delay
+    stub = install(monkeypatch, [transient, finding(TITLES[1], keys[1])])
+    budget = MemoryRepairBudget()
+    outcome = run(results, two_findings(keys, Severity="urgent"), plan, budget=budget)
+    assert len(stub.calls) == len(dispositions)
+    assert [entry["disposition"] for entry in budget.history] == dispositions
+    assert budget.history[0]["retry_after"] == recorded
+    assert waits == taken
+    assert outcome.dropped_findings == ()
 
 
 # --- The original episode is never reused ------------------------------------
