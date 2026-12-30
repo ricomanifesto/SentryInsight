@@ -13,7 +13,6 @@ from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from .public_site import emitted_origin
 from .report_artifact import ReportArtifact
 
 TRENDS_SCHEMA_VERSION = 1
@@ -86,16 +85,9 @@ def build_archive_trends(
     current: ReportArtifact,
     archived: Sequence[ReportArtifact],
     *,
-    window_days: int = DEFAULT_WINDOW_DAYS,
-    public_root: str | None = None,
-    recurring_limit: int = RECURRING_CVE_LIMIT,
-    newly_observed_limit: int = NEWLY_OBSERVED_CVE_LIMIT,
+    public_root: str,
 ) -> dict[str, Any]:
     """Compute the deterministic 30-day longitudinal archive trend payload."""
-    if window_days < 1:
-        raise ValueError("window_days must be at least 1")
-
-    root = public_root if public_root is not None else emitted_origin("SentryInsight")
     corpus = _build_corpus(current, archived)
     as_of = current.report_date
     earliest_date = corpus[0].report_date
@@ -111,7 +103,7 @@ def build_archive_trends(
         for cve in sorted(day_cves):
             dates_by_cve.setdefault(cve, []).append(artifact.report_date)
 
-    current_start = as_of - timedelta(days=window_days - 1)
+    current_start = as_of - timedelta(days=DEFAULT_WINDOW_DAYS - 1)
     current_end = as_of
     current_present = sorted(
         day for day in cves_by_date if current_start <= day <= current_end
@@ -155,7 +147,7 @@ def build_archive_trends(
         current_unmeasured_reason = "no_pre_window_baseline"
 
     prior_end = current_start - timedelta(days=1)
-    prior_start = current_start - timedelta(days=window_days)
+    prior_start = current_start - timedelta(days=DEFAULT_WINDOW_DAYS)
     prior_present = sorted(
         day for day in cves_by_date if prior_start <= day <= prior_end
     )
@@ -222,7 +214,7 @@ def build_archive_trends(
                 "first_reported_date": all_dates[0].isoformat(),
                 "latest_reported_date": latest_cve_date.isoformat(),
                 "latest_report_url": _cve_report_url(
-                    cve_id, latest_cve_date, as_of, root
+                    cve_id, latest_cve_date, as_of, public_root
                 ),
             }
         )
@@ -234,7 +226,7 @@ def build_archive_trends(
         )
     )
     recurring_cve_count = len(recurring_rows)
-    recurring_cves = recurring_rows[:recurring_limit]
+    recurring_cves = recurring_rows[:RECURRING_CVE_LIMIT]
 
     newly_observed_rows: list[dict[str, Any]] = []
     for cve_id in new_cve_ids:
@@ -248,7 +240,7 @@ def build_archive_trends(
                 "latest_reported_date": latest_cve_date.isoformat(),
                 "window_report_dates": len(window_dates),
                 "latest_report_url": _cve_report_url(
-                    cve_id, latest_cve_date, as_of, root
+                    cve_id, latest_cve_date, as_of, public_root
                 ),
             }
         )
@@ -259,13 +251,13 @@ def build_archive_trends(
             str(row["cve_id"]),
         )
     )
-    newly_observed_cves = newly_observed_rows[:newly_observed_limit]
+    newly_observed_cves = newly_observed_rows[:NEWLY_OBSERVED_CVE_LIMIT]
 
     return {
         "schema_version": TRENDS_SCHEMA_VERSION,
         "as_of_report_date": as_of.isoformat(),
         "generated_at": _utc_timestamp(current.generated_at),
-        "window_days": window_days,
+        "window_days": DEFAULT_WINDOW_DAYS,
         "corpus_report_dates": len(corpus),
         "earliest_report_date": earliest_date.isoformat(),
         "latest_report_date": latest_date.isoformat(),

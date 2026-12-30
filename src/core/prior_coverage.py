@@ -155,9 +155,6 @@ def collect_prior_coverage(
             continue
         candidates.append((file_date, path))
 
-    if not candidates:
-        return []
-
     candidates.sort(key=lambda item: (item[0], item[1].name))
     bounded = candidates[-max_reports:]
 

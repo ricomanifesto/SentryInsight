@@ -868,15 +868,6 @@ def collect_report_connections(
                 prior_by_url[item.url] = item
 
     prior_items = list(prior_by_url.values())
-    if not prior_items:
-        return ReportConnections(
-            report_date=current.report_date,
-            window_days=active_contract.window_days,
-            archive_dates_scanned=tuple(scanned_dates),
-            prior_items_scanned=0,
-            epistemic_disclosure=active_contract.epistemic_disclosure,
-            connections_by_source={},
-        )
 
     # Compute 30-day corpus anchor document frequencies across unique URLs.
     corpus_by_url: dict[str, ConnectionItem] = dict(prior_by_url)

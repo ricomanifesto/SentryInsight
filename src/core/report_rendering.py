@@ -741,15 +741,10 @@ def _render_markdown(
     about_items: list[str] | None = None,
     *,
     canonical_url: str = PUBLIC_ROOT,
-    report_title: str | None = None,
     connections: _ConnectionsView | None = None,
     finding_stances: Mapping[str, FindingSourceStance] | None = None,
 ) -> tuple[str, list[tuple[int, str, str]], str]:
-    resolved_title = (
-        report_title
-        if report_title is not None
-        else f"SentryInsight report for {_date_label(artifact.report_date)}"
-    )
+    report_title = f"SentryInsight report for {_date_label(artifact.report_date)}"
     markdown = MarkdownIt("commonmark", {"html": True})
     body = (
         split_source_coverage(artifact.body, artifact.source_coverage)
@@ -792,7 +787,7 @@ def _render_markdown(
         artifact.digest_issue_url,
         finding_notes,
         canonical_url=canonical_url,
-        report_title=resolved_title,
+        report_title=report_title,
         finding_stances=finding_stances,
     )
 
@@ -820,7 +815,7 @@ def _render_markdown(
     # where that exists, so the coverage notice sits directly above it.
     about_id = _unique_id(
         "about-this-report",
-        set(re.findall(r'id="([^"]+)"', rendered + coverage)) | TEMPLATE_IDS,
+        set(re.findall(r'id="([^"]+)"', rendered + coverage)),
     )
     about = (
         f'<section class="about-report" aria-labelledby="{about_id}">'
@@ -837,18 +832,6 @@ def _render_markdown(
             (2, "Source Coverage and Review", "source-coverage-and-review")
         )
     return rendered, heading_entries, about_id
-
-
-# IDs the report page template owns; the About section never reuses them.
-TEMPLATE_IDS = {
-    "exploitation-report",
-    "report-content",
-    "report-age",
-    "handoff-status",
-    "theme-toggle",
-    "copy-toast",
-    "report-metadata",
-}
 
 
 def _unique_id(candidate: str, taken: set[str]) -> str:
@@ -1026,7 +1009,6 @@ def _render_report_page(
         history.finding_notes if history else None,
         about_items,
         canonical_url=canonical_url,
-        report_title=page_title,
         connections=connections,
         finding_stances=finding_stances,
     )

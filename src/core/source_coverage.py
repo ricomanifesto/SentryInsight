@@ -607,19 +607,15 @@ def _related_threads_html(
     reference_date: date | None = None,
 ) -> str:
     cited = coverage["cited_source_keys"]
-    rows_by_key = {row["key"]: row for row in coverage["plan"]["sources"]}
     thread_items: list[str] = []
     for row in coverage["plan"]["sources"]:
         key = row["key"]
         connections = source_connections.get(key)
         if not connections:
             continue
-        source_row = rows_by_key[key]
-        source_label = html.escape(
-            source_row["publisher"] + " — " + source_row["title"]
-        )
-        source_url = html.escape(source_row["url"], quote=True)
-        disposition = html.escape(source_disposition(source_row, cited))
+        source_label = html.escape(row["publisher"] + " — " + row["title"])
+        source_url = html.escape(row["url"], quote=True)
+        disposition = html.escape(source_disposition(row, cited))
         links_html = "".join(
             _connection_item_html(conn, reference_date=reference_date)
             for conn in connections

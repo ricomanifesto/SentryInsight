@@ -459,13 +459,6 @@ def _history_view(
         if items[-1].report_date != current.report_date:
             continue
         current_cves.append(cve)
-    current_cves.sort(
-        key=lambda cve: next(
-            index
-            for index, finding in enumerate(current.findings)
-            if cve in finding.cve_ids
-        )
-    )
     # Every current finding listing a CVE gets its own note, compared on its
     # own labels and sources; dates, counts and anchors stay one per report.
     for finding in current.findings:
@@ -596,13 +589,12 @@ def _connections_view(
     return _ConnectionsView(report_connections, summary, archive)
 
 
-def _markdown_sha256(source: str | bytes) -> str:
-    raw = source if isinstance(source, bytes) else source.encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()
+def _markdown_sha256(source: bytes) -> str:
+    return hashlib.sha256(source).hexdigest()
 
 
 def _current_findings_manifest(
-    artifact: ReportArtifact, *, markdown_sha256: str | None = None
+    artifact: ReportArtifact, *, markdown_sha256: str
 ) -> dict[str, object]:
     finding_count, complete_cve_count, _label = _report_shape(artifact)
     cve_ids = list(
@@ -616,11 +608,7 @@ def _current_findings_manifest(
         "finding_count": finding_count,
         "complete_cve_count": complete_cve_count,
         "cve_ids": cve_ids,
-        "markdown_sha256": (
-            markdown_sha256
-            if markdown_sha256 is not None
-            else _markdown_sha256(artifact.source)
-        ),
+        "markdown_sha256": markdown_sha256,
     }
 
 
@@ -682,9 +670,7 @@ def archive_previous_report(
     _write_immutable(reports_path / current_name, current_source)
 
 
-def _archive_entry(
-    artifact: ReportArtifact, *, markdown_sha256: str | None = None
-) -> ArchiveEntry:
+def _archive_entry(artifact: ReportArtifact, *, markdown_sha256: str) -> ArchiveEntry:
     finding_count, complete_cve_count, _report_shape_label = _report_shape(artifact)
     return {
         "report_date": artifact.report_date.isoformat(),
@@ -693,11 +679,7 @@ def _archive_entry(
         "markdown_path": f"{artifact.report_date.isoformat()}.md",
         "finding_count": finding_count,
         "cve_count": complete_cve_count,
-        "markdown_sha256": (
-            markdown_sha256
-            if markdown_sha256 is not None
-            else _markdown_sha256(artifact.source)
-        ),
+        "markdown_sha256": markdown_sha256,
     }
 
 

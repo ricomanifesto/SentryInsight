@@ -49,13 +49,10 @@ class MemoryAttemptBudget:
             and 1 <= limit <= MAX_ATTEMPTS
         )
         available = (
-            (
-                self.identity in (None, bound)
-                and self.disposition in {"not_sent", "retryable_rejection"}
-                and self.attempt < limit
-            )
-            if valid
-            else False
+            valid
+            and self.identity in (None, bound)
+            and self.disposition in {"not_sent", "retryable_rejection"}
+            and self.attempt < limit
         )
         if not available:
             raise AttemptBudgetError()
