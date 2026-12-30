@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { cveChip, expectPlainContents, summaryHeading } from "./report-checks.js";
 
 
 function collectPageFailures(page) {
@@ -84,7 +85,7 @@ test("renders trustworthy content without JavaScript", async ({ browser }) => {
   const response = await page.goto("/index.html");
 
   expect(response?.ok()).toBeTruthy();
-  await expect(page.getByRole("heading", { name: "Executive Summary" })).toBeVisible();
+  await expect(summaryHeading(page)).toBeVisible();
   const metadata = await readReportMetadata(page);
   await expect(page.locator("h1 time")).toHaveAttribute(
     "datetime",
@@ -196,7 +197,7 @@ test("uses independent accessible finding controls", async ({ context, page }) =
     const cveDisclosure = cveHeading.locator("button.finding-disclosure");
     const cveLink = cveHeading.locator("a.cve-chip");
     await expect(cveLink).toHaveCount(cveFinding.cve_ids.length);
-    const firstCveLink = cveLink.filter({ hasText: cveFinding.cve_ids[0] });
+    const firstCveLink = cveChip(cveHeading, cveFinding.cve_ids[0]);
     await firstCveLink.evaluate((link) => {
       link.addEventListener("click", (event) => event.preventDefault(), { once: true });
     });
@@ -358,7 +359,7 @@ test("keeps section maps clean and theme state discoverable", async ({ page }) =
   await page.goto("/index.html");
 
   const tocText = await page.locator(".desktop-toc nav").innerText();
-  expect(tocText).not.toContain("Active exploitation");
+  await expectPlainContents(page, await readReportMetadata(page));
   expect(tocText).not.toContain("▼");
 
   const theme = page.locator("#theme-toggle");

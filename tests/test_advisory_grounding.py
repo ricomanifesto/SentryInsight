@@ -188,6 +188,21 @@ def test_bad_vendor_link_dropped_while_keeping_supported_links_and_finding(
     assert all(bad_link not in json.dumps(a) for a in candidate.advisories)
 
 
+@pytest.mark.parametrize("advisory", [False, True])
+def test_a_repeated_vendor_link_is_published_once_in_its_first_position(advisory):
+    first, second = "https://vendor.example/first", "https://vendor.example/second"
+    article = source("A service advisory.", "good")
+    article["source_links"] = [first, second]
+    result = prepared_result([article])
+    result["exploitation_report"] = result["exploitation_report"].replace(
+        "- **Vendor Links**: " + ABSENT,
+        f"- **Vendor Links**: {first}; {second}; {first}",
+    )
+    candidate = resolve_reviewed_analysis(result, advisory=advisory)
+    [finding] = parse_report_artifact(candidate.source).findings
+    assert finding.vendor_links == (first, second)
+
+
 def test_second_finding_position_is_recorded_on_dropped_vendor_link_and_version_field():
     other = "CVE-2026-5678"
     first = source(f"{CVE} is actively exploited.", "first")
