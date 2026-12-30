@@ -1,12 +1,13 @@
 """Strict whole-candidate validation after source review, before coverage rendering."""
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping, Sequence
 
 from .article_policy import contains_virtual_event_tag
 from .article_prompt import format_article_summary
-from .cve import extract_cve_ids
+from .cve import CVE_ID_PATTERN, extract_cve_ids
 from .derivations import derivation_scope
 from .exploitation_coverage import collect_exploitation_relevant_prompt_cves
 from .exploitation_signals import (
@@ -14,6 +15,7 @@ from .exploitation_signals import (
     coerce_exploitation_signals,
 )
 from .finding_evidence import (
+    UNICODE_DASH_RE,
     EvidenceError,
     disambiguate_duplicate_finding_slugs,
     sanitize_empty_finding_fields,
@@ -202,6 +204,33 @@ def resolve_reviewed_analysis(
         )
 
 
+# The CVE IDs line, then any lines before a blank line or the next field.
+_CVE_FIELD_LINES = re.compile(
+    r"^-\s+\*\*CVE IDs\*\*:(?P<line>.*)(?P<rest>(?:\n(?!-\s+\*\*|\s*$).*)*)",
+    re.MULTILINE,
+)
+
+
+def _cve_field_shape(body: str) -> str:
+    """Name how a rejected CVE IDs field is written, for logs only."""
+    fields = list(_CVE_FIELD_LINES.finditer(body))
+    if len(fields) != 1:
+        return "repeated" if fields else "missing"
+    line, rest = fields[0]["line"], fields[0]["rest"]
+    if len(extract_cve_ids(UNICODE_DASH_RE.sub("-", line + rest))) > len(
+        extract_cve_ids(line + rest)
+    ):
+        return "unusual_hyphen"
+    if extract_cve_ids(rest):
+        return "ids_on_following_lines"
+    if not line.strip():
+        return "empty"
+    if not extract_cve_ids(line):
+        return "text_without_ids"
+    extra = CVE_ID_PATTERN.sub("", line).strip(" ,\t\r")
+    return "ids_with_other_text" if extra else "ids_only"
+
+
 def _validate_finding_identities(report: str) -> None:
     """Fresh identity must agree before any stage unions CVEs for scoping.
 
@@ -226,6 +255,9 @@ def _validate_finding_identities(report: str) -> None:
             error.cves = row.cves
             error.source_keys = row.cited_keys
             error.finding_sha256 = row.sha256
+            error.heading_cves = tuple(sorted(heading_cves))
+            error.field_cves = tuple(extract_cve_ids(" ".join(fields)))
+            error.cve_field_shape = _cve_field_shape(row.body)
             raise error
 
 
