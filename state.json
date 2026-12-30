@@ -5628,6 +5628,17 @@
       "release_key": "ec4b7176ee3bcc09d65b1f61e4009bfe97aaf0977724beb2776bbeec4c569f93",
       "release_ref": "28593180d19bc94f175081abc76a61cbc11ad7dd",
       "stage": "serving"
+    },
+    {
+      "at": "2026-12-30T03:45:39.603Z",
+      "kind": "release",
+      "payload_digest": "ef86fe4507cee8920d5ddb4fe219ff175f5aa3f573f593431042c4479288adab",
+      "proof": "on",
+      "release_key": "efadf635199ef31143566fe4b809c4fdf85c7ed078418a86b6f8b23bfaeff3d9",
+      "release_ref": "f17308fd64d03de9eedf672b90b30c3cd700bf28",
+      "source_revision": "bedf11a0e82146dfebc0bff94688197682b9e743",
+      "stage": "released",
+      "tree_digest": "f35edcec092e9b721bfbb778a5d49685fa5d86290eb5db9c16e77d27dd97322d"
     }
   ],
   "schema_version": 2,
