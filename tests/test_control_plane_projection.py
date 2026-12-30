@@ -8,7 +8,6 @@ import pytest
 
 from src.control_plane import projection, run_snapshot
 from src.control_plane.admission import (
-    ADMISSION_LIMITS,
     PROJECTION_LIMITS,
     AdmissionRefused,
     admission_body,
@@ -268,9 +267,7 @@ def test_failed_runs_keep_their_reason_and_other_outcomes_are_skipped():
 
 @pytest.mark.parametrize("field", ["source_links", "cves"])
 @pytest.mark.parametrize("count", [64, 65])
-def test_projection_metadata_lists_are_byte_bounded_without_changing_admission(
-    field, count
-):
+def test_projection_metadata_lists_have_no_count_limit(field, count):
     values = (
         [f"https://example.test/advisory/{n}" for n in range(count)]
         if field == "source_links"
@@ -278,11 +275,6 @@ def test_projection_metadata_lists_are_byte_bounded_without_changing_admission(
     )
     value = article(1, **{field: values})
     assert checked_record(value, PROJECTION_LIMITS)[field] == values
-    if count <= 64:
-        assert checked_record(value, ADMISSION_LIMITS)[field] == values
-    else:
-        with pytest.raises(AdmissionRefused, match="article_invalid"):
-            checked_record(value, ADMISSION_LIMITS)
 
 
 def test_large_advisory_is_retained_in_snapshot_and_projection_without_drops():

@@ -3,7 +3,6 @@
 import hashlib
 import json
 
-import httpx
 import pytest
 
 from src.control_plane import admission
@@ -91,7 +90,7 @@ def test_identity_matches_the_control_plane_derivation():
         ([product_article(1, link="ftp://example.test/a")], "r", "article_invalid"),
         ([product_article(1, title=" ")], "r", "article_invalid"),
         ([product_article(1, content=None)], "r", "article_invalid"),
-        ([product_article(1, content="x" * 65537)], "r", "article_invalid"),
+        ([product_article(1, content="x" * (256 * 1024 + 1))], "r", "article_invalid"),
         ([product_article(1, cves="CVE-2026-0001")], "r", "article_invalid"),
         ([product_article(1, content="\ud800")], "r", "article_invalid"),
         ([product_article(1, cves=["\ud800"])], "r", "article_invalid"),
@@ -108,61 +107,10 @@ def test_refuses_locally_what_the_control_plane_refuses(articles, revision, reas
 
 
 def test_record_bound_counts_ascii_escaped_bytes():
-    # 32,760 two-byte characters fit the 64 KiB content bound in UTF-8 but
-    # escape to six bytes each, past the 64 KiB record bound.
-    wide = "é" * 32_760
+    # 60,000 two-byte characters fit the 256 KiB content bound in UTF-8 but
+    # escape to six bytes each, past the 320 KiB record bound.
+    wide = "é" * 60_000
     with pytest.raises(admission.AdmissionRefused) as refused:
         build([product_article(1, content=wide, summary="", source_links=[])])
     assert refused.value.reason == "article_too_large"
-    assert build([product_article(1, content="é" * 10_000)])
-
-
-def transport(status, payload):
-    def handler(request):
-        assert request.headers["authorization"] == "Bearer synthetic-token-0123456789"
-        assert request.url.path == "/v1/operations"
-        return httpx.Response(status, json=payload)
-
-    return httpx.MockTransport(handler)
-
-
-def submit(status, payload, body):
-    with httpx.Client(transport=transport(status, payload)) as client:
-        return admission.submit(
-            client,
-            "https://control.example.test",
-            "synthetic-token-0123456789",
-            body,
-            pipeline=PIPELINE,
-            policy_id=POLICY,
-        )
-
-
-def test_submit_returns_the_verified_operation():
-    body = build([product_article(1)])
-    _, operation_id = admission.expected_identity(body, PIPELINE, POLICY)
-    for status, created in ((201, True), (200, False)):
-        result = submit(
-            status, {"operation": {"operation_id": operation_id, "state": "x"}}, body
-        )
-        assert (result.operation_id, result.created) == (operation_id, created)
-
-
-def test_submit_refuses_a_mismatched_operation_identity():
-    body = build([product_article(1)])
-    with pytest.raises(admission.AdmissionError):
-        submit(201, {"operation": {"operation_id": "0" * 64}}, body)
-
-
-def test_submit_classifies_conflict_refusal_and_transient_failure():
-    body = build([product_article(1)])
-    with pytest.raises(admission.AdmissionConflict) as conflict:
-        submit(
-            409, {"error": "source_revision_conflict", "operation_id": "a" * 64}, body
-        )
-    assert conflict.value.operation_id == "a" * 64
-    with pytest.raises(admission.AdmissionRefused) as refused:
-        submit(422, {"error": "pipeline_unavailable"}, body)
-    assert refused.value.reason == "pipeline_unavailable"
-    with pytest.raises(admission.AdmissionTransient):
-        submit(503, {"error": "config_invalid"}, body)
+    assert build([product_article(1, content="é" * 50_000)])

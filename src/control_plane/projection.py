@@ -122,10 +122,6 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _segments_key(path: str) -> list[str]:
-    return path.split("/")
-
-
 def report_files(root: Path, read: Callable[[str], bytes | None]) -> dict[str, bytes]:
     """The run's report: the canonical report, its machine summary and its dated copy."""
     files: dict[str, bytes] = {}
@@ -164,7 +160,7 @@ def projection_request(
     if files is not None:
         listing = [
             {"path": path, "sha256": sha256(files[path]), "bytes": len(files[path])}
-            for path in sorted(files, key=_segments_key)
+            for path in sorted(files, key=lambda path: path.split("/"))
         ]
     run_payload: dict[str, Any] = {
         "execution_id": execution_id,
