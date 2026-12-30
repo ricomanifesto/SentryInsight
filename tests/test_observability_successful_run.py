@@ -13,7 +13,11 @@ import types
 from unittest.mock import AsyncMock
 
 from src.core import exploitation_triage as triage
-from src.core.exploitation_triage import ArticleDecision, DecisionResult, LABELS
+from src.core.exploitation_triage import (
+    ArticleDecision,
+    DecisionExecutionResult,
+    LABELS,
+)
 from test_derivation_counts import _report
 
 TITLE = "SENTINELTITLE"
@@ -42,7 +46,7 @@ def _article(index: int) -> dict:
 class ShadowClient:
     async def classify(self, articles):
         rest = 0.005
-        return DecisionResult(
+        return DecisionExecutionResult(
             tuple(
                 ArticleDecision(
                     index,
@@ -57,6 +61,7 @@ class ShadowClient:
             ),
             ("typesafe/jev-1.13",),
             120,
+            0,
             0.0001,
             0,
             0.01,

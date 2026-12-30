@@ -18,7 +18,7 @@ from src.core.exploitation_decisions import (
     NOT_EXPLOITATION,
     RELEVANT,
     ArticleDecision,
-    DecisionResult,
+    DecisionExecutionResult,
 )
 from src.core.finding_evidence import (
     FindingSourceStance,
@@ -72,13 +72,14 @@ class _StubClient:
         self.decisions = decisions
 
     async def classify(self, articles):
-        return DecisionResult(
+        return DecisionExecutionResult(
             tuple(
                 _make_decision(idx, *self.decisions[idx])
                 for idx in range(len(articles))
             ),
             ("typesafe/jev-1.13",),
             160,
+            0,
             0.0002,
             0,
             0.01,

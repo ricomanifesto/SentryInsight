@@ -18,7 +18,7 @@ from src.core.exploitation_decisions import (
     NOT_EXPLOITATION,
     RELEVANT,
     ArticleDecision,
-    DecisionResult,
+    DecisionExecutionResult,
 )
 from src.core.exploitation_prompt import (
     build_exploitation_prompt,
@@ -145,10 +145,11 @@ def _fake_triage_client(choices: list[tuple[str, float]]):
                 other = (1.0 - prob) / (len(LABELS) - 1)
                 probs = {k: prob if k == label else other for k in LABELS}
                 decisions.append(ArticleDecision(idx, label, probs, prob))
-            return DecisionResult(
+            return DecisionExecutionResult(
                 tuple(decisions),
                 ("typesafe/jev-1.13",),
                 100,
+                0,
                 0.0001,
                 0,
                 0.01,

@@ -27,7 +27,6 @@ MAX_REQUEST_BYTES = 24000
 MAX_RESPONSE_BYTES = 131072
 MAX_IN_FLIGHT = 3
 PROBABILITY_SUM_TOLERANCE = 0.001
-DEFAULT_MIN_PROBABILITY = 0.95
 INSUFFICIENT_LABEL = "insufficient_evidence"
 
 DECISION_ERROR_CODES = frozenset(
@@ -66,15 +65,6 @@ class ArticleDecision:
     @property
     def probability(self) -> float:
         return self.probabilities[self.label]
-
-    def usable(
-        self,
-        minimum_probability: float = DEFAULT_MIN_PROBABILITY,
-        insufficient_label: str = INSUFFICIENT_LABEL,
-    ) -> bool:
-        return (
-            self.label != insufficient_label and self.probability >= minimum_probability
-        )
 
 
 @dataclass(frozen=True)
@@ -230,7 +220,6 @@ def build_decision_batches(
     max_articles: int = MAX_ARTICLES,
     max_batch_articles: int = MAX_BATCH_ARTICLES,
     max_request_bytes: int = MAX_REQUEST_BYTES,
-    provider_policy: Mapping[str, Any] | None = None,
 ) -> list[tuple[bytes, tuple[int, ...]]]:
     """Group positional questions within count and UTF-8 byte limits."""
     if len(items) > max_articles:
@@ -247,8 +236,6 @@ def build_decision_batches(
             "state": state,
             "questions": questions,
         }
-        if provider_policy is not None:
-            payload["provider"] = dict(provider_policy)
         return json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
     for index, raw_item in enumerate(items):

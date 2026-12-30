@@ -318,7 +318,6 @@ def test_jev_gateway_constants_match_contract():
     ids=lambda c: c["id"],
 )
 def test_jev_decision_protocol_response_cases(case):
-    from src.core import exploitation_decisions as decisions
     from src.core import jev_gateway
 
     raw = case["raw_json"].encode("utf-8")
@@ -330,18 +329,10 @@ def test_jev_decision_protocol_response_cases(case):
         assert gateway_result.input_tokens == case["expected_input_tokens"]
         assert gateway_result.cost == case["expected_cost"]
         assert len(gateway_result.decisions) == len(indices)
-
-        domain_result = decisions.parse_decisions(raw, indices, labels=labels)
-        assert domain_result.input_tokens == case["expected_input_tokens"]
-        assert domain_result.cost == case["expected_cost"]
     else:
         with pytest.raises(jev_gateway.DecisionError) as gateway_err:
             jev_gateway.parse_decision_batch(raw, indices, labels=labels)
         assert gateway_err.value.code == case["expected_error_code"]
-
-        with pytest.raises(decisions.DecisionError) as domain_err:
-            decisions.parse_decisions(raw, indices, labels=labels)
-        assert domain_err.value.code == case["expected_error_code"]
 
 
 def test_jev_gateway_cancels_in_flight_sibling_tasks_on_batch_error():
