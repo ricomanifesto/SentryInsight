@@ -11,32 +11,15 @@ from markdown_it import MarkdownIt
 from .article_policy import contains_virtual_event_tag
 from .heading_identity import normalize_heading_identity
 from .markdown_code import (
-    HTML_BLOCK_CLOSE_PATTERN as HTML_BLOCK_CLOSE_PATTERN,
-    HTML_BLOCK_OPEN_PATTERN as HTML_BLOCK_OPEN_PATTERN,
-    LIST_ITEM_PATTERN as LIST_ITEM_PATTERN,
-    MARKDOWN_ESCAPE_PATTERN as MARKDOWN_ESCAPE_PATTERN,
     NESTED_LIST_ITEM_PATTERN,
     THEMATIC_BREAK_PATTERN,
-    VOID_HTML_TAGS as VOID_HTML_TAGS,
-    find_closing_inline_code_delimiter,
-    find_html_tag_close as find_html_tag_close,
     has_odd_backslash_escape,
     indentation_columns,
     is_fence_closer,
-    iter_html_tags as iter_html_tags,
-    list_item_content_indent as list_item_content_indent,
     normalize_markdown_escapes,
     parse_fence_opener,
     preserve_markdown_escaped_html,
-    preserve_markdown_escaped_html_in_text as preserve_markdown_escaped_html_in_text,
-    starts_html_block as starts_html_block,
-    strip_fenced_code_blocks as strip_fenced_code_blocks,
-    strip_indented_code_blocks as strip_indented_code_blocks,
-    strip_inline_code_spans as strip_inline_code_spans,
-    strip_inline_code_spans_in_text as strip_inline_code_spans_in_text,
-    strip_markdown_block_code as strip_markdown_block_code,
     strip_markdown_code,
-    update_html_block_stack as update_html_block_stack,
     visual_columns,
 )
 from .report_findings import report_findings
@@ -186,17 +169,6 @@ def sanitize_markdown_excerpt(
     return cleaned[: limit - 3].rstrip() + "..."
 
 
-def has_malformed_bold_list_item(markdown: str) -> bool:
-    """Return True for list items that are only a broken or empty bold label."""
-    return malformed_bold_list_detail(markdown) is not None
-
-
-def malformed_bold_list_reason(markdown: str) -> str | None:
-    """Return a fixed category for the first failure, never candidate text."""
-    detail = malformed_bold_list_detail(markdown)
-    return detail.reason if detail is not None else None
-
-
 def malformed_bold_list_detail(markdown: str) -> MalformedBoldListDetail | None:
     """Return the fixed category, 1-based line number and bounded excerpt of the first failure."""
     lines = markdown.splitlines()
@@ -335,80 +307,6 @@ def has_meaningful_list_suffix(suffix: str) -> bool:
     return any(character.isalnum() for character in rendered_suffix)
 
 
-def collect_list_item_text(lines: list[str], index: int, item: str) -> str:
-    item_parts = [item]
-    item_indent = indentation_columns(lines[index])
-    for continuation_line in lines[index + 1 :]:
-        stripped_continuation = continuation_line.strip()
-        if not stripped_continuation:
-            break
-
-        continuation_indent = indentation_columns(continuation_line)
-        if continuation_indent <= item_indent:
-            break
-
-        if NESTED_LIST_ITEM_PATTERN.match(continuation_line):
-            break
-
-        item_parts.append(stripped_continuation)
-
-    return " ".join(item_parts)
-
-
-def has_indented_list_continuation(lines: list[str], index: int) -> bool:
-    item_indent = indentation_columns(lines[index])
-    for continuation_line in lines[index + 1 :]:
-        if not continuation_line.strip():
-            continue
-
-        continuation_indent = indentation_columns(continuation_line)
-        if continuation_indent <= item_indent:
-            return False
-
-        return True
-
-    return False
-
-
-def find_list_label_closing_marker(markdown: str, start: int = 0) -> int | None:
-    cursor = start
-    while cursor < len(markdown):
-        if markdown[cursor] == "`" and not has_odd_backslash_escape(markdown, cursor):
-            delimiter_length = 1
-            while (
-                cursor + delimiter_length < len(markdown)
-                and markdown[cursor + delimiter_length] == "`"
-            ):
-                delimiter_length += 1
-
-            delimiter = "`" * delimiter_length
-            closing_delimiter_index = find_closing_inline_code_delimiter(
-                markdown, delimiter, cursor + delimiter_length
-            )
-            if closing_delimiter_index != -1:
-                cursor = closing_delimiter_index + delimiter_length
-                continue
-
-        if markdown.startswith(STRONG_MARKER, cursor) and not has_odd_backslash_escape(
-            markdown, cursor
-        ):
-            remaining_text = markdown[cursor + len(STRONG_MARKER) :].lstrip()
-            if has_plausible_list_label_suffix(remaining_text):
-                return cursor
-            cursor += len(STRONG_MARKER)
-            continue
-
-        cursor += 1
-
-    return None
-
-
-def has_plausible_list_label_suffix(suffix: str) -> bool:
-    if not suffix:
-        return True
-    return suffix[0] in ":;-.,()"
-
-
 def has_javascript_scheme(value: str) -> bool:
     return any(pattern.search(value) for pattern in ACTIVE_CONTENT_PATTERNS)
 
@@ -493,14 +391,8 @@ def remove_source_attribution_section(markdown: str) -> str:
     return "".join(retained_lines).rstrip() if removed_section else markdown
 
 
-def normalize_cve_id(cve_id: str) -> str:
-    return cve_id.upper()
-
-
 def find_report_cve_ids(markdown: str) -> set[str]:
-    return {
-        normalize_cve_id(match.group(0)) for match in CVE_ID_PATTERN.finditer(markdown)
-    }
+    return {match.group(0).upper() for match in CVE_ID_PATTERN.finditer(markdown)}
 
 
 def missing_expected_cve_ids(
@@ -510,7 +402,7 @@ def missing_expected_cve_ids(
         return []
 
     expected = {
-        normalize_cve_id(cve.strip())
+        cve.strip().upper()
         for cve in expected_cves
         if CVE_ID_PATTERN.fullmatch(cve.strip())
     }

@@ -118,7 +118,7 @@ def test_markdown_rejection_keeps_reason_line_and_bounded_excerpt(markdown, reas
 
 @pytest.mark.parametrize("space", ["\u00a0", "\u202f", "\u3000"])
 def test_non_ascii_space_before_a_bold_label_does_not_change_the_result(space):
-    from src.core.report_validation import malformed_bold_list_reason
+    from src.core.report_validation import malformed_bold_list_detail
 
     for label, reason in (
         ("**FishMonger**: A named tool.", None),
@@ -127,8 +127,9 @@ def test_non_ascii_space_before_a_bold_label_does_not_change_the_result(space):
         ("** **:", "invalid_bold_label"),
         ("**FishMonger**", "missing_bold_label_description"),
     ):
-        assert malformed_bold_list_reason(f"- {label}") == reason
-        assert malformed_bold_list_reason(f"- {space}{label}") == reason
+        for item in (f"- {label}", f"- {space}{label}"):
+            detail = malformed_bold_list_detail(item)
+            assert (detail.reason if detail else None) == reason
 
 
 def test_markdown_excerpt_is_capped_and_single_line_in_diagnostics():
