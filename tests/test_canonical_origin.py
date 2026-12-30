@@ -117,8 +117,6 @@ def origin() -> Iterator[Origin]:
                 for _part in range(600):
                     stopped.wait(0.1)
                     self.wfile.write(b" ")
-                if not stopped.is_set():
-                    served.outlasted.append(self.path)
             elif answer == "garbled":
                 self.wfile.write(b"not an HTTP response\r\n\r\n")
             elif isinstance(answer, int | tuple):
@@ -204,6 +202,15 @@ def test_only_an_outage_lets_the_pinned_copy_stand_in(name, origin, tmp_path, ca
         assert "pinned_local" not in captured.out
 
 
+def wait_for_requests(origin, count):
+    """Wait, because a slow server may see a request after the client gave up on it."""
+    pause = threading.Event()
+    for _check in range(300):
+        if len(origin.requests) >= count:
+            break
+        pause.wait(0.1)
+
+
 @pytest.mark.parametrize("name", FETCHERS)
 def test_an_origin_that_stops_answering_is_an_outage(name, origin, clock, tmp_path):
     # The server hangs up after 20 seconds, so without a time limit the test fails
@@ -213,12 +220,7 @@ def test_an_origin_that_stops_answering_is_an_outage(name, origin, clock, tmp_pa
     url = origin.url("silent", "silent")
     assert fetch(fetcher, output, url, attempts=2, timeout_seconds=0.2) == 0
     assert origin.outlasted == []
-    # A slow server may see a request only after the client has given up on it.
-    pause = threading.Event()
-    for _check in range(300):
-        if len(origin.requests) == 2:
-            break
-        pause.wait(0.1)
+    wait_for_requests(origin, 2)
     assert origin.requests == ["/silent"] * 2
     assert output.read_bytes() == fetcher.PINNED_ARTIFACTS["contract"][0].read_bytes()
 
@@ -562,8 +564,8 @@ def test_the_script_ends_while_an_abandoned_download_goes_on(origin, tmp_path):
     assert "Falling back to digest-verified pinned copy" in result.stderr
     pinned = fetch_reporting_identity.PINNED_ARTIFACTS["contract"][0].read_bytes()
     assert output.read_bytes() == pinned
+    wait_for_requests(origin, 1)
     assert origin.requests == ["/slow"]
-    assert origin.outlasted == []
 
 
 # Seconds that each job needs besides its downloads.

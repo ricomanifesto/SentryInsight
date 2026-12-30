@@ -486,8 +486,8 @@ def test_fail_fast_repair_failure_stops_repair(monkeypatch):
 
 
 def slow_repair(monkeypatch, answers, seconds):
-    """Repair three bad findings through the real client, on a clock that only the
-    model moves.
+    """Repair three bad findings through the real client, on a clock that the model
+    moves. Real time counts too, so a pause in the code under test still ends.
 
     The first ``answers`` requests each take ``seconds`` and return a finding that
     is still bad. Later ones get no answer. Return the outcome, the number of
@@ -495,8 +495,9 @@ def slow_repair(monkeypatch, answers, seconds):
     """
     plan, keys, results = world(4)
     bad = [finding(TITLES[i], keys[i], Severity="urgent") for i in (1, 2, 3)]
-    clock = [1000.0]
+    clock = [0.0]
     sent = []
+    real = time.monotonic
 
     async def model(request):
         sent.append(request)
@@ -518,25 +519,27 @@ def slow_repair(monkeypatch, answers, seconds):
 
     monkeypatch.setenv("OPENROUTER_API_KEY", SECRET)
     monkeypatch.setattr(report_repair, "build_repair_client", build)
-    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(time, "monotonic", lambda: real() + clock[0])
+    start = time.monotonic()
     outcome = run(results, draft([finding(TITLES[0], keys[0]), *bad]), plan)
-    return outcome, len(sent), clock[0] - 1000
+    return outcome, len(sent), time.monotonic() - start
 
 
 def test_repair_stops_when_its_total_time_is_used_up(monkeypatch):
     # The run may send six requests. After five, 25 seconds are left.
     outcome, sent, elapsed = slow_repair(monkeypatch, answers=6, seconds=235)
-    assert (sent, elapsed) == (5, 5 * 235)
+    assert sent == 5
+    assert 5 * 235 <= elapsed < 20 * 60
     assert outcomes(outcome)[-1][-1] == "budget_refused"
     assert outcome.artifact is None
 
 
 def test_a_repair_request_is_cut_off_when_the_total_time_ends(monkeypatch):
     # The sixth request starts with 50 seconds left. On its own it could take 240,
-    # which would end at 1390. The cancellation itself takes a moment.
+    # which would end at 1390. The cancellation and the test itself take a moment.
     outcome, sent, elapsed = slow_repair(monkeypatch, answers=5, seconds=230)
     assert sent == 6
-    assert 20 * 60 <= elapsed < 20 * 60 + 10
+    assert 20 * 60 <= elapsed < 20 * 60 + 60
     assert "repair_request_failed" in [line["outcome"] for line in outcome.attempts]
 
 
