@@ -100,7 +100,6 @@ def test_rejects_unknown_top_level_keys(dead_key, dead_value):
 
     errors = validate_config_contract(config)
 
-    assert errors
     assert any(dead_key in error for error in errors)
 
 
@@ -113,7 +112,6 @@ def test_rejects_unknown_rss_keys():
 
     errors = validate_config_contract(config)
 
-    assert errors
     assert any("unknown_rss_key" in error for error in errors)
 
 
@@ -129,7 +127,6 @@ def test_rejects_unknown_analysis_keys(dead_key, dead_value):
 
     errors = validate_config_contract(config)
 
-    assert errors
     assert any(dead_key in error for error in errors)
 
 
@@ -139,13 +136,11 @@ def test_rejects_unknown_triage_keys():
 
     errors = validate_config_contract(config)
 
-    assert errors
     assert any("unknown_triage_key" in error for error in errors)
 
 
 def test_rejects_missing_required_keys_and_non_mapping_sections():
     missing_errors = validate_config_contract({})
-    assert missing_errors
     assert any("feed_url" in error for error in missing_errors)
     assert any("output_path" in error for error in missing_errors)
     assert any("analysis" in error for error in missing_errors)

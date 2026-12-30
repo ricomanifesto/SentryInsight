@@ -131,11 +131,6 @@ def _article(
     return item
 
 
-# ---------------------------------------------------------------------------
-# Compositional Co-Mention Rescue in Jev Triage
-# ---------------------------------------------------------------------------
-
-
 def test_compositional_cve_rescue_is_order_independent():
     drop_a = _article(
         1,
@@ -394,11 +389,6 @@ def test_rescue_receipt_stays_content_free_and_validates_strictly(
         triage.validate_receipt(bad_partial)
 
 
-# ---------------------------------------------------------------------------
-# Corroboration vs. Echo vs. Conflicting Source-Stance Classifier
-# ---------------------------------------------------------------------------
-
-
 def test_four_blog_echo_cluster_classifies_as_single_or_echo_source():
     cve = "CVE-2026-52001"
     blogs = [
@@ -580,11 +570,6 @@ def test_conflicting_unconfirmed_stance_is_detected():
     )
 
 
-# ---------------------------------------------------------------------------
-# Additive Report Rendering & Byte-Parity Safety
-# ---------------------------------------------------------------------------
-
-
 def _sample_artifact() -> ReportArtifact:
     finding = Finding(
         title="BeaconSync Authentication Bypass",
@@ -753,11 +738,6 @@ def test_report_rendering_when_stances_omitted_and_renders_conflicts():
     assert "shared upstream advisory" in echo_html
 
 
-# ---------------------------------------------------------------------------
-# End-to-End Parity Against the 40-Item Offline Evaluation Snapshot
-# ---------------------------------------------------------------------------
-
-
 def test_production_modules_match_offline_eval_snapshot():
     snapshot = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
     raw_articles = snapshot["articles"]
@@ -808,11 +788,6 @@ def test_production_modules_match_offline_eval_snapshot():
     assert rev_outcome.receipt["rescued_co_mention_count"] == 2
     assert rev_outcome.receipt["rescued_by_cve_count"] == 1
     assert rev_outcome.receipt["rescued_by_entity_count"] == 1
-
-
-# ---------------------------------------------------------------------------
-# Regression Tests: Legacy Receipts, URI Safety, Stance Precision & Echo Hardening
-# ---------------------------------------------------------------------------
 
 
 def test_legacy_five_key_prepatch_receipt_validates_and_folds():

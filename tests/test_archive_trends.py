@@ -25,8 +25,6 @@ PUBLIC_ROOT = "https://sentryinsight.ricomanifesto.com/"
 def _artifact(
     report_date: date,
     cve_groups: list[list[str]],
-    *,
-    hour: int = 18,
 ) -> ReportArtifact:
     findings = tuple(
         Finding(
@@ -43,7 +41,7 @@ def _artifact(
         report_date.year,
         report_date.month,
         report_date.day,
-        hour,
+        18,
         0,
         0,
         tzinfo=timezone.utc,

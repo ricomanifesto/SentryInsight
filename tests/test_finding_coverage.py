@@ -125,37 +125,32 @@ def test_prompt_names_required_cves_and_their_original_reporting_keys(advisory):
     assert "Coverage does not establish active exploitation" in prompt
 
 
-@pytest.mark.parametrize("advisory", [False])
 @pytest.mark.parametrize(
     "background",
     [
         f"For background, {B} was exploited in an earlier campaign.",
     ],
 )
-def test_prompt_inventory_excludes_background_but_keeps_its_evidence(
-    advisory, background
-):
+def test_prompt_inventory_excludes_background_but_keeps_its_evidence(background):
     article = source(f"Attackers are exploiting {A}.\n\n{background}", "primary")
     article["cves"] = [A, B]
-    prompt, contract = required_coverage([article], advisory=advisory)
+    prompt, contract = required_coverage([article], advisory=False)
     assert [row["cve"] for row in contract] == [A]
     assert background in prompt
 
 
-@pytest.mark.parametrize("advisory", [False])
-def test_negated_exploitation_does_not_manufacture_a_required_finding(advisory):
+def test_negated_exploitation_does_not_manufacture_a_required_finding():
     article = source(f"There is no evidence of exploitation of {A}.", "negative")
     article["cves"] = [A]
-    prompt, contract = required_coverage([article], advisory=advisory)
+    prompt, contract = required_coverage([article], advisory=False)
     assert contract == []
     assert article["content"] in prompt
 
 
-@pytest.mark.parametrize("advisory", [False])
-def test_extra_reporting_is_one_cve_obligation_with_both_source_keys(advisory):
+def test_extra_reporting_is_one_cve_obligation_with_both_source_keys():
     first = source(f"Attackers are exploiting {A}.", "first")
     second = source(f"New observations confirm exploitation of {A}.", "second")
-    prompt, contract = required_coverage([second, first], advisory=advisory)
+    prompt, contract = required_coverage([second, first], advisory=False)
     assert contract == [
         {
             "cve": A,
@@ -165,12 +160,9 @@ def test_extra_reporting_is_one_cve_obligation_with_both_source_keys(advisory):
     assert "additional articles belong in that finding's Reporting field" in prompt
 
 
-@pytest.mark.parametrize("advisory", [False])
-def test_joint_chain_lists_every_required_identity_without_forcing_separate_findings(
-    advisory,
-):
+def test_joint_chain_lists_every_required_identity_without_forcing_separate_findings():
     article = source(f"Attackers exploit {A} and {B} together as one chain.", "chain")
-    prompt, contract = required_coverage([article], advisory=advisory)
+    prompt, contract = required_coverage([article], advisory=False)
     assert contract == [
         {"cve": cve, "reporting_keys": [reporting_key(article["link"])]}
         for cve in [A, B]

@@ -60,10 +60,9 @@ def promotion(marker="[Virtual Event]"):
     }
 
 
-@pytest.mark.parametrize("marker", MARKERS[:1])
 @pytest.mark.parametrize("field", ("title", "summary", "content", "source"))
-def test_feed_excludes_entire_virtual_event_record(monkeypatch, marker, field):
-    tagged = news_article() | {field: f"{marker} Register now"}
+def test_feed_excludes_entire_virtual_event_record(monkeypatch, field):
+    tagged = news_article() | {field: "[Virtual Event] Register now"}
     if field == "content":
         tagged[field] = [{"type": "text/html", "value": tagged[field]}]
     if field == "source":
@@ -127,13 +126,12 @@ def test_retained_feed_content_keeps_default_sanitization_and_url_resolution():
     assert 'href="https://example.test/story"' in result[0]["content"][0]["value"]
 
 
-@pytest.mark.parametrize("marker", MARKERS[:1])
-def test_virtual_event_is_excluded_before_full_content_fetch(monkeypatch, marker):
+def test_virtual_event_is_excluded_before_full_content_fetch(monkeypatch):
     http_client = Mock(side_effect=AssertionError("must not fetch tagged articles"))
     monkeypatch.setattr(fetch_module.httpx, "AsyncClient", http_client)
     client = SentryDigestFeedClient("https://example.test/feed.xml")
     clean = news_article()
-    articles = [promotion(marker), clean]
+    articles = [promotion("[Virtual Event]"), clean]
     original = deepcopy(articles)
 
     result = asyncio.run(client.enrich_article_content(articles))

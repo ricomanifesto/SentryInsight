@@ -545,14 +545,11 @@ def test_advisory_policy_v3_admits_version_collection_and_empty_list_and_preserv
     assert validate_review_packet(advisory_plan.packet) == advisory_plan.packet
 
 
-@pytest.mark.parametrize(
-    "content",
-    [
+def test_advisory_policy_still_rejects_hard_source_failures():
+    content = (
         "Affected versions: Gateway 7\n\n"
-        "Affected versions: users of Gateway 7 are not affected",
-    ],
-)
-def test_advisory_policy_still_rejects_hard_source_failures(content):
+        "Affected versions: users of Gateway 7 are not affected"
+    )
     plan = prepare_source_review(
         [source(content, "bad"), source("An advisory.", "ok")], advisory=True
     )

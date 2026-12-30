@@ -15,7 +15,6 @@ LABEL_FOR = {
     triage.ACCEPTED_RELEVANT: (triage.RELEVANT, 0.99),
     triage.ACCEPTED_IRRELEVANT: (triage.NOT_EXPLOITATION, 0.99),
     triage.UNCERTAIN_KEPT: (triage.NOT_EXPLOITATION, 0.6),
-    triage.INSUFFICIENT_KEPT: (triage.INSUFFICIENT, 0.9),
 }
 
 

@@ -33,9 +33,8 @@ def _emitted(site: str) -> str:
     return origins[origins["emitted"]]
 
 
-def _with_state(tmp_path, publication: dict, emitted: str) -> Path:
+def _with_emission(tmp_path, emitted: str) -> Path:
     config = json.loads(json.dumps(SITE_CONFIG))
-    config["publication"] = publication
     for origins in config["origins"].values():
         origins["emitted"] = emitted
     path = tmp_path / "site.json"
@@ -141,12 +140,9 @@ def test_report_metadata_and_site_urls_come_from_the_emitted_origins():
     assert reviewed_report.DIGEST_ARCHIVE_ROOT == f"{_emitted('SentryDigest')}archive/"
 
 
-@pytest.mark.parametrize("publication", LEGAL_STATES[:1])
 @pytest.mark.parametrize("emitted", ["legacy", "production"])
-def test_every_legal_state_and_emission_keeps_historical_reports_valid(
-    tmp_path, publication, emitted
-):
-    config_path = _with_state(tmp_path, publication, emitted)
+def test_every_emission_keeps_historical_reports_valid(tmp_path, emitted):
+    config_path = _with_emission(tmp_path, emitted)
     observed = _under_config(
         config_path,
         """
