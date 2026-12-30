@@ -47,7 +47,7 @@ export async function startFakeExecution({ token, bindings }) {
   const served = new Set(bindings);
   const jobs = new Map(); // job key -> job
   const operations = new Map(); // operation id -> job key
-  const counters = { submits: 0, jobsCreated: 0, receiptReads: 0, partReads: 0, rebuilt: 0 };
+  const counters = { submits: 0, jobsCreated: 0, rebuilt: 0 };
   const received = new Map(); // snapshot sha256 -> bytes, kept apart from the mapping
   const plan = { holdSubmitMs: [], dropSubmitResponses: 0, submitStatus: [] };
 
@@ -104,7 +104,6 @@ export async function startFakeExecution({ token, bindings }) {
     }
     const status = /^\/executions\/([0-9a-f]{64})$/.exec(url.pathname);
     if (request.method === "GET" && status) {
-      counters.receiptReads += 1;
       // A lost mapping is rebuilt from the identities the caller sends, never
       // by creating a job.
       const snapshotSha = request.headers["x-snapshot-sha256"];
@@ -139,7 +138,6 @@ export async function startFakeExecution({ token, bindings }) {
     }
     const part = /^\/executions\/([0-9a-f]{64})\/artifact\/(.+)$/.exec(url.pathname);
     if (request.method === "GET" && part) {
-      counters.partReads += 1;
       const key = operations.get(part[1]);
       const path = part[2].split("/").map(decodeURIComponent).join("/");
       const job = key ? jobs.get(key) : null;

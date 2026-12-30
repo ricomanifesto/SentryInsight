@@ -79,7 +79,6 @@ function validateArticle(record, limits) {
   }
   if (source !== undefined && source.length > limits.sourceChars) throw new RequestRefused("article_invalid");
   if (canonicalRecordLength(record) > limits.recordBytes) throw new RequestRefused("article_too_large");
-  return record;
 }
 
 // The product labels a record 'feed' (the feed's own text) or 'article' (the

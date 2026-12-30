@@ -107,8 +107,7 @@ test("the runner dispatches only the configured names, refuses the defaults and 
   } finally {
     const engine = (await run("/usr/bin/pgrep", ["-P", String(child.pid)]).catch(() => ({ stdout: "" }))).stdout.split(/\s+/).filter(Boolean);
     child.kill("SIGTERM");
-    const stopped = await exited;
-    console.log(JSON.stringify({ runner_stop: stopped, engine_children: engine.length }));
+    await exited;
     assert.ok(engine.length > 0, "the engine ran as the runner's child");
     for (const pid of engine) assert.equal(await alive(pid), false, `engine child ${pid} is gone`);
     await assert.rejects(fetch(ready.url), "the Worker listener is closed");

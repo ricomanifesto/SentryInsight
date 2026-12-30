@@ -33,13 +33,12 @@ async function client() {
   if (!base || !tokenFile) fail("set REPORT_CONTROL_URL and REPORT_CONTROL_TOKEN_FILE");
   const token = (await readFile(tokenFile, "utf8")).trim();
   return async (method, route, body) => {
-    const response = await fetch(`${base.replace(/\/$/, "")}${route}`, {
+    return fetch(`${base.replace(/\/$/, "")}${route}`, {
       method,
       headers: { authorization: `Bearer ${token}` },
       body,
       signal: AbortSignal.timeout(60_000),
     });
-    return response;
   };
 }
 

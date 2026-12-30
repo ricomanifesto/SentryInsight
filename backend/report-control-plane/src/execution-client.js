@@ -3,8 +3,8 @@
 // fixed tokens, never upstream text.
 
 import { LIMITS } from "./config.js";
-import { HEX64, ID_TOKEN, REASON } from "./identity.js";
-import { JsonRefused, decodeStrictJson } from "./strict-json.js";
+import { ID_TOKEN, REASON } from "./identity.js";
+import { decodeStrictJson } from "./strict-json.js";
 import { TooLarge, readBounded } from "./util.js";
 
 function headers(settings, extra = {}) {
@@ -12,12 +12,7 @@ function headers(settings, extra = {}) {
 }
 
 async function boundedJson(response, limit) {
-  try {
-    return decodeStrictJson(await readBounded(response.body, limit));
-  } catch (error) {
-    if (error instanceof JsonRefused || error instanceof TooLarge) return undefined;
-    throw error;
-  }
+  return decodeStrictJson(await readBounded(response.body, limit));
 }
 
 function terminal(status, body) {
@@ -114,8 +109,4 @@ export async function fetchPart(env, settings, operationId, path, expectedBytes)
     if (error instanceof TooLarge) return { kind: "oversized" };
     return { kind: "transient" };
   }
-}
-
-export function validOperationId(value) {
-  return typeof value === "string" && HEX64.test(value);
 }

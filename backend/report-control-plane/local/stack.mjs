@@ -6,7 +6,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { QUEUES, queueNames } from "../src/config.js";
+import { queueNames } from "../src/config.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_ROOT = path.resolve(here, "..");
@@ -14,9 +14,6 @@ const SOURCE = path.join(PACKAGE_ROOT, "src");
 const MIGRATIONS = path.join(PACKAGE_ROOT, "migrations");
 
 export const BINDINGS = { db: "PRODUCT_DB", artifacts: "ARTIFACTS", queue: "ADMISSIONS" };
-// The default queue names, kept here for existing callers; the effective
-// names always come from queueNames over the variables.
-export { QUEUES };
 export const DATABASE_ID = "report-control-plane";
 export const COMPATIBILITY_DATE = "2025-06-01";
 

@@ -25,13 +25,9 @@ const latest = async () => byId((await env.exportAll()).records);
 const tables = ["operations", "snapshots", "article_revisions", "operation_articles", "artifacts", "publications", "targets", "events", "identity_conflicts"];
 const census = async () => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, (await env.one(`SELECT count(*) AS n FROM ${t}`)).n])));
 
-function withKind(n, content, kind) {
-  return { ...article(n, content), ...(kind === undefined ? {} : { content_kind: kind }) };
-}
-
 test("the MVP sequence: admit, retain, execute, verify, read back, publish, replay, revise", async () => {
-  const fullText = withKind(9001, "Full article text about CVE-2026-0001.", "article");
-  const excerpt = withKind(9002, "A short feed excerpt.", "feed");
+  const fullText = { ...article(9001, "Full article text about CVE-2026-0001."), content_kind: "article" };
+  const excerpt = { ...article(9002, "A short feed excerpt."), content_kind: "feed" };
   const body = admission("mvp-1", [fullText, excerpt]);
 
   // Admit and retain: the snapshot bytes are in R2 under their own digest.

@@ -16,7 +16,7 @@
 import { putImmutable, recordConflict, SnapshotConflict } from "./admission.js";
 import { PROJECTION_LIMITS, SCHEMAS } from "./config.js";
 import { checkArtifact, manifestBytes, Rejected } from "./completion.js";
-import { event, isConstraintError, now, operation, rowsChanged } from "./db.js";
+import { event, isConstraintError, now, operation } from "./db.js";
 import { fault } from "./faults.js";
 import { HEX64, ID_TOKEN, REASON, SOURCE_REVISION, TOKEN, artifactDigest, operationId as deriveOperationId, observedPublicationId } from "./identity.js";
 import { RequestRefused, parseAdmission, validPublishedAt } from "./request.js";
@@ -189,21 +189,19 @@ const sameRun = (existing, facts) => existing.origin === "project" && existing.f
 
 // Attach every recorded deployment observation of a projected run's commit.
 async function attachObservations(db, op) {
-  if (op.state !== "completed" || op.run_id === null) return 0;
+  if (op.state !== "completed" || op.run_id === null) return;
   const { results } = await db
     .prepare("SELECT * FROM publication_observations WHERE pipeline = ? AND source_commit = ? ORDER BY target")
     .bind(op.pipeline, op.run_id)
     .all();
-  let attached = 0;
-  for (const observation of results) attached += await recordPublication(db, op, observation);
-  return attached;
+  for (const observation of results) await recordPublication(db, op, observation);
 }
 
 async function recordPublication(db, op, observation) {
   const id = await observedPublicationId(observation.target, op.operation_id);
   const at = now();
   const receipt = JSON.stringify({ authority: "observed", observed_at: observation.observed_at, source_commit: observation.source_commit });
-  const [inserted] = await db.batch([
+  await db.batch([
     db
       .prepare(
         `INSERT INTO publications (publication_id, target, artifact_sha256, operation_id, candidate_seq, state, receipt, created_at, updated_at, authority)
@@ -217,7 +215,6 @@ async function recordPublication(db, op, observation) {
       )
       .bind(op.operation_id, id, JSON.stringify({ target: observation.target }), at),
   ]);
-  return rowsChanged(inserted);
 }
 
 // The stored (executed, exclusion) pair for one source.

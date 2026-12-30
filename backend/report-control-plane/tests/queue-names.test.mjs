@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { ConfigInvalid, QUEUES, queueNames, settings } from "../src/config.js";
-import { BINDINGS, QUEUES as STACK_QUEUES, PACKAGE_ROOT, workerOptions } from "../local/stack.mjs";
+import { BINDINGS, PACKAGE_ROOT, workerOptions } from "../local/stack.mjs";
 
 const NAMES = { admissions: "review-admission-jobs", dead: "review-admission-jobs-dead" };
 const named = (names) => ({ ADMISSIONS_QUEUE_NAME: names.admissions, DEAD_LETTER_QUEUE_NAME: names.dead });
@@ -23,7 +23,6 @@ test("Q1 absent variables give the unchanged defaults, through the resolver and 
   assert.deepEqual({ ...queueNames({}) }, { ...QUEUES });
   assert.deepEqual({ ...settings(BASE).queues }, { ...QUEUES });
   assert.deepEqual({ ...settings({ ...BASE, ...named(NAMES) }).queues }, NAMES);
-  assert.equal(STACK_QUEUES, QUEUES, "the stack's default export is the same object");
 });
 
 test("Q2 well-formed names are accepted at the grammar's edges", () => {

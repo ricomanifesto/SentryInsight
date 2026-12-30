@@ -3,8 +3,8 @@
 // sequence that must increase). Outcomes are fixed kinds.
 
 import { HEX64, ID_TOKEN } from "./identity.js";
-import { JsonRefused, decodeStrictJson } from "./strict-json.js";
-import { TooLarge, readBounded } from "./util.js";
+import { decodeStrictJson } from "./strict-json.js";
+import { readBounded } from "./util.js";
 
 const RECEIPT_BYTES = 16 * 1024;
 
@@ -26,12 +26,7 @@ function validReceipt(body, publication) {
 }
 
 async function parse(response) {
-  try {
-    return decodeStrictJson(await readBounded(response.body, RECEIPT_BYTES));
-  } catch (error) {
-    if (error instanceof JsonRefused || error instanceof TooLarge) return undefined;
-    throw error;
-  }
+  return decodeStrictJson(await readBounded(response.body, RECEIPT_BYTES));
 }
 
 function headers(settings, extra = {}) {
