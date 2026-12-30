@@ -1,13 +1,17 @@
 """Fresh generation cannot silently union contradictory finding identities."""
 
 import asyncio
+from itertools import product
 import json
 
 import pytest
 
 from src.core.finding_evidence import EvidenceError, grounding_failure_diagnostic
 from src.core.report_artifact import parse_report_artifact
-from src.core.reviewed_report import resolve_reviewed_analysis
+from src.core.reviewed_report import (
+    _validate_finding_identities,
+    resolve_reviewed_analysis,
+)
 from src.core.validation_diagnostics import validation_diagnostic
 from test_reviewed_report import prepared_result
 from test_version_references import source
@@ -72,6 +76,33 @@ def test_valid_combined_scope_can_name_one_or_all_members(advisory, heading):
             [A],
             "ids_on_following_lines",
         ),
+        (
+            f"{A} and {B}",
+            f"- **CVE IDs**: {A},\n  {B}\n",
+            [A],
+            "ids_on_following_lines",
+        ),
+        (
+            f"{A} and {B}",
+            f"- **CVE IDs**:\n  - {A}\n  - {B}\n".replace("-2026-", "\u20112026\u2011"),
+            [],
+            "unusual_hyphen",
+        ),
+        (
+            f"{A} and {B}",
+            f"- **CVE IDs**: {A}\n  - {B.replace('-', chr(0x2011))}\n",
+            [A],
+            "unusual_hyphen",
+        ),
+        (f"{A} and CVE-2026-9999", f"- **CVE IDs**: {A}, {B}\n", [A, B], "ids_only"),
+        # The check skips blank lines before a value.
+        (A, f"- **CVE IDs**:\n\n  {B}\n", [B], "ids_on_following_lines"),
+        (A, f"- **CVE IDs**:\n\n  - {B}\n", [B], "ids_on_following_lines"),
+        # The check reads a field directly below an empty one as its value.
+        (A, f"- **Notes**:\n- **CVE IDs**: {A}\n", [], "missing"),
+        # Two fragments in repeated fields are not one ID.
+        (A, "- **CVE IDs**: CVE-2026\n- **CVE IDs**: 9999\n", [], "repeated"),
+        ("PRIVATE", f"- **CVE IDs**: {A}\n- **CVE IDs**: {B}\n", [A, B], "repeated"),
         # IDs in the next field or a later paragraph are not part of this one.
         (A, f"- **CVE IDs**: {B}\n- **Notes**: {A}\n", [B], "ids_only"),
         (A, f"- **CVE IDs**: {B}\n\n{A} PRIVATE\n\n", [B], "ids_only"),
@@ -88,10 +119,66 @@ def test_mismatch_diagnostic_separates_heading_and_field(
         resolve_reviewed_analysis(result)
     diagnostic = grounding_failure_diagnostic("PRIVATE", {}, caught.value)
     assert diagnostic["code"] == "finding_cve_identity_mismatch"
-    assert diagnostic["heading_cves"] == [cve for cve in (A, B) if cve in heading]
+    assert diagnostic["heading_cves"] == [
+        cve for cve in (A, B, "CVE-2026-9999") if cve in heading
+    ]
     assert diagnostic["field_cves"] == field_cves
     assert diagnostic["cve_field_shape"] == shape
     assert "PRIVATE" not in json.dumps(diagnostic)
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Gateway flaw (CVE&#45;2026&#45;1234)", [A]),
+        (f"[Gateway flaw ({A})](https://example.test/{B})", [A, B]),
+    ],
+)
+def test_mismatch_diagnostic_lists_encoded_and_hidden_heading_ids(title, expected):
+    result = candidate(A, "none")
+    result["exploitation_report"] = result["exploitation_report"].replace(
+        f"Gateway flaw ({A})", title
+    )
+    with pytest.raises(EvidenceError) as caught:
+        resolve_reviewed_analysis(result)
+    diagnostic = grounding_failure_diagnostic("", {}, caught.value)
+    assert diagnostic["heading_cves"] == expected
+
+
+def test_field_shape_never_contradicts_the_logged_field_ids():
+    values = ["", A, f"{A}, {B}", f"{A}/5678", "none", A.replace("-", "\u2011")]
+    fields = [
+        f"{above}- **CVE IDs**:{gap}{value}{below}\n"
+        for above, gap, value, below in product(
+            ["", "- **Notes**:\n", f"- **CVE IDs**: {B}\n"],
+            ["", " ", "\n  - ", "\n\n  ", " \n\n  - "],
+            values,
+            ["", f"\n  - {B}", f"\n\n{B}", f"\n- **Notes**: {B}", "\n  - none"],
+        )
+    ]
+    seen = set()
+    for field in fields:
+        report = (
+            "## Active Exploitation Details\n\n### Gateway flaw (CVE-2026-9999)\n"
+            f"{field}- **Reporting**: source\n"
+        )
+        with pytest.raises(EvidenceError) as caught:
+            _validate_finding_identities(report)
+        shape = caught.value.cve_field_shape
+        seen.add(shape)
+        if shape in {"ids_only", "ids_with_other_text"}:
+            assert caught.value.field_cves, field
+        if shape in {"missing", "empty", "text_without_ids"}:
+            assert not caught.value.field_cves, field
+    assert len(seen) == 8
+
+
+def test_field_at_the_very_end_of_a_report_can_be_empty():
+    with pytest.raises(EvidenceError) as caught:
+        _validate_finding_identities(
+            f"## Active Exploitation Details\n\n### Gateway flaw ({A})\n- **CVE IDs**:"
+        )
+    assert caught.value.cve_field_shape == "empty"
 
 
 def test_mismatch_diagnostic_bounds_both_id_lists():

@@ -34,7 +34,7 @@ from .reporting import (
     resolve_reporting_keys,
     serialize_reporting_catalog,
 )
-from .report_findings import report_findings
+from .report_findings import FIELD, report_findings
 from .report_severity import (
     critical_first,
     has_critical_claim_without_known_severity,
@@ -204,30 +204,35 @@ def resolve_reviewed_analysis(
         )
 
 
-# The CVE IDs line, then any lines before a blank line or the next field.
-_CVE_FIELD_LINES = re.compile(
-    r"^-\s+\*\*CVE IDs\*\*:(?P<line>.*)(?P<rest>(?:\n(?!-\s+\*\*|\s*$).*)*)",
-    re.MULTILINE,
-)
+# The rest of a field's line, then any lines before a blank line or a new field.
+_FIELD_REMAINDER = re.compile(r".*(?:\n(?!-\s+\*\*|\s*$).*)*", re.MULTILINE)
 
 
 def _cve_field_shape(body: str) -> str:
-    """Name how a rejected CVE IDs field is written, for logs only."""
-    fields = list(_CVE_FIELD_LINES.finditer(body))
+    """Name how a rejected CVE IDs field is written, for logs only.
+
+    Reads the same matches as the check, so the name fits the logged field IDs.
+    """
+    fields = [match for match in FIELD.finditer(body) if match[1] == "CVE IDs"]
     if len(fields) != 1:
         return "repeated" if fields else "missing"
-    line, rest = fields[0]["line"], fields[0]["rest"]
-    if len(extract_cve_ids(UNICODE_DASH_RE.sub("-", line + rest))) > len(
-        extract_cve_ids(line + rest)
+    [field] = fields
+    value = field[2]
+    # The field grammar skips line breaks, so a value can start on a later line.
+    starts_below = "\n" in body[field.end(1) : field.start(2)]
+    remainder = _FIELD_REMAINDER.match(body, field.end(2))
+    below = remainder[0] if remainder else ""
+    if len(extract_cve_ids(UNICODE_DASH_RE.sub("-", value + below))) > len(
+        extract_cve_ids(value + below)
     ):
         return "unusual_hyphen"
-    if extract_cve_ids(rest):
+    if extract_cve_ids(below) or (starts_below and extract_cve_ids(value)):
         return "ids_on_following_lines"
-    if not line.strip():
+    if starts_below or not value:
         return "empty"
-    if not extract_cve_ids(line):
+    if not extract_cve_ids(value):
         return "text_without_ids"
-    extra = CVE_ID_PATTERN.sub("", line).strip(" ,\t\r")
+    extra = CVE_ID_PATTERN.sub("", value).strip(" ,\t")
     return "ids_with_other_text" if extra else "ids_only"
 
 
@@ -256,7 +261,9 @@ def _validate_finding_identities(report: str) -> None:
             error.source_keys = row.cited_keys
             error.finding_sha256 = row.sha256
             error.heading_cves = tuple(sorted(heading_cves))
-            error.field_cves = tuple(extract_cve_ids(" ".join(fields)))
+            error.field_cves = tuple(
+                dict.fromkeys(cve for value in fields for cve in extract_cve_ids(value))
+            )
             error.cve_field_shape = _cve_field_shape(row.body)
             raise error
 

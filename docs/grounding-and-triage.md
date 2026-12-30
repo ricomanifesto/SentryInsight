@@ -119,11 +119,14 @@ size limit. Raw candidate text, source bodies, titles, URLs and exception
 messages are excluded from those diagnostics. These fingerprints identify the
 rejected inputs but do not store a replayable source snapshot.
 
-When a heading names a CVE that its own CVE IDs field does not, the diagnostic
-also lists the heading's CVEs and the field's CVEs separately, and names how the
-field was written: `missing`, `repeated`, `empty`, `text_without_ids`,
-`unusual_hyphen`, `ids_on_following_lines`, `ids_with_other_text` or `ids_only`.
-This only explains the rejection; the check and the receipt are unchanged.
+When a heading names a CVE that its own CVE IDs field does not, or a finding
+repeats that field, the diagnostic also lists the heading's CVEs and the CVEs
+the check read from the field, and names how the field was written: `missing`,
+`repeated`, `empty`, `text_without_ids`, `unusual_hyphen`,
+`ids_on_following_lines`, `ids_with_other_text` or `ids_only`. `missing` means
+the check found no such field: it is absent, renamed, indented, written with
+another bullet, or directly below an empty field. This only explains the
+rejection; the check and the receipt are unchanged.
 
 The prompt separates the output template from source evidence and ends with a
 single-report check. Each resolvable version scope also supplies an exact
