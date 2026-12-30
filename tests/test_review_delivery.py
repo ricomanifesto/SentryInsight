@@ -1,7 +1,10 @@
 """CI exports only validated metadata and never calls last-good a new report."""
 
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -13,6 +16,15 @@ from src.core.source_review import (
     write_review_packet,
 )
 from test_version_references import source
+from test_workflow_security_contract import (
+    step,
+    uploaded_files,
+    uploads,
+    workflow,
+    would_run,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def run_state(tmp_path):
@@ -67,6 +79,53 @@ def test_package_fails_closed_for_invalid_queue_or_missing_active_plan(tmp_path,
     with pytest.raises(SourceReviewError):
         package_review(tmp_path, tmp_path / "package")
     assert not (tmp_path / "package").exists()
+
+
+def test_the_workflow_uploads_the_checked_package_and_no_private_file(tmp_path):
+    state = run_state(tmp_path)
+    write_run_outcome(state, tmp_path)
+    temp = tmp_path / "runner"
+    temp.mkdir()
+    for private in (
+        tmp_path / "raw-response.log",
+        temp / "sentryinsight-run-snapshot.json",
+        temp / "sentryinsight-paid-billing.json",
+    ):
+        private.write_text("never upload")
+    (tmp_path / "scripts").symlink_to(ROOT / "scripts")
+    uv = tmp_path / "bin/uv"
+    uv.parent.mkdir()
+    uv.write_text('#!/bin/sh\nshift 2\nexec "$PYTHON" "$@"\n')
+    uv.chmod(0o700)
+    job = workflow("generate-report")["jobs"]["generate-report"]
+    package = step(job, "Package source review metadata")
+    subprocess.run(
+        ["bash", "-e", "-c", package["run"]],
+        cwd=tmp_path,
+        env={
+            "PATH": f"{uv.parent}:{os.environ['PATH']}",
+            "PYTHON": sys.executable,
+            "RUNNER_TEMP": str(temp),
+        },
+        check=True,
+        capture_output=True,
+    )
+
+    # Of the files made here, the upload steps of the job send only the package.
+    contexts = {"runner.temp": str(temp)}
+    sent = {
+        str(path.relative_to(tmp_path))
+        for item in uploads(job)
+        for path in uploaded_files(item, contexts, tmp_path)
+    }
+    assert sent == {
+        "runner/source-review-package/outcome.json",
+        f"runner/source-review-package/{state[PLAN_KEY]['plan_id']}.json",
+    }
+    upload = step(job, "Upload source review metadata")
+    for outcome in ("success", "failure", "cancelled", "skipped"):
+        contexts[f"steps.{package['id']}.outcome"] = outcome
+        assert would_run(upload, contexts) is (outcome == "success")
 
 
 def test_failure_before_plan_produces_fixed_no_valid_plan_outcome(tmp_path):

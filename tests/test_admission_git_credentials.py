@@ -8,12 +8,31 @@ from types import SimpleNamespace
 import pytest
 
 from src.core.attempt_budget import AdmissionAttemptBudget, AttemptBudgetError
+from src.core.repair_budget import AdmissionRepairBudget, RepairBudgetError
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.parametrize("trusted", [True, False])
-def test_admission_reconstructs_only_its_scoped_git_credentials(monkeypatch, trusted):
+@pytest.mark.parametrize(
+    ("budget_type", "refusal"),
+    [
+        (AdmissionAttemptBudget, AttemptBudgetError),
+        (AdmissionRepairBudget, RepairBudgetError),
+    ],
+)
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {},
+        {"GIT_CONFIG_VALUE_0": "/other"},
+        {"GITHUB_ACTIONS": "false"},
+        {"GITHUB_REPOSITORY": ""},
+        {"GITHUB_REPOSITORY": "fixture/report.git/../../other/report"},
+    ],
+)
+def test_admission_reconstructs_only_its_scoped_git_credentials(
+    monkeypatch, budget_type, refusal, changed
+):
     calls = []
     real_run = subprocess.run
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
@@ -21,22 +40,22 @@ def test_admission_reconstructs_only_its_scoped_git_credentials(monkeypatch, tru
     monkeypatch.setenv("SENTRYINSIGHT_ADMISSION_GITHUB_TOKEN", "fixture-session-token")
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.directory")
-    monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(ROOT) if trusted else "/other")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(ROOT))
     monkeypatch.setenv("GIT_CONFIG_KEY_1", "unused-fixture-config")
     monkeypatch.setenv("GIT_CONFIG_VALUE_1", "unused-fixture-value")
     monkeypatch.setenv("OPENROUTER_API_KEY", "fixture-model-key")
     monkeypatch.setenv("PAT_GITHUB", "fixture-pat")
+    for name, value in changed.items():
+        monkeypatch.setenv(name, value)
 
     def run(*args, **kwargs):
         calls.append(kwargs)
         return SimpleNamespace(stdout=b"{}")
 
     monkeypatch.setattr(subprocess, "run", run)
-    budget = AdmissionAttemptBudget(
-        key="run:7", run_id="7", revision="a" * 40, run_attempt="1"
-    )
-    if not trusted:
-        with pytest.raises(AttemptBudgetError):
+    budget = budget_type(key="run:7", run_id="7", revision="a" * 40, run_attempt="1")
+    if changed:
+        with pytest.raises(refusal):
             budget._invoke("request-reserve", [])
         assert not calls
         return
@@ -52,11 +71,13 @@ def test_admission_reconstructs_only_its_scoped_git_credentials(monkeypatch, tru
     scheme, encoded = child["GIT_CONFIG_VALUE_1"].rsplit(" ", 1)
     assert scheme == "AUTHORIZATION: basic"
     assert base64.b64decode(encoded) == b"x-access-token:fixture-session-token"
-    assert not {
-        "OPENROUTER_API_KEY",
-        "PAT_GITHUB",
-        "SENTRYINSIGHT_ADMISSION_GITHUB_TOKEN",
-    }.intersection(child)
+    # Nothing else of the caller reaches the child, so no other credential can.
+    names = set(child)
+    assert names <= {
+        *("PATH", "HOME", "TMPDIR", "SYSTEMROOT", "GIT_CONFIG_COUNT"),
+        *("GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"),
+        *("GIT_CONFIG_KEY_1", "GIT_CONFIG_VALUE_1"),
+    }
     assert calls[0]["stderr"] == subprocess.DEVNULL
     matched = real_run(
         [

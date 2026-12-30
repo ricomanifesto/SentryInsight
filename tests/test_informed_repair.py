@@ -10,6 +10,7 @@ import asyncio
 import html
 import json
 import time
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -968,13 +969,24 @@ def test_paid_verification_disables_repair(monkeypatch):
 
 
 def test_repair_client_refuses_paid_verification(monkeypatch):
-    from src.core import model_client
+    from src.core import model_client, paid_verification
 
-    monkeypatch.setattr(model_client, "active_verification", lambda: object())
-    with pytest.raises(RepairBudgetError):
-        model_client.build_repair_client(
+    def build():
+        return model_client.build_repair_client(
             repair_budget=MemoryRepairBudget(), timeout=10.0, max_tokens=100
         )
+
+    # Everything else a repair needs is present, so only the verification stops it.
+    monkeypatch.setenv("OPENROUTER_API_KEY", SECRET)
+    monkeypatch.delenv("SENTRYINSIGHT_ATTEMPT_STORE", raising=False)
+    monkeypatch.delenv(paid_verification.FLAG, raising=False)
+    assert build().api_key == SECRET
+
+    active = Mock(unsafe=True, scope=paid_verification._scope())
+    monkeypatch.setattr(paid_verification, "_current", active)
+    monkeypatch.setenv(paid_verification.FLAG, paid_verification.PROFILE_ID)
+    with pytest.raises(RepairBudgetError, match="during paid verification"):
+        build()
 
 
 def test_repair_disabled_sends_nothing(monkeypatch):
