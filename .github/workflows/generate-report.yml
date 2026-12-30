@@ -372,8 +372,8 @@ jobs:
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --readmit "$READMIT"
 
       # A held run generates nothing, and later runs are held too, so it must not
-      # look like a run with nothing to do. This only reports the hold. Every
-      # other decision that stops a run leaves later runs free and stays green.
+      # look like an ordinary skip. This only reports the hold. Every other
+      # decision that stops a run leaves later runs free and stays green.
       - name: Fail a run held by an unresolved earlier generation
         if: steps.admission.outputs.decision == 'uncertain'
         env:
