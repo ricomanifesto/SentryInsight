@@ -45,7 +45,6 @@ from .publication_transaction import PublicationError, ensure_no_pending_publica
 
 logger = logging.getLogger(__name__)
 
-# Initialize tokenizer for token counting
 tokenizer = tiktoken.get_encoding("cl100k_base")
 
 # Observed free-route output rate is ~116 tokens/s (131k tokens ~= 19 min).
@@ -67,25 +66,6 @@ def analysis_timeout_budget(max_tokens: int) -> tuple[float, float]:
     return request_timeout, total_timeout
 
 
-def filter_exploitation_articles(
-    articles: List[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
-    """
-    Filter articles to only include those with exploitation-related content
-
-    Args:
-        articles: List of article dictionaries
-
-    Returns:
-        Filtered list of articles with exploitation content
-    """
-    logger.info(f"Filtering {len(articles)} articles for exploitation content")
-
-    # Pass all articles to the AI for analysis
-    # This gives the AI more context to work with
-    return articles
-
-
 async def analyze_exploitation(
     articles: List[Dict[str, Any]],
     config: Dict[str, Any],
@@ -98,13 +78,6 @@ async def analyze_exploitation(
 ) -> Dict[str, Any]:
     """
     Analyze exploitation-related articles
-
-    Args:
-        articles: List of article dictionaries with exploitation content
-        config: Configuration dictionary
-
-    Returns:
-        Exploitation analysis report
     """
     with derivation_scope():
         return await _analyze_exploitation(
@@ -130,7 +103,6 @@ async def _analyze_exploitation(
 ) -> Dict[str, Any]:
     logger.info(f"Analyzing exploitation in {len(articles)} articles")
 
-    # Initialize the AI model through OpenCode.
     model_name = resolve_model(config)
     analysis_config = config.get("analysis", {})
     verification = active_verification()
@@ -204,8 +176,6 @@ async def _analyze_exploitation(
         }
 
     all_cves = set()
-    all_systems = set()
-    all_attack_vectors = set()
 
     for article in articles:
         article_summary = format_article_summary(article)
@@ -213,12 +183,6 @@ async def _analyze_exploitation(
         # Extract expected CVEs only when prompt text ties them to exploit activity.
         for cve in collect_exploitation_relevant_prompt_cves(article_summary):
             all_cves.add(cve)
-        if "affected_systems" in article:
-            for system in article.get("affected_systems", []):
-                all_systems.add(system)
-        if "attack_vectors" in article:
-            for vector in article.get("attack_vectors", []):
-                all_attack_vectors.add(vector)
 
     resolved_prior_coverage = (
         prior_coverage
@@ -244,7 +208,6 @@ async def _analyze_exploitation(
         exploitation_signals=resolved_signals,
     )
 
-    # Estimate token count for logging
     estimated_tokens = len(tokenizer.encode(prompt))
     logger.info(f"Estimated token count for analysis prompt: {estimated_tokens}")
 
@@ -260,7 +223,6 @@ async def _analyze_exploitation(
             "date": datetime.now(timezone.utc).date().isoformat(),
         }
 
-    # Call the AI model
     client = None
     request_timeout, total_timeout = analysis_timeout_budget(max_tokens)
     is_free_route = (
@@ -328,7 +290,7 @@ async def _analyze_exploitation(
         error_class, error_detail = classify_analysis_error(e)
         return {
             **review_metadata,
-            "exploitation_report": f"# Error Generating Exploitation Report\n\nAn error occurred during analysis: {str(e)}\n\n## Partial Data\n\nCVEs identified: {', '.join(all_cves) if all_cves else 'None'}\n\nAffected systems: {', '.join(all_systems) if all_systems else 'None'}",
+            "exploitation_report": f"# Error Generating Exploitation Report\n\nAn error occurred during analysis: {str(e)}\n\n## Partial Data\n\nCVEs identified: {', '.join(all_cves) if all_cves else 'None'}\n\nAffected systems: None",
             "request_metadata": getattr(client, "last_request", None),
             "date": datetime.now(timezone.utc).date().isoformat(),
             "error": str(e),

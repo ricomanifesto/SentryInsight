@@ -180,7 +180,7 @@ def test_invalid_host_protocol_cannot_fall_back_to_free_text(protocol, tmp_path)
         )
     )
     assert result["status"] == "failed"
-    assert result["report_validation_errors"] == ["Missing version reference protocol"]
+    assert result["failure"]["codes"] == ["invalid_version_reference_protocol"]
     assert [path.name for path in tmp_path.iterdir()] == [".sentryinsight-review"]
 
 

@@ -252,9 +252,7 @@ def test_workflow_rechecks_virtual_event_in_mocked_feed_results(monkeypatch, nod
         enrich.assert_awaited_once_with([clean])
 
 
-def test_workflow_excludes_virtual_event_before_filter_and_fingerprint(
-    monkeypatch, tmp_path
-):
+def test_workflow_excludes_virtual_event_before_filter_and_fingerprint(tmp_path):
     workflow = import_workflow_with_stubs()
     clean = news_article()
     from src.core.source_review import prepare_source_review, digest
@@ -266,8 +264,6 @@ def test_workflow_excludes_virtual_event_before_filter_and_fingerprint(
         }
     )
     (tmp_path / ".sentryinsight-articles-fingerprint").write_text(fingerprint + "\n")
-    relevance_filter = Mock(side_effect=lambda articles: articles)
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", relevance_filter)
     state = {
         "articles": [promotion(), clean],
         "config": {"output_path": str(tmp_path / "index.md")},
@@ -276,7 +272,6 @@ def test_workflow_excludes_virtual_event_before_filter_and_fingerprint(
 
     result = asyncio.run(workflow.filter_articles(state))
 
-    relevance_filter.assert_called_once_with([clean])
     assert result["articles"] == result["filtered_articles"] == [clean]
     assert result["articles_fingerprint"] == fingerprint
     assert result["status"] == "completed_unchanged"
@@ -432,7 +427,7 @@ def test_generate_report_rejects_virtual_event_before_normalization(
     result = asyncio.run(workflow.generate_report(reviewed_state(state)))
 
     assert result["status"] == "failed"
-    assert any("Virtual Event" in error for error in result["report_validation_errors"])
+    assert result["failure"]["codes"] == ["virtual_event_promotion"]
     assert output_path.read_text() == "Last valid report"
     assert sorted(path.name for path in tmp_path.iterdir()) == [
         ".sentryinsight-review",

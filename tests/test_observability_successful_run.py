@@ -92,7 +92,6 @@ def test_successful_shadow_run_exports_attributes_and_no_content(
             enrich_article_content=AsyncMock(side_effect=lambda items: items),
         ),
     )
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     monkeypatch.setattr(triage, "_default_client", lambda _settings: ShadowClient())
     monkeypatch.setenv(triage.RECEIPT_ENV_PATH, str(tmp_path / "triage.json"))
     client = AsyncMock()

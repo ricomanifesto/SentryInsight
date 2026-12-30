@@ -83,7 +83,6 @@ def _replay(tmp_path, monkeypatch, findings: int) -> dict[str, int]:
     analyze, workflow = importlib.reload(analyze), importlib.reload(workflow)
     articles = [_article(index) for index in range(findings)]
     report = _report(articles)
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     client = AsyncMock()
     client.generate.return_value = report
     real_analyze = workflow.analyze_exploitation

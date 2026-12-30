@@ -190,9 +190,8 @@ and fails closed (`ExploitationSignalsError` / `ValueError`) on unsafe URLs,
 response truncation (`MAX_DIGEST_BUNDLE_BYTES`), virtual-event markers, invalid
 URL hashes/fragments, or schema violations.
 
-Matching articles receive bounded `exploitation_signals` metadata without
-mutating immutable `ReportingSource.content` bodies or hashes, and eligible
-CVEs with matching signals include a `BEGIN EXPLOITATION SIGNALS CONTEXT` ...
+Signals leave the immutable `ReportingSource.content` bodies and hashes
+unchanged, and eligible CVEs with matching signals include a `BEGIN EXPLOITATION SIGNALS CONTEXT` ...
 `END EXPLOITATION SIGNALS CONTEXT` block in the analysis prompt (omitted
 entirely when no eligible CVE matches). In `assess_exploitation` and
 `validate_finding_evidence`, a CVE with an attested `going_wild` or

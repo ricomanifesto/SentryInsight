@@ -258,7 +258,6 @@ def test_transient_and_output_ceiling_keep_shared_request_cap_and_last_good(
         monkeypatch.setenv("SENTRYINSIGHT_FALLBACK_MODEL", fallback)
     monkeypatch.setattr(model_client, "OpenRouterClient", mock_transport)
     monkeypatch.setattr(analyze, "build_model_client", model_client.build_model_client)
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
 
     async def run_pipeline():
         preflight = await workflow.filter_articles(state)

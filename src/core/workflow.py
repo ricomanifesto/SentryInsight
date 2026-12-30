@@ -2,7 +2,6 @@ from typing import Any, Dict, Mapping, NotRequired, TypedDict, cast
 from langgraph.graph import START, END, StateGraph
 import logfire
 import logging
-import asyncio
 import json
 import shutil
 import tempfile
@@ -10,11 +9,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..services.fetch import SentryDigestFeedClient
-from .analyze import filter_exploitation_articles, analyze_exploitation
+from .analyze import analyze_exploitation
 from .article_policy import (
     exclude_virtual_event_promotions,
 )
-from .exploitation_signals import enrich_articles_with_exploitation_signals
 from .exploitation_triage import TriageConfigError, resolve_settings, run_triage
 from .paid_verification import initialize_verification, active_verification
 from .prior_coverage import (
@@ -89,7 +87,6 @@ class WorkflowFailure(TypedDict):
     field: NotRequired[str | None]
 
 
-# Define the state type
 class ExploitationAnalysisState(TypedDict):
     articles: list
     filtered_articles: list
@@ -97,12 +94,10 @@ class ExploitationAnalysisState(TypedDict):
     config: Dict[str, Any]
     status: str
     report_path: NotRequired[str]
-    report_validation_errors: NotRequired[list[str]]
     articles_fingerprint: NotRequired[str]
     pretriage_fingerprint: NotRequired[str]
     failure: NotRequired[WorkflowFailure]
     failure_diagnostic: NotRequired[dict]
-    unresolved_version_count: NotRequired[int]
     source_review_plan: NotRequired[dict]
     report_generated: NotRequired[bool]
     source_review_count: NotRequired[int]
@@ -145,9 +140,7 @@ def _record_failure(
     state["failure_diagnostic"] = sanitize_diagnostic(state["failure"])
 
 
-# Load configuration
 def load_config(config_path: str = "config/config.json") -> Dict[str, Any]:
-    """Load configuration from JSON file"""
     try:
         with open(config_path, "r") as f:
             return json.load(f)
@@ -156,9 +149,7 @@ def load_config(config_path: str = "config/config.json") -> Dict[str, Any]:
         return {}
 
 
-# Define the workflow steps
 async def fetch_articles(state: ExploitationAnalysisState) -> ExploitationAnalysisState:
-    """Fetch articles from SentryDigest."""
     logger.info("Starting article fetching")
 
     config = state["config"]
@@ -198,7 +189,6 @@ async def fetch_articles(state: ExploitationAnalysisState) -> ExploitationAnalys
         if cve_signals_url and hasattr(feed_client, "fetch_exploitation_signals"):
             signals = await feed_client.fetch_exploitation_signals()
             if signals is not None:
-                articles = enrich_articles_with_exploitation_signals(articles, signals)
                 state["exploitation_signals"] = signals.to_dict()
     except Exception as e:
         logger.error(f"Error in RSS feed: {e}")
@@ -215,7 +205,6 @@ async def fetch_articles(state: ExploitationAnalysisState) -> ExploitationAnalys
 async def enrich_articles(
     state: ExploitationAnalysisState,
 ) -> ExploitationAnalysisState:
-    """Enrich articles with full content."""
     logger.info("Enriching articles")
 
     articles = exclude_virtual_event_promotions(state["articles"])
@@ -235,15 +224,11 @@ def _fingerprint_path_for(output_path: str) -> str:
 async def filter_articles(
     state: ExploitationAnalysisState,
 ) -> ExploitationAnalysisState:
-    """Filter articles for exploitation content"""
     logger.info("Starting article filtering")
 
     articles = exclude_virtual_event_promotions(state["articles"])
     state["articles"] = articles
-    candidates = exclude_virtual_event_promotions(
-        filter_exploitation_articles(articles)
-    )
-    pretriage_fingerprint = compute_articles_fingerprint(candidates)
+    pretriage_fingerprint = compute_articles_fingerprint(articles)
     state["pretriage_fingerprint"] = pretriage_fingerprint
     state["report_generated"] = False
     output_path = state["config"].get("output_path", "index.md")
@@ -257,7 +242,7 @@ async def filter_articles(
         triage_mode = None
 
     if (
-        candidates
+        articles
         and active_verification() is None
         and triage_mode is not None
         and triage_mode != "shadow"
@@ -270,7 +255,7 @@ async def filter_articles(
                 logger.info(
                     "Pre-triage exploitation candidate set is unchanged; skipping triage and analysis"
                 )
-                state["filtered_articles"] = candidates
+                state["filtered_articles"] = articles
                 state["articles_fingerprint"] = stored_fingerprint
                 state["status"] = "completed_unchanged"
                 return state
@@ -298,9 +283,7 @@ async def filter_articles(
     # Optional decision-model triage runs before source review, so the review
     # packet, plan_id and unchanged-skip fingerprint describe the triaged set.
     # Off mode returns the input unchanged and constructs no client.
-    filtered, triage_summary = await run_triage(
-        candidates, _prior_coverage_config(state)
-    )
+    filtered, triage_summary = await run_triage(articles, _prior_coverage_config(state))
     if triage_summary is not None:
         state["triage"] = triage_summary
         if triage_summary["mode"] == "enabled" and articles and not filtered:
@@ -352,7 +335,6 @@ async def filter_articles(
 async def analyze_articles(
     state: ExploitationAnalysisState,
 ) -> ExploitationAnalysisState:
-    """Analyze articles for exploitation content"""
     logger.info("Starting article analysis")
 
     filtered_articles = exclude_virtual_event_promotions(state["filtered_articles"])
@@ -370,7 +352,6 @@ async def analyze_articles(
         state["status"] = "completed_with_warnings"
         return state
 
-    # Analyze the filtered articles
     signals_payload = state.get("exploitation_signals")
     if signals_payload is not None:
         analysis_results = await analyze_exploitation(
@@ -418,7 +399,6 @@ async def analyze_articles(
 async def generate_report(
     state: ExploitationAnalysisState,
 ) -> ExploitationAnalysisState:
-    """Generate the exploitation report"""
     if state.get("status") in {"failed", "review_required", "completed_unchanged"}:
         return state
     state["report_generated"] = False
@@ -440,10 +420,6 @@ async def generate_report(
     report = analysis_results.get("exploitation_report", "")
     reporting_catalog = {}
     validation_stage = "source_review"
-
-    def observe_stage(stage: str) -> None:
-        nonlocal validation_stage
-        validation_stage = stage
 
     try:
         # Bind this result to the complete inputs retained by this actual run.
@@ -508,7 +484,6 @@ async def generate_report(
         report_source = candidate.source
     except InsufficientValidFindingsError as exc:
         logger.error("Report degradation blocked publication: %s", exc.code)
-        state["report_validation_errors"] = [exc.code]
         _record_failure(state, "report_validation", [exc.code])
         state["failure_diagnostic"] = sanitize_diagnostic(
             {
@@ -534,14 +509,12 @@ async def generate_report(
         _record_failure(state, stage, [code])
         if isinstance(exc, SourceReviewError):
             state["failure_diagnostic"] = validation_diagnostic(validation_stage, exc)
-        state["report_validation_errors"] = [code]
         state["status"] = "failed"
         return state
     except ReviewedReportValidationError as exc:
         logger.error(
             "Report validation failed:\n%s", format_report_validation_issues(exc.issues)
         )
-        state["report_validation_errors"] = [issue.message for issue in exc.issues]
         stage = (
             "report_policy"
             if any(issue.code == "virtual_event_promotion" for issue in exc.issues)
@@ -556,7 +529,6 @@ async def generate_report(
     except (ReportingGroundingError, EvidenceError) as exc:
         diagnostic = grounding_failure_diagnostic(report, reporting_catalog, exc)
         logger.error("Report grounding failed: %s", json.dumps(diagnostic))
-        state["report_validation_errors"] = [str(exc)]
         _record_failure(
             state, diagnostic["stage"], [diagnostic["code"]], diagnostic["field"]
         )
@@ -566,7 +538,6 @@ async def generate_report(
     except ReportArtifactError as exc:
         diagnostic = validation_diagnostic(validation_stage, exc)
         logger.error("Report artifact validation failed: %s", json.dumps(diagnostic))
-        state["report_validation_errors"] = ["report_artifact_invalid"]
         _record_failure(state, "report_artifact", ["report_artifact_invalid"])
         state["failure_diagnostic"] = diagnostic
         state["status"] = "failed"
@@ -576,9 +547,6 @@ async def generate_report(
     output_file = Path(output_path)
     if output_file.name != "index.md":
         logger.error("The canonical report output must be named index.md")
-        state["report_validation_errors"] = [
-            "The canonical report output must be named index.md"
-        ]
         _record_failure(state, "report_output", ["report_output_name_invalid"])
         state["status"] = "failed"
         return state
@@ -626,7 +594,6 @@ async def generate_report(
     except (ArchiveConflictError, SiteBuildError, PublicationError, OSError) as exc:
         code = _publication_failure_code(exc)
         logger.error("Static report publication failed: %s", code)
-        state["report_validation_errors"] = [code]
         _record_failure(state, "site_publication", [code])
         state["status"] = "failed"
         return state
@@ -637,7 +604,6 @@ async def generate_report(
     )
 
     state["report_path"] = output_path
-    state["unresolved_version_count"] = artifact.unresolved_version_count
     if artifact.unresolved_version_count:
         logger.info(
             "Report includes %d finding(s) with unresolved affected-version evidence",
@@ -659,7 +625,6 @@ def _publication_failure_code(exc: Exception) -> str:
 async def publish_results(
     state: ExploitationAnalysisState,
 ) -> ExploitationAnalysisState:
-    """Publish results to GitHub Pages or local file"""
     logger.info("Publishing results")
 
     if state.get("status") in {"failed", "review_required", "completed_unchanged"}:
@@ -691,7 +656,6 @@ async def publish_results(
 
 
 def should_end(state: ExploitationAnalysisState) -> str:
-    """Determine if workflow should end."""
     if state.get("status") == "failed":
         return "error"
     elif state.get("status") in {"completed_unchanged", "review_required"}:
@@ -702,9 +666,7 @@ def should_end(state: ExploitationAnalysisState) -> str:
         return "continue"
 
 
-# Define workflow graph
 def create_exploitation_analysis_graph() -> Any:
-    """Create the exploitation analysis workflow graph"""
     workflow: Any = StateGraph(cast(Any, ExploitationAnalysisState))
 
     # Add nodes; each stage records one span with bounded state attributes.
@@ -715,7 +677,6 @@ def create_exploitation_analysis_graph() -> Any:
     workflow.add_node("generate_report", traced_stage("generate", generate_report))
     workflow.add_node("publish_results", traced_stage("publish", publish_results))
 
-    # Define edges
     workflow.add_edge(START, "fetch_articles")
     workflow.add_edge("fetch_articles", "enrich_articles")
     workflow.add_edge("enrich_articles", "filter_articles")
@@ -727,7 +688,6 @@ def create_exploitation_analysis_graph() -> Any:
     workflow.add_edge("generate_report", "publish_results")
     workflow.add_edge("publish_results", END)
 
-    # Add conditional edges
     workflow.add_conditional_edges(
         "filter_articles",
         should_end,
@@ -739,20 +699,16 @@ def create_exploitation_analysis_graph() -> Any:
         },
     )
 
-    # Compile the graph
     return workflow.compile()
 
 
-# Main function to run the workflow
 async def run_exploitation_analysis():
-    """Run the exploitation analysis workflow"""
     logger.info("Starting exploitation analysis workflow")
 
     with logfire.span(
         "sentryinsight report run", _span_name="sentryinsight.run"
     ) as span:
         span.set_attributes(ci_attributes())
-        # Load configuration
         config = load_config()
 
         if not config:
@@ -769,7 +725,6 @@ async def run_exploitation_analysis():
         await initialize_verification(config)
         span.set_attributes(model_attributes(config))
 
-        # Initialize state
         initial_state = {
             "articles": [],
             "filtered_articles": [],
@@ -778,10 +733,8 @@ async def run_exploitation_analysis():
             "status": "started",
         }
 
-        # Create the graph
         graph = create_exploitation_analysis_graph()
 
-        # Run the graph
         try:
             # One derivation scope per run: every stage reuses source-derived
             # evidence for identical content instead of recomputing it.
@@ -801,8 +754,3 @@ async def run_exploitation_analysis():
         else:
             logger.info("Workflow completed successfully")
         return final_state
-
-
-# For direct execution
-if __name__ == "__main__":
-    asyncio.run(run_exploitation_analysis())

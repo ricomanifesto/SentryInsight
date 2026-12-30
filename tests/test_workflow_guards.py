@@ -55,7 +55,6 @@ def import_workflow_with_stubs(analysis_result=None):
     fetch_module.SentryDigestFeedClient = FakeSentryDigestFeedClient
 
     analyze_module = types.ModuleType("src.core.analyze")
-    analyze_module.filter_exploitation_articles = lambda articles: articles
 
     async def analyze_exploitation(_articles, _config):
         return analysis_result or {}
@@ -74,17 +73,10 @@ def import_workflow_with_stubs(analysis_result=None):
         return importlib.import_module("src.core.workflow")
 
 
-@pytest.mark.parametrize(
-    "analysis_error",
-    [
-        "OpenRouter response did not include choices (HTTP 200)",
-    ],
-)
-def test_real_graph_stops_after_failed_analysis(
-    analysis_error, monkeypatch, tmp_path, caplog
-):
+def test_real_graph_stops_after_failed_analysis(monkeypatch, tmp_path, caplog):
     from langgraph.graph import END, START, StateGraph
 
+    analysis_error = "OpenRouter response did not include choices (HTTP 200)"
     workflow = import_workflow_with_stubs(
         analysis_result={
             "error": analysis_error,
@@ -134,7 +126,7 @@ def test_real_graph_stops_after_failed_analysis(
     assert output.read_text() == "Last valid report"
     assert fingerprint.read_text() == "last-valid-fingerprint\n"
     assert not (tmp_path / "reports").exists()
-    assert "report_validation_errors" not in result
+    assert result["failure"]["stage"] == "analysis"
     assert "Workflow completed successfully" not in caplog.text
     assert "Completed article analysis" not in caplog.text
     assert "Workflow failed" in caplog.text
@@ -213,7 +205,7 @@ def test_failed_state_does_not_enter_report_validation(monkeypatch):
 
     assert result["status"] == "failed"
     assert result["analysis_results"]["error"] == "original provider error"
-    assert "report_validation_errors" not in result
+    assert "failure" not in result
     resolve.assert_not_called()
 
 
@@ -264,10 +256,6 @@ Recent exploitation activity is concentrated in edge systems.
 
 - **Example report**: Example Source - https://example.test/report
 """,
-                    "source_attribution_required": True,
-                    "source_attribution_entries": [
-                        "- **Example report**: Example Source - https://example.test/report"
-                    ],
                     "reporting_sources": [
                         {
                             "key": "source-1e8f5cb3245d",
@@ -285,7 +273,7 @@ Recent exploitation activity is concentrated in edge systems.
             result = asyncio.run(workflow.generate_report(reviewed_state(state)))
 
             self.assertNotEqual(result["status"], "failed")
-            self.assertNotIn("report_validation_errors", result)
+            self.assertNotIn("failure", result)
             self.assertTrue(output_path.exists())
             self.assertNotIn("## Source Attribution", output_path.read_text())
             self.assertIn("report_date:", output_path.read_text())
@@ -372,6 +360,8 @@ Recent exploitation activity is concentrated in edge systems.
                 self.assertIn(sentence, summary_body)
 
     def test_static_build_failure_preserves_current_report_and_archive(self):
+        from test_reviewed_report import prepared_result
+
         workflow = import_workflow_with_stubs()
 
         current_report = """---
@@ -412,47 +402,12 @@ The existing report remains current.
             output_path.write_text(current_report)
             state = {
                 "analysis_results": {
+                    **prepared_result(),
                     "date": "2026-08-13",
                     "generated_at": "2026-08-13T13:21:22Z",
-                    "exploitation_report": """# Exploitation Report
-
-## Executive Summary
-
-The next report should not be partially published.
-
-## Active Exploitation Details
-
-### Next Vulnerability
-- **Description**: Next report content.
-- **Impact**: Next impact.
-- **Status**: Next status.
-- **Severity**: critical
-- **Exploitation Status**: active
-- **Action**: patch
-
-## Affected Systems and Products
-
-- **Example Product**: Next scope.
-
-## Attack Vectors and Techniques
-
-- **Internet-facing service**: Next vector.
-
-## Threat Actor Activities
-
-- **Unknown actor**: Next activity.
-""",
                 },
                 "config": {"output_path": str(output_path)},
                 "status": "started",
-            }
-
-            from test_reviewed_report import prepared_result
-
-            state["analysis_results"] = {
-                **prepared_result(),
-                "date": "2026-08-13",
-                "generated_at": "2026-08-13T13:21:22Z",
             }
             with patch.object(
                 workflow,
@@ -523,7 +478,6 @@ Recent exploitation activity is concentrated in edge systems.
                             }
                         ],
                     },
-                    "articles_fingerprint": "test-fingerprint-value",
                     "config": {"output_path": "index.md"},
                     "status": "started",
                 }

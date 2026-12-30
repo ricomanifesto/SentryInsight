@@ -93,7 +93,6 @@ def test_filter_articles_logs_sanitized_source_review_error(
     tmp_path, monkeypatch, caplog
 ):
     workflow = _load_workflow()
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
 
     def fail_review(*_args, **_kwargs):
         raise SourceReviewError("review_packet_size_limit_exceeded")
@@ -157,7 +156,6 @@ def test_filter_articles_logs_sanitized_errors_across_both_except_blocks(
     tmp_path, monkeypatch, caplog, fault, expected_stage, expected_code
 ):
     workflow = _load_workflow()
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     article = _article()
     state = _workflow_state(tmp_path, [article])
 

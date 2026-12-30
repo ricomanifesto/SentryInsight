@@ -1135,7 +1135,6 @@ def _workflow_state(tmp_path, monkeypatch, *, eligible: bool):
 
     _, workflow = load_modules()
     articles = [source(SOURCES[i][0], SOURCES[i][1]) for i in range(2)]
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     state = asyncio.run(workflow.filter_articles(state_for(tmp_path, articles)))
     state["config"]["analysis"] = {"model": MODEL, "max_tokens": 96000}
     plan, keys, results = world()

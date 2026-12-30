@@ -151,7 +151,6 @@ def test_identity_failure_preserves_last_good_tree_and_reports_actual_stage(
 
     _, workflow = load_modules()
     articles = [source("An advisory.", "good")]
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     files = {
         "index.md": "last good report",
         "index.html": "last good site",
@@ -200,7 +199,6 @@ def test_invalid_reporting_field_count_fails_fast_without_repair_and_yields_conc
 
     _, workflow = load_modules()
     articles = [source("An advisory.", "good")]
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     files = {
         "index.md": "last good report",
         "index.html": "last good site",

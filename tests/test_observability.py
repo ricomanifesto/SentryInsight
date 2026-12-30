@@ -158,7 +158,7 @@ def test_validation_failure_records_unique_issue_codes(capfire, monkeypatch):
         traced_stage("generate", workflow.generate_report)(report_state(report))
     )
 
-    assert result["report_validation_errors"][0] == VALIDATION_MESSAGE
+    assert result["failure"]["codes"] == ["error_marker", "active_content"]
     attributes = spans_by_name(capfire)["sentryinsight.generate"]["attributes"]
     assert attributes["failure.stage"] == "report_validation"
     assert attributes["failure.codes"] == ["error_marker", "active_content"]

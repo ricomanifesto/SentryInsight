@@ -665,7 +665,6 @@ def test_workflow_aligns_triage_and_analysis_prior_coverage(tmp_path, monkeypatc
         ],
     )
     articles = [_article(cve, slug="wf")]
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     monkeypatch.setattr(
         triage,
         "_default_client",

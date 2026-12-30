@@ -451,7 +451,6 @@ def test_actual_workflow_failures_keep_fixed_reasons(
 
     _, workflow = load_modules()
     inputs = [source("A campaign advisory.", "good")]
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     state = asyncio.run(workflow.filter_articles(state_for(tmp_path, inputs)))
     state["analysis_results"] = {
         **prepared_result(inputs),

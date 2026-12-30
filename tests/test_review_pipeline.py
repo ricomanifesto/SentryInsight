@@ -96,7 +96,6 @@ def test_preflight_and_packet_persistence_happen_even_before_unchanged_skip(
 ):
     _, workflow = load_modules()
     articles = [source("A campaign advisory.", "good"), source(AMBIGUOUS, "held")]
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     first = asyncio.run(workflow.filter_articles(state_for(tmp_path, articles)))
     (tmp_path / ".sentryinsight-articles-fingerprint").write_text(
         first["articles_fingerprint"]
@@ -114,7 +113,6 @@ def test_pending_recovery_blocks_before_analysis(tmp_path, monkeypatch):
     from src.core.publication_transaction import JOURNAL_DIRECTORY
 
     (tmp_path / JOURNAL_DIRECTORY).mkdir()
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     result = asyncio.run(
         workflow.filter_articles(
             state_for(tmp_path, [source("A campaign advisory.", "good")])
@@ -139,7 +137,6 @@ def test_partial_valid_report_advances_bound_fingerprint_and_discloses_coverage(
 ):
     _, workflow = load_modules()
     articles = [source("A campaign advisory.", "good"), source(AMBIGUOUS, "held")]
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     state = asyncio.run(workflow.filter_articles(state_for(tmp_path, articles)))
     state["analysis_results"] = prepared_result(articles)
     result = asyncio.run(workflow.generate_report(state))
@@ -161,7 +158,6 @@ def test_partial_valid_report_advances_bound_fingerprint_and_discloses_coverage(
 def test_analysis_catalog_cannot_omit_preflight_held_inputs(tmp_path, monkeypatch):
     _, workflow = load_modules()
     good, held = source("A campaign advisory.", "good"), source(AMBIGUOUS, "held")
-    monkeypatch.setattr(workflow, "filter_exploitation_articles", lambda items: items)
     state = asyncio.run(workflow.filter_articles(state_for(tmp_path, [good, held])))
     state["analysis_results"] = prepared_result([good])
     result = asyncio.run(workflow.generate_report(state))
