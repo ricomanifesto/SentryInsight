@@ -42,36 +42,23 @@ from src.core.reporting_connections import (
     collect_report_connections,
 )
 
-# Explicit aliases retain the original import paths for consumers.
 from src.core.report_rendering import (
-    BADGE_DESCRIPTIONS as BADGE_DESCRIPTIONS,
     BADGE_LABELS,
     CANONICAL_AUTHOR_JSON_LD,
-    CVE_TEXT_PATTERN as CVE_TEXT_PATTERN,
-    LEGEND_HEADINGS as LEGEND_HEADINGS,
     NEWSLETTER_URL,
     PUBLIC_ROOT,
-    SENTRYSEARCH_GENERATE_URL as SENTRYSEARCH_GENERATE_URL,
-    SENTRYSEARCH_URL as SENTRYSEARCH_URL,
-    STRUCTURED_FINDING_FIELD_PATTERN as STRUCTURED_FINDING_FIELD_PATTERN,
     SiteBuildError,
-    TEMPLATE_IDS as TEMPLATE_IDS,
-    TITLE_CVE_SUFFIX_PATTERN as TITLE_CVE_SUFFIX_PATTERN,
     _ConnectionsView,
     _HistoryView,
     _date_label,
     _display_title,
     _edition_label,
     _json_ld_script_payload,
-    _literal_single_asterisks as _literal_single_asterisks,
     _reject_active_content,
-    _render_markdown as _render_markdown,
     _render_report_page,
     _report_shape,
     _template,
     _timestamp,
-    _triage_summary_html as _triage_summary_html,
-    _vendor_link_labels as _vendor_link_labels,
 )
 
 LLMS_ARCHIVE_LIMIT = 10

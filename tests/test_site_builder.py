@@ -550,7 +550,7 @@ def test_titles_drop_only_a_cve_suffix_that_repeats_the_chips():
 def test_single_asterisks_stay_literal_while_bold_labels_render():
     from markdown_it import MarkdownIt
 
-    from scripts.build_site import _literal_single_asterisks
+    from src.core.report_rendering import _literal_single_asterisks
 
     markdown = MarkdownIt("commonmark")
     tokens = markdown.parse(
@@ -564,7 +564,7 @@ def test_single_asterisks_stay_literal_while_bold_labels_render():
 
 
 def test_vendor_links_are_labelled_by_host():
-    from scripts.build_site import _vendor_link_labels
+    from src.core.report_rendering import _vendor_link_labels
 
     assert _vendor_link_labels(
         [

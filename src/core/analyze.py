@@ -6,24 +6,7 @@ from pathlib import Path
 import tiktoken
 
 from .exploitation_coverage import (
-    EXPLOITATION_RELEVANCE_PATTERN as EXPLOITATION_RELEVANCE_PATTERN,
-    CVE_CONTEXT_PATTERN as CVE_CONTEXT_PATTERN,
-    STRUCTURED_CVES_PATTERN as STRUCTURED_CVES_PATTERN,
-    SENTENCE_PATTERN as SENTENCE_PATTERN,
-    URL_PATTERN as URL_PATTERN,
-    NEGATED_EXPLOITATION_PATTERN as NEGATED_EXPLOITATION_PATTERN,
-    collect_prompt_cves as collect_prompt_cves,
-    has_exploitation_relevance as has_exploitation_relevance,
-    has_negated_exploitation_relevance as has_negated_exploitation_relevance,
-    normalize_cve_match as normalize_cve_match,
-    collect_structured_prompt_cves as collect_structured_prompt_cves,
-    collect_url_prompt_cves as collect_url_prompt_cves,
-    iter_line_sentences as iter_line_sentences,
-    strip_cve_metadata_noise as strip_cve_metadata_noise,
-    has_positive_exploitation_sentence as has_positive_exploitation_sentence,
-    has_negated_cve_sentence as has_negated_cve_sentence,
     collect_exploitation_relevant_prompt_cves as collect_exploitation_relevant_prompt_cves,
-    _coverage_subject_text as _coverage_subject_text,
 )
 
 from .model_config import resolve_model, validate_model
@@ -37,8 +20,6 @@ from .paid_verification import active_verification
 from .analysis_errors import classify_analysis_error
 from .derivations import derivation_scope
 from .article_prompt import (
-    clean_article_source as clean_article_source,
-    collect_structured_cves as collect_structured_cves,
     format_article_summary as format_article_summary,
 )
 from .exploitation_prompt import ANALYSIS_SYSTEM_PROMPT, build_exploitation_prompt
