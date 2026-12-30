@@ -12,10 +12,13 @@ ROOT = Path(__file__).resolve().parents[1]
 STEP = "Require a release proved live"
 
 
-def _steps() -> list[dict]:
+def _workflow() -> dict:
     source = (ROOT / ".github/workflows/publish-production.yml").read_text()
-    document = yaml.load(source, Loader=yaml.BaseLoader)
-    return document["jobs"]["publish"]["steps"]
+    return yaml.load(source, Loader=yaml.BaseLoader)
+
+
+def _steps() -> list[dict]:
+    return _workflow()["jobs"]["publish"]["steps"]
 
 
 def _run_check(outcome: str, tip_outcome: str) -> subprocess.CompletedProcess[str]:
@@ -108,6 +111,59 @@ def test_the_publisher_writes_the_outputs_the_check_reads(tmp_path):
     assert written == {"outcome": "none", "tip_outcome": "none"}
 
 
+def _run_publisher(
+    directory: Path, invocation: str, results: list[str]
+) -> subprocess.CompletedProcess[str]:
+    """Run the real step with a stand-in publisher that reports these results."""
+    (directory / ".venv/bin").mkdir(parents=True)
+    (directory / ".venv/bin/activate").touch()
+    (directory / "results").write_text("".join(f"{line}\n" for line in results))
+    node = directory / "bin/node"
+    node.parent.mkdir()
+    node.write_text("""#!/bin/bash
+echo "$2" >> calls
+IFS=: read -r outcome tip <<< "$(sed -n "$(wc -l < calls | tr -d ' ')p" results)"
+echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
+if [ -n "$tip" ]; then echo "tip_outcome=$tip" >> "$GITHUB_OUTPUT"; fi
+""")
+    node.chmod(0o755)
+    bash = shutil.which("bash")
+    assert bash
+    return subprocess.run(
+        [bash, "-e", "-c", _steps()[-2]["run"]],
+        cwd=directory,
+        env={
+            "PATH": f"{node.parent}:{os.environ['PATH']}",
+            "GITHUB_OUTPUT": str(directory / "output"),
+            "GITHUB_REPOSITORY": "example/site",
+            "GH_TOKEN": "example",
+            "INVOCATION": invocation,
+            "SOURCE_SHA": "0" * 40,
+            "RELEASE_KEY": "example",
+            "REASON": "example",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_the_publisher_step_runs_only_the_commands_it_offers(tmp_path):
+    offered = _workflow()["on"]["workflow_dispatch"]["inputs"]["invocation"]
+    assert offered["type"] == "choice"
+    # Seeding the delivery history is a command of the program, not of the workflow.
+    assert "seed" not in offered["options"]
+    for command in [*offered["options"], "seed", "admit", ""]:
+        directory = tmp_path / f"run-{command}"
+        result = _run_publisher(directory, command, ["serving"])
+        if command in offered["options"]:
+            assert result.returncode == 0, result.stderr
+            assert (directory / "calls").read_text().split() == [command]
+        else:
+            assert result.returncode != 0, command
+            assert not (directory / "calls").exists(), command
+
+
 @pytest.mark.parametrize(
     ("invocation", "results", "live"),
     [
@@ -147,40 +203,9 @@ def test_the_publisher_writes_the_outputs_the_check_reads(tmp_path):
 def test_the_publisher_step_reads_the_state_the_release_ended_in(
     tmp_path, invocation: str, results: list[str], live: bool
 ):
-    """Run the real step with a stand-in publisher that reports these results."""
-    calls = tmp_path / "calls"
-    output = tmp_path / "output"
-    (tmp_path / ".venv/bin").mkdir(parents=True)
-    (tmp_path / ".venv/bin/activate").touch()
-    (tmp_path / "results").write_text("".join(f"{line}\n" for line in results))
-    node = tmp_path / "bin/node"
-    node.parent.mkdir()
-    node.write_text("""#!/bin/bash
-echo "$2" >> calls
-IFS=: read -r outcome tip <<< "$(sed -n "$(wc -l < calls | tr -d ' ')p" results)"
-echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
-if [ -n "$tip" ]; then echo "tip_outcome=$tip" >> "$GITHUB_OUTPUT"; fi
-""")
-    node.chmod(0o755)
-    bash = shutil.which("bash")
-    assert bash
-    publisher = _steps()[-2]["run"]
-    subprocess.run(
-        [bash, "-e", "-c", publisher],
-        cwd=tmp_path,
-        env={
-            "PATH": f"{node.parent}:{os.environ['PATH']}",
-            "GITHUB_OUTPUT": str(output),
-            "GITHUB_REPOSITORY": "example/site",
-            "GH_TOKEN": "example",
-            "INVOCATION": invocation,
-            "SOURCE_SHA": "0" * 40,
-            "RELEASE_KEY": "example",
-            "REASON": "example",
-        },
-        check=True,
-        capture_output=True,
-    )
+    result = _run_publisher(tmp_path, invocation, results)
+    assert result.returncode == 0, result.stderr
+    calls, output = tmp_path / "calls", tmp_path / "output"
     assert calls.read_text().split() == [invocation, "resume"][: len(results)]
     final = dict(line.split("=", 1) for line in output.read_text().splitlines())
     result = _run_check(final["outcome"], final.get("tip_outcome", ""))

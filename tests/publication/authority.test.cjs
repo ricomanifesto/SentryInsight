@@ -7,12 +7,16 @@ const path = require('node:path');
 const test = require('node:test');
 
 const { createAdmission } = require('../../publication/kit/admission');
+const { canonicalJson } = require('../../publication/kit/canonical');
 const { loadSiteConfig } = require('../../publication/kit/config');
-const { GIT_ENV, git, siteConfig, tempDir, writeFiles } = require('../../publication/test/helpers');
+const { createGit } = require('../../publication/kit/git');
+const { createStore } = require('../../publication/kit/store');
+const { GIT_ENV, git, sha256, siteConfig, tempDir, writeFiles } = require('../../publication/test/helpers');
 const { createWorld } = require('../../publication/test/world');
 
 const RUNTIME = path.resolve(__dirname, '..', '..', 'publication', 'kit', '_runtime.js');
 const OFF = { mode: 'prepare', proof: 'off' };
+const ON = { mode: 'prepare', proof: 'on' };
 const DISABLED = { mode: 'disabled', proof: 'off' };
 const INSIGHT = { site: 'SentryInsight', repository: 'ricomanifesto/SentryInsight', consumers: [] };
 
@@ -42,7 +46,10 @@ function admissionWorld(t) {
     sleep: async () => {},
     ...overrides,
   });
-  return { admission, records: async () => (await admission().readState()).records };
+  const store = createStore({
+    git: createGit(repo, { env: GIT_ENV }), remote, branch: 'publication-admission', site: 'SentryInsight',
+  });
+  return { admission, store, records: async () => (await admission().readState()).records };
 }
 
 const scheduled = (run, extra = {}) => ({
@@ -169,4 +176,111 @@ test('the publish command keeps publisher credentials out of the payload build',
   assert.equal(environment.PATH, process.env.PATH);
   assert.equal(environment.GIT_CONFIG_VALUE_0, repo);
   assert.doesNotMatch(JSON.stringify(environment), /fixture-(publisher|dispatch|git)/);
+});
+
+test('model requests are reserved only for the commit that is checked out', async (t) => {
+  const { root, repo } = siteRepository(t, { 'publication/site.json': JSON.stringify(siteConfig(INSIGHT)) });
+  const earlier = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'commit', '--quiet', '--allow-empty', '-m', 'newer source');
+  const current = git(repo, 'rev-parse', 'HEAD');
+  const evidence = path.join(root, 'evidence.json');
+  fs.writeFileSync(evidence, '{}');
+  // Every method answers with its own name, so a result shows what was reached.
+  const reached = async (command, ...revision) => {
+    const admission = new Proxy({}, {
+      get: (_, method) => async () => { throw new Error(`reached ${method}`); },
+    });
+    const argv = [
+      command, ...revision, '--key', 'run:1', '--run-id', '1',
+      '--billing-evidence', evidence, '--evidence-sha256', sha256(canonicalJson({})),
+    ];
+    const run = require(RUNTIME).cli.runCli({ argv, repoRoot: repo, makeAdmission: () => admission });
+    return (await run.then(() => assert.fail(`${command} ended`), (error) => error)).message;
+  };
+
+  for (const [command, method] of [
+    ['request-reserve', 'reserveRequest'],
+    ['request-finish', 'finishRequest'],
+    ['repair-reserve', 'reserveRepair'],
+    ['repair-finish', 'finishRepair'],
+    ['verification-reserve', 'reserveVerification'],
+    ['verification-triage', 'claimVerificationTriage'],
+    ['verification-report', 'assertVerificationReport'],
+  ]) {
+    assert.equal(await reached(command, '--revision', current), `reached ${method}`);
+    assert.match(await reached(command, '--revision', earlier), /source revision mismatch/, command);
+    assert.match(await reached(command), /source revision mismatch/, command);
+  }
+});
+
+test('a rollback needs a reason', async (t) => {
+  const world = createWorld(t);
+  const source = world.commitSource(world.payload, ON);
+  const release = await world.publisher().publish({ sourceRevision: source });
+  world.deploy();
+  await world.publisher().resume();
+  const rollback = (reason) => world.publisher().rollback({ targetReleaseKey: release.release_key, reason });
+
+  for (const reason of ['', undefined]) await assert.rejects(rollback(reason), /needs a reason/);
+  assert.equal(world.remoteTip('vercel-production'), release.release_ref, 'nothing was pushed');
+
+  // The same request is accepted once it has a reason.
+  await rollback('operator request');
+  assert.equal(world.readDescriptor(world.remoteTip('vercel-production')).kind, 'rollback');
+});
+
+test('only a full commit id can be published or seed the delivery history', async (t) => {
+  const world = createWorld(t);
+  const source = world.commitSource(world.payload, OFF);
+  const seed = (revision) => world.publisher().seed({
+    consumers: { GRCInsight: revision }, attestation: 'fixture dispatch history',
+  });
+
+  // Git itself would take most of these for the commit that is accepted below.
+  for (const name of ['main', 'HEAD', source.slice(0, 12), source.toUpperCase(), `${source}\n`, '']) {
+    await assert.rejects(world.publisher().publish({ sourceRevision: name }), /must be a full commit id/, name);
+    await assert.rejects(seed(name), /must be a full commit id or none/, name);
+  }
+  assert.equal(world.remoteTip('vercel-production'), null, 'nothing was pushed');
+  assert.deepEqual(await world.records(), []);
+
+  assert.equal((await seed(source)).outcome, 'seeded');
+  assert.equal((await seed('none')).outcome, 'seeded');
+  assert.equal((await world.publisher().publish({ sourceRevision: source })).outcome, 'released');
+});
+
+test('a paid verification needs the first manual attempt of a run that holds its own claim', async (t) => {
+  const { admission, store } = admissionWorld(t);
+  const now = () => new Date('2026-11-17T16:10:00.000Z');
+  const period = { periodStart: '2026-11-01T00:00:00.000Z', periodEnd: '2026-12-01T00:00:00.000Z' };
+  const claim = (key, run, attempt, event = 'workflow_dispatch') => ['admitted', 'invoked'].map((stage) => ({
+    stage, admission_key: key, run_id: run, event, run_attempt: attempt,
+  }));
+  const digest = `digest:${'d'.repeat(40)}`;
+  await store.append(() => [
+    { stage: 'pilot_opening', ...period, amountMicrousd: 0 },
+    { stage: 'spend_reserved', generationToken: 'held', amountMicrousd: 7251456 },
+    ...claim('run:1', '1', '2'),
+    ...claim(digest, '2', '1'),
+    ...claim('run:4', '3', '1'),
+    ...claim('run:6', '6', '1', 'schedule'),
+    ...claim('run:5', '5', '1'),
+  ]);
+  const evidence = {
+    ...period, billing: 'credits-no-applicable-byok', coverage: 'all-applicable-ci-keys',
+    actualMicrousd: 100000, checkedAt: '2026-11-17T16:00:00.000Z', scopeSha256: 'b'.repeat(64),
+  };
+  const reserve = (admissionKey, runId) => admission({ now }).reserveVerification({
+    admissionKey, runId, revision: 'a'.repeat(40), runAttempt: '1', evidence,
+  });
+
+  for (const [key, run, reason] of [
+    ['run:1', '1', 'a second attempt'],
+    [digest, '2', 'the claim of a release'],
+    ['run:4', '3', 'the claim of another run'],
+    ['run:6', '6', 'a scheduled run'],
+  ]) {
+    await assert.rejects(reserve(key, run), /owned first manual attempt/, reason);
+  }
+  assert.equal((await reserve('run:5', '5')).reservedMicrousd, 7956100);
 });
