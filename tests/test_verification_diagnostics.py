@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from scripts.verification_diagnostics import (
+from src.core.validation_diagnostics import (
     MAX_FINDING_INDEX,
     MAX_ISSUES,
     UNKNOWN_CODE,

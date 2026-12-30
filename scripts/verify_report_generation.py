@@ -27,7 +27,7 @@ from src.core.openrouter_client import OpenRouterClient, OpenRouterError
 from src.core.opencode_client import ModelSelection
 from src.core.reviewed_report import resolve_reviewed_analysis
 from src.core.source_review import prepare_source_review
-from scripts.verification_diagnostics import validation_diagnostic
+from src.core.validation_diagnostics import validation_diagnostic
 
 MODEL = "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
 MODEL_ID = MODEL.removeprefix("openrouter/")

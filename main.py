@@ -62,8 +62,7 @@ def configure_logging():
     )
 
 
-async def main(config_path: Path | str | None = None):
-    """Main function to run the LangGraph workflow."""
+async def main():
     configure_logging()
     configure_observability()
     logger.info("Starting SentryInsight exploitation report generation")
@@ -86,9 +85,7 @@ async def main(config_path: Path | str | None = None):
                 },
             }
             raise SystemExit(1)
-        if config_path is not None:
-            load_validated_config(config_path)
-        elif DEFAULT_CONFIG_PATH.exists():
+        if DEFAULT_CONFIG_PATH.exists():
             load_validated_config(DEFAULT_CONFIG_PATH)
         result = await run_exploitation_analysis()
 
