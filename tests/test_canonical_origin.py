@@ -112,9 +112,9 @@ def origin() -> Iterator[Origin]:
                 self.wfile.write(LIVE[:5])
             elif answer == "slow":
                 self.send_response(200)
-                self.send_header("Content-Length", "200")
+                self.send_header("Content-Length", "600")
                 self.end_headers()
-                for _part in range(200):
+                for _part in range(600):
                     stopped.wait(0.1)
                     self.wfile.write(b" ")
             elif answer == "garbled":
@@ -202,6 +202,15 @@ def test_only_an_outage_lets_the_pinned_copy_stand_in(name, origin, tmp_path, ca
         assert "pinned_local" not in captured.out
 
 
+def wait_for_requests(origin, count):
+    """Wait, because a slow server may see a request after the client gave up on it."""
+    pause = threading.Event()
+    for _check in range(300):
+        if len(origin.requests) >= count:
+            break
+        pause.wait(0.1)
+
+
 @pytest.mark.parametrize("name", FETCHERS)
 def test_an_origin_that_stops_answering_is_an_outage(name, origin, clock, tmp_path):
     # The server hangs up after 20 seconds, so without a time limit the test fails
@@ -211,12 +220,7 @@ def test_an_origin_that_stops_answering_is_an_outage(name, origin, clock, tmp_pa
     url = origin.url("silent", "silent")
     assert fetch(fetcher, output, url, attempts=2, timeout_seconds=0.2) == 0
     assert origin.outlasted == []
-    # A slow server may see a request only after the client has given up on it.
-    pause = threading.Event()
-    for _check in range(300):
-        if len(origin.requests) == 2:
-            break
-        pause.wait(0.1)
+    wait_for_requests(origin, 2)
     assert origin.requests == ["/silent"] * 2
     assert output.read_bytes() == fetcher.PINNED_ARTIFACTS["contract"][0].read_bytes()
 
@@ -260,7 +264,7 @@ def test_a_complete_download_clears_a_refusal(answer, name, origin, tmp_path):
 
 @pytest.mark.parametrize("name", FETCHERS)
 def test_the_time_limit_covers_the_whole_download(name, origin, tmp_path):
-    # A byte arrives every 0.1 seconds, but the whole file takes 20.
+    # A byte arrives every 0.1 seconds, but the whole file takes 60.
     output = tmp_path / "canonical.json"
     url = origin.url("slow", "slow")
     assert fetch(FETCHERS[name], output, url, timeout_seconds=0.3) == 0
@@ -536,6 +540,32 @@ def test_a_fetch_needs_no_installed_package(name, origin, tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert output.read_bytes() == LIVE
+
+
+def test_the_script_ends_while_an_abandoned_download_goes_on(origin, tmp_path):
+    # Both scripts download through the same code, so one is enough. The origin
+    # keeps sending for 60 seconds, and the script gives up after 2.
+    output = tmp_path / "canonical.json"
+    script = [str(fetch_reporting_identity.__file__), "--artifact", "contract"]
+    source = ["--canonical-url", origin.url("slow", "slow")]
+    limits = ["--rounds", "1", "--attempts", "1", "--timeout-seconds", "2"]
+    try:
+        result = subprocess.run(
+            [sys.executable, "-B", *script, *source, *limits]
+            + ["--canonical-output", str(output)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail("The script kept running after it had given up on the origin")
+    assert result.returncode == 0, result.stderr
+    assert "Falling back to digest-verified pinned copy" in result.stderr
+    pinned = fetch_reporting_identity.PINNED_ARTIFACTS["contract"][0].read_bytes()
+    assert output.read_bytes() == pinned
+    wait_for_requests(origin, 1)
+    assert origin.requests == ["/slow"]
 
 
 # Seconds that each job needs besides its downloads.
