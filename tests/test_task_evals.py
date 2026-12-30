@@ -63,26 +63,9 @@ def _create_minimal_task(root: Path, *, multi_step: bool = False) -> Path:
         _write(
             task / "environment" / "Dockerfile", f"FROM {PINNED_IMAGE}\nUSER agent\n"
         )
-        _write(
-            task / "solution" / "solve.sh",
-            "#!/usr/bin/env bash\n"
-            "set -euo pipefail\n"
-            'WS="${EVAL_WORKSPACE_DIR:-/workspace}"\n'
-            'mkdir -p "$WS/output"\n'
-            'echo \'{"ok": true}\' > "$WS/output/report.json"\n',
-        )
+        _write(task / "solution" / "solve.sh", "#!/usr/bin/env bash\n")
         _write(task / "tests" / "Dockerfile", f"FROM {PINNED_IMAGE}\n")
-        _write(
-            task / "tests" / "test.sh",
-            "#!/usr/bin/env bash\n"
-            "set -euo pipefail\n"
-            'LOGS="${EVAL_VERIFIER_LOGS_DIR:-/logs/verifier}"\n'
-            'mkdir -p "$LOGS"\n'
-            'cat > "$LOGS/reward.json" <<EOF\n'
-            '{"schema_version": 1, "reward": 1, "blocking_failures": 0, '
-            '"checks_passed": 1, "checks_total": 1, "failures": []}\n'
-            "EOF\n",
-        )
+        _write(task / "tests" / "test.sh", "#!/usr/bin/env bash\n")
         return task
 
     _write(
@@ -770,7 +753,3 @@ class TaskEvalsTests(unittest.TestCase):
                 0,
             )
         self.assertFalse(json.loads(buf_json.getvalue())["confounded"])
-
-
-if __name__ == "__main__":
-    unittest.main()

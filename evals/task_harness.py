@@ -2,9 +2,8 @@
 """Zero-dependency version-1 evaluation task harness.
 
 Implements static task linting, sanitized artifact handoff, deterministic
-single-step and multi-step oracle execution, offline trial regrading, and
-single-source trial error classification using only the Python 3.11+ standard
-library.
+single-step and multi-step oracle execution and offline trial regrading using
+only the Python 3.11+ standard library.
 """
 
 from __future__ import annotations
@@ -90,34 +89,6 @@ class SanitizationReport:
     sanitized_modes: tuple[dict[str, str], ...]
     manifest: dict[str, str]
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "transferred_files": list(self.transferred_files),
-            "skipped_entries": [dict(item) for item in self.skipped_entries],
-            "sanitized_modes": [dict(item) for item in self.sanitized_modes],
-            "manifest": dict(self.manifest),
-        }
-
-
-@dataclass(frozen=True)
-class ErrorClassification:
-    """Single-source policy classification for a trial failure exception."""
-
-    error_type: str
-    should_retry: bool
-    should_grade: bool
-    has_valid_reward: bool
-    reason: str
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "error_type": self.error_type,
-            "should_retry": self.should_retry,
-            "should_grade": self.should_grade,
-            "has_valid_reward": self.has_valid_reward,
-            "reason": self.reason,
-        }
-
 
 @dataclass(frozen=True)
 class StepOutcome:
@@ -196,114 +167,6 @@ class _StepSpec:
     setup_script: Path | None
     artifacts: tuple[str, ...]
     min_reward: float | dict[str, float] | None
-
-
-ERROR_POLICY: Mapping[str, ErrorClassification] = {
-    "ApiRateLimitError": ErrorClassification(
-        error_type="ApiRateLimitError",
-        should_retry=True,
-        should_grade=False,
-        has_valid_reward=False,
-        reason="transient_provider_rate_limit",
-    ),
-    "ServiceUnavailableError": ErrorClassification(
-        error_type="ServiceUnavailableError",
-        should_retry=True,
-        should_grade=False,
-        has_valid_reward=False,
-        reason="transient_provider_unavailable",
-    ),
-    "SandboxBuildFailedError": ErrorClassification(
-        error_type="SandboxBuildFailedError",
-        should_retry=True,
-        should_grade=False,
-        has_valid_reward=False,
-        reason="transient_sandbox_build_failure",
-    ),
-    "AgentTimeoutError": ErrorClassification(
-        error_type="AgentTimeoutError",
-        should_retry=False,
-        should_grade=True,
-        has_valid_reward=True,
-        reason="agent_budget_exhausted",
-    ),
-    "ContextLengthExceededError": ErrorClassification(
-        error_type="ContextLengthExceededError",
-        should_retry=False,
-        should_grade=True,
-        has_valid_reward=True,
-        reason="agent_context_limit_exceeded",
-    ),
-    "NonZeroAgentExitCodeError": ErrorClassification(
-        error_type="NonZeroAgentExitCodeError",
-        should_retry=False,
-        should_grade=True,
-        has_valid_reward=True,
-        reason="agent_exited_nonzero",
-    ),
-}
-
-
-def classify_trial_error(error: str | BaseException) -> ErrorClassification:
-    """Classify a trial exception name or instance using the single-source policy."""
-    error_name = error if isinstance(error, str) else type(error).__name__
-    if error_name in ERROR_POLICY:
-        return ERROR_POLICY[error_name]
-    return ErrorClassification(
-        error_type=error_name,
-        should_retry=False,
-        should_grade=False,
-        has_valid_reward=False,
-        reason="unclassified_error",
-    )
-
-
-def summarize_trials(trials: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """Aggregate trial outcomes while excluding invalid-reward trials from mean."""
-    valid_rewards: list[float] = []
-    passed_valid = 0
-    invalid_trials = 0
-    retryable_trials = 0
-    error_counts: dict[str, int] = {}
-
-    for trial in trials:
-        error_type = trial.get("error_type")
-        if isinstance(error_type, str) and error_type:
-            classification = classify_trial_error(error_type)
-            error_counts[error_type] = error_counts.get(error_type, 0) + 1
-            if classification.should_retry:
-                retryable_trials += 1
-            default_valid = classification.has_valid_reward
-        else:
-            default_valid = True
-
-        reward_valid = bool(trial.get("reward_valid", default_valid))
-        if not reward_valid:
-            invalid_trials += 1
-            continue
-
-        raw_reward = trial.get("reward")
-        if not _is_finite_number(raw_reward):
-            invalid_trials += 1
-            continue
-
-        reward_value = float(raw_reward)
-        valid_rewards.append(reward_value)
-        if bool(trial.get("passed", reward_value >= 1.0)):
-            passed_valid += 1
-
-    valid_trials = len(valid_rewards)
-    return {
-        "planned_trials": len(trials),
-        "valid_trials": valid_trials,
-        "invalid_trials": invalid_trials,
-        "retryable_trials": retryable_trials,
-        "mean_reward": (
-            round(sum(valid_rewards) / valid_trials, 6) if valid_trials else None
-        ),
-        "pass_rate": round(passed_valid / valid_trials, 6) if valid_trials else None,
-        "error_counts": dict(sorted(error_counts.items())),
-    }
 
 
 def _is_int(value: Any) -> TypeGuard[int]:
