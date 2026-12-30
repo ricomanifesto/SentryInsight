@@ -11,13 +11,7 @@ from typing import Any, Iterable, Mapping
 from urllib.parse import quote, urlsplit
 
 from ..services.article_content import article_text
-from .report_findings import (  # noqa: F401 - the finding grammar's public names
-    ACTIVE_SECTION_PATTERN,
-    FINDING_PATTERN,
-    REPORTING_FIELD_PATTERN,
-    FindingRow,
-    report_findings,
-)
+from .report_findings import FindingRow, report_findings
 
 import idna
 

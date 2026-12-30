@@ -7,11 +7,10 @@ matching constraints to the live reference protocol. Invalid claims stay invalid
 import re
 
 from src.core.cve import extract_cve_ids
+from src.core.report_findings import FINDING_PATTERN, REPORTING_FIELD_PATTERN
 from src.core.reporting import (
     deserialize_reporting_catalog,
     serialize_reporting_catalog,
-    FINDING_PATTERN,
-    REPORTING_FIELD_PATTERN,
 )
 from src.core.source_review import (
     PLAN_KEY,

@@ -270,7 +270,6 @@ class RepairSlotAttemptBudget:
     def __init__(self, repair_budget: RepairBudget):
         self._budget = repair_budget
         self._used = False
-        self.last_reservation: dict | None = None
 
     async def reserve(self, request_sha256: str, limit: int) -> dict:
         if self._used or limit != 1:
@@ -280,7 +279,6 @@ class RepairSlotAttemptBudget:
             reservation = await self._budget.reserve(request_sha256)
         except RepairBudgetError:
             raise AttemptBudgetError() from None
-        self.last_reservation = reservation
         return {
             **reservation,
             "attempt": 1,

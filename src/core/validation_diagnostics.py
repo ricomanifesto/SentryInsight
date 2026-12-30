@@ -301,7 +301,6 @@ WORKFLOW_CODES = (
         "report_artifact_invalid",
         "report_output_name_invalid",
         "review_packet_write_failed",
-        "source_review_fingerprint_mismatch",
         "site_build_failed",
         "publication_failed",
         "publication_recovery_required",

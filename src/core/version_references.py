@@ -302,10 +302,6 @@ def _version_span_reason(
         return "version_clause_error"
 
 
-def _unresolved_version_span(span: DetailSpan, constraints: Sequence[str]) -> bool:
-    return _version_span_reason(span, constraints) is not None
-
-
 @lru_cache(maxsize=16384)
 def _unaccounted_version_evidence(span: DetailSpan) -> bool:
     """Recognize pending evidence without assigning it to a product or CVE."""
@@ -625,7 +621,6 @@ def _resolve_version_references(
         body = row.body
         cves = tuple(sorted(row.cves))
         keys = row.cited_keys
-        state_dropped = False
         try:
             pairs = row.pairs
             fields = row.fields()
@@ -648,7 +643,6 @@ def _resolve_version_references(
                     )
                 )
                 body = STATE_FIELD_LINE.sub("", body)
-                state_dropped = True
                 pairs = tuple(FIELD.findall(body))
                 fields = dict(pairs)
             matches = list(VERSION_FIELD.finditer(body))
@@ -720,19 +714,10 @@ def _resolve_version_references(
                         )
                     rendered = "; ".join(dict.fromkeys(item.text for item in selected))
             rendered += f"\n- **{STATE_FIELD}**: {scope.state}"
-            if state_dropped:
-                updated_body = (
-                    body[: field.start("value")] + rendered + body[field.end("value") :]
-                )
-                replacements.append((row.body_start, row.end, updated_body))
-            else:
-                replacements.append(
-                    (
-                        row.body_start + field.start("value"),
-                        row.body_start + field.end("value"),
-                        rendered,
-                    )
-                )
+            updated_body = (
+                body[: field.start("value")] + rendered + body[field.end("value") :]
+            )
+            replacements.append((row.body_start, row.end, updated_body))
         except EvidenceError as exc:
             _attach_row_identity(exc, row, cves, keys, catalog)
             if on_reject is None:

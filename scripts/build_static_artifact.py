@@ -648,12 +648,6 @@ def _stage_artifact(
     )
 
 
-def _check_staged_artifact(
-    *, git: Git, revision: str, stage: Path, commands: list[dict[str, object]]
-) -> None:
-    """Site validation of the staged artifact; the packager already validated it."""
-
-
 def _assert_deploy_layout(
     deploy_dir: Path, expected_digest: str, limits: Mapping[str, int]
 ) -> str:
@@ -852,9 +846,6 @@ def build_static_artifact(
             raise StaticArtifactError("Base artifact total exceeds its byte ceiling")
         details["edition_bytes"] = edition_bytes
         _check_content_syntax(stage / "artifact", inventory)
-        _check_staged_artifact(
-            git=git, revision=revision, stage=stage, commands=commands
-        )
         _write_deploy_layout(stage / "artifact", stage / "deploy")
         static_digest = _assert_deploy_layout(stage / "deploy", digest, combined)
         build_relative = f"builds/{digest}"

@@ -200,11 +200,6 @@ def _validate_recommendation_statements(
         )
 
 
-def _logical_source_blocks(content: str) -> list[str]:
-    """Map physical lines to original paragraphs or outer list items."""
-    return list(source_evidence(content).blocks)
-
-
 @dataclass(frozen=True)
 class DetailScope:
     """Keep selected evidence and unresolved ownership without losing position."""
@@ -225,9 +220,6 @@ class DetailScope:
 class TableRowScope:
     """An explicit row identity, distinct from an absent enclosing owner."""
 
-    table_line: int
-    row: int
-    product: str
     cves: frozenset[str]
     kind: Literal["cves", "separate", "opaque"]
 
@@ -237,8 +229,7 @@ def _table_row_scope(table: SourceTable, index: int) -> TableRowScope:
         tuple(cell.casefold().strip() for cell in table.rows[0]) if table.rows else ()
     )
     row = table.rows[index]
-    product = row[0] if row else ""
-    opaque = TableRowScope(table.start, index, product, frozenset(), "opaque")
+    opaque = TableRowScope(frozenset(), "opaque")
     if table.opaque or headers != ("product", "flaw", "status") or len(row) != 3:
         return opaque
     product, identity, _ = row
@@ -251,9 +242,7 @@ def _table_row_scope(table: SourceTable, index: int) -> TableRowScope:
     if leading:
         if re.search(r"\bCVE", identity[leading.end() :], re.I):
             return opaque
-        return TableRowScope(
-            table.start, index, product, frozenset(extract_cve_ids(leading[1])), "cves"
-        )
+        return TableRowScope(frozenset(extract_cve_ids(leading[1])), "cves")
     if re.search(
         r"\b(?:CVE|same|above|below|previous|ditto|aforementioned|see)\b",
         identity,
@@ -273,7 +262,7 @@ def _table_row_scope(table: SourceTable, index: int) -> TableRowScope:
         re.I,
     )
     if separate or described:
-        return TableRowScope(table.start, index, product, frozenset(), "separate")
+        return TableRowScope(frozenset(), "separate")
     return opaque
 
 
@@ -505,9 +494,7 @@ class SourceEvidence:
             if enclosing and (
                 scope.kind == "separate" or scope.cves and not scope.cves <= enclosing
             ):
-                scope = TableRowScope(
-                    scope.table_line, scope.row, scope.product, scope.cves, "opaque"
-                )
+                scope = TableRowScope(scope.cves, "opaque")
             for cell in table.rows[index]:
                 rows.append(SpanRow(BOUNDARY, frozenset()))
                 # A decoded cell is parsed for its own paragraphs/lists only;
@@ -515,11 +502,7 @@ class SourceEvidence:
                 evidence = SourceEvidence(cell, decode_tables=False)
                 foreign_cell = not evidence.cve_set <= scope.cves
                 cell_scope = (
-                    TableRowScope(
-                        scope.table_line, scope.row, scope.product, scope.cves, "opaque"
-                    )
-                    if foreign_cell
-                    else scope
+                    TableRowScope(scope.cves, "opaque") if foreign_cell else scope
                 )
                 for child in evidence.spans:
                     role_error = child.role_error
@@ -690,11 +673,6 @@ def _partition_content_spans(content: str, cves: tuple[str, ...]) -> DetailScope
     return DetailScope(tuple(result), tuple(unaccounted))
 
 
-def _scoped_detail_spans(source: Any, cves: Sequence[str]) -> list[DetailSpan]:
-    """Compatibility view of source-selected details, without new assertions."""
-    return list(_partition_detail_spans(source, cves).scoped)
-
-
 def _copy_detail_context(context: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Copy every mutable container; span values are strings and tuples."""
     copied = []
@@ -776,7 +754,7 @@ def _derive_finding_detail_context(
                 },
             }
             try:
-                spans = _scoped_detail_spans(source, cves)
+                spans = _partition_detail_spans(source, cves).scoped
             except EvidenceError:
                 # An unrelated CVE must not block all analysis. If a finding
                 # uses this scope, the unchanged publication check rejects it.
@@ -1092,7 +1070,9 @@ def _validate_finding(
             observed=False,
         )
     detail_spans = [
-        span for source in relevant for span in _scoped_detail_spans(source, cves)
+        span
+        for source in relevant
+        for span in _partition_detail_spans(source, cves).scoped
     ]
     # Headings guide parsing, but only body text can ground a detail value.
     scoped = "\n".join(span.text for span in detail_spans if span.role == "body")
