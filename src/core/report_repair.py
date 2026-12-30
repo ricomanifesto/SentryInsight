@@ -461,7 +461,7 @@ def _cited_context(row: FindingRow, plan: SourceReviewPlan) -> tuple[list[str], 
     summaries = "".join(format_article_summary(articles[key]) for key in cited)
     detail = build_finding_detail_context(catalog)
     scoped_versions = []
-    for scope in build_version_reference_context(catalog, detail):
+    for scope in build_version_reference_context(catalog):
         constraints = [c for c in scope["constraints"] if c["source_key"] in keep]
         unresolved = [
             u for u in scope["unresolved_references"] if u["source_key"] in keep

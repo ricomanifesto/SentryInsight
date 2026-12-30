@@ -54,10 +54,10 @@ CVE_A = "CVE-2026-1234"
 CVE_B = "CVE-2026-5678"
 
 
-def scope_for(catalog, cves=(CVE_A,), context=None):
+def scope_for(catalog, cves=(CVE_A,)):
     return next(
         item
-        for item in build_version_reference_context(catalog, context)
+        for item in build_version_reference_context(catalog)
         if item["cves"] == list(cves)
     )
 
@@ -201,24 +201,6 @@ def test_unowned_non_affected_heading_keeps_its_existing_role(heading):
     assert scope["state"] == "not_stated"
     assert scope["constraints"] == []
     assert scope["unresolved_references"] == []
-
-
-@pytest.mark.parametrize("cache_kind", ["empty", "omitted_peer", "omitted_group"])
-def test_detail_context_cache_cannot_reduce_authoritative_catalog_scope(cache_kind):
-    catalog = build_reporting_catalog(
-        [
-            source(f"{CVE_A} is described."),
-            source(f"{CVE_A} is described.\n\nAffected versions: Gateway 2.3", "peer"),
-            source(f"{CVE_B} is described.", "other"),
-        ]
-    )
-    first = next(iter(catalog))
-    cache = [] if cache_kind == "empty" else [{"source_key": first, "cves": [CVE_A]}]
-    if cache_kind == "omitted_group":
-        cache = [{"source_key": list(catalog)[-1], "cves": [CVE_B]}]
-    assert build_version_reference_context(
-        catalog, cache
-    ) == build_version_reference_context(catalog)
 
 
 @pytest.mark.parametrize(

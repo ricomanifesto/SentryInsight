@@ -449,7 +449,7 @@ def test_multi_hundred_cve_opaque_table_scoping_is_fast_and_cache_stable():
     start = time.perf_counter()
     with derivation_scope():
         detail_context = build_finding_detail_context(catalog)
-        scopes = _scopes(catalog, detail_context)
+        scopes = _scopes(catalog)
         plan = prepare_source_review([article])
     elapsed = time.perf_counter() - start
 

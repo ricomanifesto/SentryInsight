@@ -426,13 +426,10 @@ def _scope(
 
 def _scopes(
     catalog: Mapping[str, ReportingSource],
-    detail_context: Sequence[Mapping[str, Any]] | None = None,
 ) -> list[VersionScope]:
-    # A precomputed presentation context is not proof of catalog completeness.
-    # Derive all groups and peer source sets from the retained bodies, even when
-    # a caller supplies an empty, partial or stale cache. Keep the optional
-    # parameter for compatibility with existing generation callers. Scopes are
-    # immutable values, memoized per exact sources in catalog order.
+    # Groups and peer source sets always come from the retained bodies of the
+    # complete catalog. Scopes are immutable values, memoized per exact sources
+    # in catalog order.
     return memoized(
         "version_scopes", tuple(catalog.items()), lambda: _derive_scopes(catalog), list
     )
@@ -464,9 +461,8 @@ def cve_scope_index(
 
 def build_version_reference_context(
     catalog: Mapping[str, ReportingSource],
-    detail_context: Sequence[Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    return [scope.context() for scope in _scopes(catalog, detail_context)]
+    return [scope.context() for scope in _scopes(catalog)]
 
 
 def _finding_scope(
