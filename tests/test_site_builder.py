@@ -2603,3 +2603,23 @@ def test_cross_surface_differential_parity_across_html_md_and_json(tmp_path):
         == hashlib.sha256(prior_md.encode("utf-8")).hexdigest()
     )
     assert trends["current_window"]["distinct_cve_count"] == len(expected_union_cves)
+
+
+def test_site_css_keeps_sentence_case_headers_toc_tree_and_primary_archive_stat(
+    tmp_path,
+):
+    site = build_fixture(tmp_path)
+    built_css = (site / "assets" / "site.css").read_text(encoding="utf-8")
+    source_css = (ROOT / "site" / "site.css").read_text(encoding="utf-8")
+    tracked_asset_css = (ROOT / "assets" / "site.css").read_text(encoding="utf-8")
+
+    assert built_css == source_css == tracked_asset_css
+    assert "text-transform: uppercase" not in built_css
+    assert ".desktop-toc a.finding-link" in built_css
+    assert ".report-content table:not(.triage-table)" in built_css
+
+    archive_html = (site / "reports" / "index.html").read_text(encoding="utf-8")
+    assert (
+        '<div class="archive-trends-stat archive-trends-stat-primary">'
+        "<dt>Distinct CVEs (30d)</dt>" in archive_html
+    )

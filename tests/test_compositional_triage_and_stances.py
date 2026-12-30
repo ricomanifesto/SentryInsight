@@ -670,6 +670,32 @@ def test_report_rendering_when_stances_omitted_and_renders_conflicts():
     assert f"#{reporting_fragment(vendor_url)}" in rendered_html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in rendered_html
     assert "<script>" not in rendered_html
+    stance_links = re.findall(
+        r'<a class="stance-claim-fragment" href="([^"]+)"[^>]*>([^<]+)</a>',
+        rendered_html,
+    )
+    assert stance_links == [
+        (
+            f"https://digest.ricomanifesto.com/archive/2026-12-18/#{reporting_fragment(cobalt_url)}",
+            "Digest context",
+        ),
+        (
+            f"https://digest.ricomanifesto.com/archive/2026-12-18/#{reporting_fragment(vendor_url)}",
+            "Digest context",
+        ),
+    ]
+    assert ">#reporting-" not in rendered_html
+
+    relative_stance_html = finding_stance_html(stance, digest_issue_url=None)
+    relative_links = re.findall(
+        r'<a class="stance-claim-fragment" href="([^"]+)"[^>]*>([^<]+)</a>',
+        relative_stance_html,
+    )
+    assert relative_links == [
+        (f"#{reporting_fragment(cobalt_url)}", "Digest context"),
+        (f"#{reporting_fragment(vendor_url)}", "Digest context"),
+    ]
+    assert ">#reporting-" not in relative_stance_html
 
     # Also exercise corroborated_independent and single_or_echo_source branches.
     corroborated = classify_finding_source_stances(

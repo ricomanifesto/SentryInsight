@@ -326,3 +326,69 @@ test("renders 30-day archive summary and serves machine-readable trends.json", a
   }
   expect(failures).toEqual([]);
 });
+
+test("uses sentence-case archive headers, concentric 10px/6px radii, and primary tabular stat hierarchy", async ({
+  page,
+}) => {
+  const failures = collectPageFailures(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/reports/");
+
+  const styles = await page.evaluate(() => {
+    const read = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const computed = getComputedStyle(element);
+      return {
+        borderRadius: computed.borderRadius,
+        borderTopWidth: computed.borderTopWidth,
+        borderTopStyle: computed.borderTopStyle,
+        textTransform: computed.textTransform,
+        fontWeight: Number(computed.fontWeight),
+        fontSize: Number.parseFloat(computed.fontSize),
+        fontVariantNumeric: computed.fontVariantNumeric,
+      };
+    };
+    return {
+      eyebrow: read(".eyebrow"),
+      trends: read(".archive-trends"),
+      trendsStat: read(".archive-trends-stat"),
+      trendsStatLabel: read(".archive-trends-stat dt"),
+      trendsSubheading: read(".archive-trends-subheading"),
+      primaryValue: read(".archive-trends-stat-primary dd strong"),
+      secondaryValue: read(
+        ".archive-trends-stat:not(.archive-trends-stat-primary) dd strong",
+      ),
+      filter: read(".archive-filter"),
+      search: read("#archive-search"),
+      severity: read("#archive-severity"),
+      reset: read("#archive-filter-reset"),
+    };
+  });
+
+  expect(styles.eyebrow.textTransform).toBe("none");
+  expect(styles.trendsStatLabel.textTransform).toBe("none");
+  if (styles.trendsSubheading) {
+    expect(styles.trendsSubheading.textTransform).toBe("none");
+  }
+
+  expect(styles.trends.borderRadius).toBe("10px");
+  expect(styles.trends.borderTopWidth).toBe("1px");
+  expect(styles.trends.borderTopStyle).toBe("solid");
+  expect(styles.trendsStat.borderRadius).toBe("6px");
+  expect(styles.trendsStat.borderTopWidth).toBe("1px");
+  expect(styles.trendsStat.borderTopStyle).toBe("solid");
+
+  expect(styles.filter.borderRadius).toBe("10px");
+  expect(styles.filter.borderTopWidth).toBe("1px");
+  expect(styles.filter.borderTopStyle).toBe("solid");
+  expect(styles.search.borderRadius).toBe("6px");
+  expect(styles.severity.borderRadius).toBe("6px");
+  expect(styles.reset.borderRadius).toBe("6px");
+
+  expect(styles.primaryValue.fontVariantNumeric).toContain("tabular-nums");
+  expect(styles.primaryValue.fontSize).toBeGreaterThan(
+    styles.secondaryValue.fontSize,
+  );
+  expect(failures).toEqual([]);
+});
