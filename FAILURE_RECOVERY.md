@@ -72,8 +72,10 @@ A missing or inconsistent usage receipt leaves spend uncertain.
 
 While the current plan permits paid generation, subsequent runs hold an
 unresolved invocation until a bound report is recovered or an operator explicitly
-readmits it. Check the previous report and provider billing before setting
-`readmit=true` on a manual run. Readmission starts a new episode and retains
+readmits it. A held run ends as failed and names the run that caused the hold.
+Check the previous report and provider billing before setting `readmit=true` on
+a new manual run. Do not re-run the held run: only a first attempt can send a
+model request. Readmission starts a new episode and retains
 older reservations. Free-only report plans still readmit automatically, so
 reconcile outstanding charges before switching to one. Triage and verification
 have separate budgets.
