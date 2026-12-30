@@ -13,6 +13,22 @@ export default [
       complexity: ["error", 25],
     },
   },
+  // A report heading such as "7-Zip ..." has an ID that starts with a digit,
+  // which "#id" cannot select. tests/browser runs on every new report.
+  {
+    files: ["tests/**/*.js"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.property.name='locator'] > TemplateLiteral > TemplateElement[value.raw=/(^|\\s)\\w*#$/]",
+          message:
+            'Select a computed ID with [id="..."]; "#" fails when the ID starts with a digit.',
+        },
+      ],
+    },
+  },
   // Bound the existing dispatch and validation trees at their current maxima.
   {
     files: ["backend/report-control-plane/src/completion.js"],
