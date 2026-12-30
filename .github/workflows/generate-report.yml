@@ -371,6 +371,22 @@ jobs:
           node publication/cli.js admit --event-name "$GITHUB_EVENT_NAME" --event-path "$GITHUB_EVENT_PATH" \
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --readmit "$READMIT"
 
+      # A held run generates nothing, and later runs are held too, so it must not
+      # look like an ordinary skip. This only reports the hold. Every other
+      # decision that stops a run leaves later runs free and stays green.
+      - name: Fail a run held by an unresolved earlier generation
+        if: steps.admission.outputs.decision == 'uncertain'
+        env:
+          SENTRYINSIGHT_ADMISSION_GITHUB_TOKEN: ${{ github.token }}
+          UNCERTAIN_KEY: ${{ steps.admission.outputs.uncertain_key }}
+        run: |
+          export GIT_CONFIG_COUNT=2
+          export GIT_CONFIG_KEY_1="http.https://github.com/${GITHUB_REPOSITORY}.git.extraheader"
+          GIT_CONFIG_VALUE_1="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SENTRYINSIGHT_ADMISSION_GITHUB_TOKEN" | base64 | tr -d '\n')"
+          printf '::add-mask::%s\n' "${GIT_CONFIG_VALUE_1#AUTHORIZATION: basic }"
+          export GIT_CONFIG_VALUE_1
+          node scripts/report_generation_hold.mjs
+
       - name: Bind generator input to the admitted feed snapshot
         if: steps.admission.outputs.decision == 'admitted' && steps.admission.outputs.feed_url != ''
         env:
