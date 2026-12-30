@@ -407,6 +407,51 @@ def test_delivery_retries_transient_failures_and_reports_refusals():
         client(recorder).project(snapshot, files, request)
 
 
+@pytest.mark.parametrize("status", [500, 502, 503, 504])
+@pytest.mark.parametrize(
+    ("asked", "waits"),
+    [
+        ([["5"], ["5"], []], [5.0, 8.0]),
+        ([["60"], ["30"], []], [60.0, 30.0]),
+        ([["later"], ["-1"], []], [2.0, 8.0]),
+        ([["5", "30", "soon"], [], []], [30.0, 8.0]),
+        ([["61"]], []),
+    ],
+)
+def test_a_retry_waits_as_long_as_the_store_asks(asked, waits, status):
+    answers = list(asked)
+
+    def answer(_request):
+        headers = answers.pop(0) if answers else []
+        return httpx.Response(status, headers=[("Retry-After", h) for h in headers])
+
+    slept: list[float] = []
+    store = projection.Store("https://store.example.test", "t" * 32)
+    http = httpx.Client(transport=httpx.MockTransport(answer))
+    with pytest.raises(projection.ProjectionError, match=f"unavailable: {status}"):
+        projection.Client(store, http, sleep=slept.append).upload(b"report")
+    assert slept == waits
+    assert answers == []
+
+
+def test_the_waits_of_all_uploads_count_together():
+    answers = [(503, "60"), (201, "0"), (503, "60"), (201, "0"), (503, "1")]
+
+    def answer(_request):
+        status, asked = answers.pop(0) if answers else (201, "0")
+        return httpx.Response(status, headers={"Retry-After": asked})
+
+    slept: list[float] = []
+    store = projection.Store("https://store.example.test", "t" * 32)
+    http = httpx.Client(transport=httpx.MockTransport(answer))
+    uploads = projection.Client(store, http, sleep=slept.append)
+    uploads.upload(b"one")
+    uploads.upload(b"two")
+    with pytest.raises(projection.ProjectionError, match="unavailable: 503"):
+        uploads.upload(b"three")
+    assert slept == [60.0, 60.0]
+
+
 def test_unconfigured_store_skips_successfully(monkeypatch, capsys):
     monkeypatch.delenv(projection.URL_ENV, raising=False)
     monkeypatch.delenv(projection.TOKEN_ENV, raising=False)

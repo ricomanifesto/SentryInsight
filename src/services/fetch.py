@@ -77,11 +77,17 @@ def _default_jitter(base_delay: float) -> float:
     return base_delay * random.uniform(0.8, 1.2)
 
 
-def _parse_retry_after(
-    header_value: str | None, *, now: Callable[[], datetime]
+def _longest_retry_after(
+    headers: Iterable[str], *, now: Callable[[], datetime]
 ) -> float | None:
-    if not isinstance(header_value, str):
-        return None
+    """Return the longest usable wait. Pass each repeated header on its own."""
+    waits = [_parse_retry_after(header, now=now) for header in headers]
+    return max((wait for wait in waits if wait is not None), default=None)
+
+
+def _parse_retry_after(
+    header_value: str, *, now: Callable[[], datetime]
+) -> float | None:
     raw = header_value.strip()
     if not raw:
         return None
@@ -112,22 +118,12 @@ def _retryable_fetch_failure(
     if isinstance(exc, PublicFetchStatusError):
         if exc.status_code not in TRANSIENT_HTTP_STATUS_CODES:
             return False, None
-        retry_after = (
-            _parse_retry_after(exc.retry_after, now=now)
-            if exc.status_code in (429, 503)
-            else None
-        )
-        return True, retry_after
+        return True, _longest_retry_after(exc.retry_after, now=now)
     if isinstance(exc, httpx.HTTPStatusError):
-        status = exc.response.status_code
-        if status not in TRANSIENT_HTTP_STATUS_CODES:
+        if exc.response.status_code not in TRANSIENT_HTTP_STATUS_CODES:
             return False, None
-        retry_after = (
-            _parse_retry_after(exc.response.headers.get("retry-after"), now=now)
-            if status in (429, 503)
-            else None
-        )
-        return True, retry_after
+        headers = exc.response.headers.get_list("retry-after")
+        return True, _longest_retry_after(headers, now=now)
     if isinstance(
         exc,
         (

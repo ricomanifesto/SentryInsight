@@ -69,8 +69,9 @@ tokenizer = tiktoken.get_encoding("cl100k_base")
 
 # Observed free-route output rate is ~116 tokens/s (131k tokens ~= 19 min).
 # Cap each HTTP attempt at 30 min (tolerable down to ~53-73 tok/s) and total
-# initial + recovery wall-clock time at 60 min, leaving 15 min inside the
-# 75-minute CI job timeout for setup, validation, browser checks and publish.
+# initial + recovery wall-clock time at 60 min. The CI job's own limit adds the
+# time for setup, contract downloads, repair, validation, browser checks and
+# publish.
 ANALYSIS_PER_REQUEST_TIMEOUT_CAP_SECONDS = 1800.0
 ANALYSIS_TOTAL_TIMEOUT_CAP_SECONDS = 3600.0
 

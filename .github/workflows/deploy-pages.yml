@@ -5,32 +5,22 @@ on:
     workflows: ["Validate"]
     branches: [main]
     types: [completed]
-  workflow_dispatch:
-    inputs:
-      expected_commit:
-        description: Optional exact commit for this manual deployment
-        required: false
-        type: string
-        default: ''
 
 permissions:
   contents: read
 
 jobs:
   deploy:
-    # This retired workflow remains disabled. If restored, only trusted main
-    # source may execute in the job with Pages and OIDC permissions.
+    # This retired workflow remains disabled. If restored, only a main commit
+    # that passed Validate may execute in the job with Pages and OIDC permissions.
     if: >-
-      (github.event_name == 'workflow_dispatch' &&
-       github.ref == 'refs/heads/main' &&
-       (inputs.expected_commit == '' || inputs.expected_commit == github.sha)) ||
-      (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_branch == 'main' &&
-       github.ref == 'refs/heads/main' &&
-       github.event.workflow_run.head_sha == github.sha &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.head_sha == github.sha &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     permissions:
       contents: read
       pages: write
@@ -62,8 +52,8 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --group dev --frozen
 
-      # The substantive report gate applies to manual deployments too; a
-      # failure stops before upload, so the deployed mirror stays as it was.
+      # A report that fails the substantive gate stops the job before upload,
+      # so the deployed mirror stays as it was.
       - name: Validate report content
         run: uv run python scripts/validate_report.py index.md
 

@@ -129,14 +129,14 @@ def test_fetch_helper_retries_and_succeeds_without_fallback_when_upstream_recove
     state_file = tmp_path / "calls.txt"
     fake_verifier = tmp_path / "fake-verifier.py"
     fake_verifier.write_text(
-        "import pathlib, sys\n"
-        f"state = pathlib.Path({str(state_file)!r})\n"
-        "count = int(state.read_text()) + 1 if state.exists() else 1\n"
-        "state.write_text(str(count))\n"
-        "out = pathlib.Path(sys.argv[sys.argv.index('--canonical-output') + 1])\n"
-        "if count < 2:\n"
-        "    raise SystemExit(2)\n"
-        "out.write_text('live canonical payload\\n')\n"
+        VERIFIER.read_text()
+        + "\n\ndef fetch_canonical_artifact(url, timeout_seconds, attempts):\n"
+        f"    state = Path({str(state_file)!r})\n"
+        "    count = int(state.read_text()) + 1 if state.exists() else 1\n"
+        "    state.write_text(str(count))\n"
+        "    if count < 2:\n"
+        "        raise CanonicalArtifactUnavailable\n"
+        "    return b'live canonical payload\\n'\n"
     )
     output = tmp_path / "canonical.json"
     result = run_fetch_helper(
@@ -152,6 +152,8 @@ def test_fetch_helper_retries_and_succeeds_without_fallback_when_upstream_recove
         "3",
         "--backoff-seconds",
         "0",
+        "--attempts",
+        "1",
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert output.read_text() == "live canonical payload\n"

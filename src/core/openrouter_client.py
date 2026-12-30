@@ -810,21 +810,21 @@ class OpenRouterClient:
     @staticmethod
     def _retry_delay(response: httpx.Response | None, attempt: int) -> float:
         """Honor Retry-After; the caller stops if the wait exceeds our budget."""
-        backoff = float(2 ** (attempt - 1))
-        value = response.headers.get("Retry-After") if response is not None else None
-        if not value:
-            return backoff
-        try:
-            delay = float(value)
-        except ValueError:
+        longest = float(2 ** (attempt - 1))
+        # A repeated header is read on its own, because joined ones are unusable.
+        headers = [] if response is None else response.headers.get_list("Retry-After")
+        for value in headers:
             try:
-                retry_at = parsedate_to_datetime(value)
-                delay = (retry_at - datetime.now(timezone.utc)).total_seconds()
-            except (ValueError, TypeError, OverflowError):
-                return backoff
-        if math.isnan(delay) or delay < 0:
-            return backoff
-        return max(backoff, delay)
+                delay = float(value)
+            except ValueError:
+                try:
+                    retry_at = parsedate_to_datetime(value)
+                    delay = (retry_at - datetime.now(timezone.utc)).total_seconds()
+                except (ValueError, TypeError, OverflowError):
+                    continue
+            if delay > longest:
+                longest = delay
+        return longest
 
     def _response_text(self, response: httpx.Response) -> str:
         try:

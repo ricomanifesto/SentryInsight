@@ -388,6 +388,29 @@ def test_fetch_articles_retries_once_on_connection_reset_and_sidecars_retry():
     assert sleeps == [fetch_module.FEED_RETRY_BASE_DELAY_SECONDS, 2.0]
 
 
+@pytest.mark.parametrize("status", sorted(fetch_module.TRANSIENT_HTTP_STATUS_CODES))
+def test_fetch_retry_honors_retry_after_on_every_retried_status(status):
+    responses = [
+        httpx.Response(
+            status, headers=[("Retry-After", wait) for wait in ("1", "4", "soon")]
+        ),
+        httpx.Response(200, text=_minimal_rss()),
+    ]
+    sleeps: list[float] = []
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    client = SentryDigestFeedClient(
+        "https://example.test/feed.xml",
+        transport=httpx.MockTransport(lambda _request: responses.pop(0)),
+        sleep=fake_sleep,
+        jitter=lambda base: base,
+    )
+    assert len(asyncio.run(client.fetch_articles())) == 1
+    assert sleeps == [4.0]
+
+
 def test_fetch_retry_honors_http_date_retry_after_and_fails_fast_when_over_budget():
     pinned_now = datetime(2026, 11, 15, 12, 0, 0, tzinfo=timezone.utc)
     retry_date = format_datetime(pinned_now + timedelta(seconds=3), usegmt=True)
@@ -527,7 +550,7 @@ def test_enrichment_per_host_circuit_breaker_trips_on_429_and_consecutive_failur
             if "broken.example.test" in link:
                 calls["broken"] += 1
                 if mode == "429":
-                    raise PublicFetchStatusError(429, retry_after="60")
+                    raise PublicFetchStatusError(429, retry_after=["60"])
                 raise PublicFetchStatusError(503)
             calls["healthy"] += 1
             return "<article><p>Healthy body</p></article>", False

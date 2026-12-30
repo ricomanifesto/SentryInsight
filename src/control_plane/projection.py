@@ -38,6 +38,12 @@ from typing import Any, Callable, Mapping, Sequence
 
 import httpx
 
+from src.core.retry_after import (
+    MAX_REQUESTED_WAIT_SECONDS,
+    MAX_TOTAL_REQUESTED_WAIT_SECONDS,
+    requested_wait,
+)
+
 from .admission import (
     PROJECTION_LIMITS,
     AdmissionRefused,
@@ -185,7 +191,11 @@ def projection_request(
 
 
 class Client:
-    """Bearer calls with bounded retries for transient failures only."""
+    """Bearer calls with bounded retries for transient failures only.
+
+    A retry waits at least as long as the store asks. Too long a wait, alone or
+    together with the earlier ones, counts as an unavailable store.
+    """
 
     def __init__(
         self,
@@ -194,6 +204,7 @@ class Client:
         sleep: Callable[[float], None] = time.sleep,
     ):
         self.store, self.http, self.sleep = store, http, sleep
+        self.total_requested = 0.0
 
     def call(self, method: str, path: str, content: bytes) -> httpx.Response:
         headers = {"authorization": f"Bearer {self.store.token}"}
@@ -206,10 +217,18 @@ class Client:
                 response = None
             if response is not None and response.status_code < 500:
                 return response
-            if delay is None:
+            requested = 0.0
+            if response is not None:
+                requested = requested_wait(response.headers.get_list("retry-after"))
+            self.total_requested += requested
+            if (
+                delay is None
+                or requested > MAX_REQUESTED_WAIT_SECONDS
+                or self.total_requested > MAX_TOTAL_REQUESTED_WAIT_SECONDS
+            ):
                 status = "transport" if response is None else response.status_code
                 raise ProjectionError(f"store unavailable: {status}")
-            self.sleep(delay)
+            self.sleep(max(delay, requested))
         raise AssertionError("unreachable")
 
     def upload(self, data: bytes) -> None:

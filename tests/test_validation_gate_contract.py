@@ -114,21 +114,25 @@ def test_pages_workflow_accepts_only_trusted_main_events():
         Loader=yaml.BaseLoader,
     )
 
-    assert workflow["on"]["workflow_run"]["branches"] == ["main"]
+    # Validate is the only trigger, so nobody can start a deployment by hand.
+    assert workflow["on"] == {
+        "workflow_run": {
+            "workflows": ["Validate"],
+            "branches": ["main"],
+            "types": ["completed"],
+        }
+    }
     # Pin the whole admission expression so an additional OR path cannot bypass
-    # the source-repository, event, branch or exact manual-commit restrictions.
+    # the source-repository, event or branch restrictions.
     condition = " ".join(workflow["jobs"]["deploy"]["if"].split())
     assert condition == (
-        "(github.event_name == 'workflow_dispatch' && "
-        "github.ref == 'refs/heads/main' && "
-        "(inputs.expected_commit == '' || inputs.expected_commit == github.sha)) || "
-        "(github.event_name == 'workflow_run' && "
+        "github.event_name == 'workflow_run' && "
         "github.event.workflow_run.conclusion == 'success' && "
         "github.event.workflow_run.event == 'push' && "
         "github.event.workflow_run.head_branch == 'main' && "
         "github.ref == 'refs/heads/main' && "
         "github.event.workflow_run.head_sha == github.sha && "
-        "github.event.workflow_run.head_repository.full_name == github.repository)"
+        "github.event.workflow_run.head_repository.full_name == github.repository"
     )
 
 
@@ -257,6 +261,24 @@ def _validate_jobs():
         (REPO_ROOT / ".github/workflows/validate.yml").read_text(),
         Loader=yaml.BaseLoader,
     )["jobs"]
+
+
+def test_local_validation_runs_the_whole_gate(tmp_path):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    wrapper = scripts / "local_validation.sh"
+    wrapper.write_bytes((REPO_ROOT / "scripts/local_validation.sh").read_bytes())
+    # Without an argument, check.sh runs every part. Its result must come back.
+    check = scripts / "check.sh"
+    check.write_text(
+        '#!/bin/sh\necho "arguments: $#" >> "$(dirname "$0")/calls"\nexit 7\n'
+    )
+    check.chmod(0o700)
+
+    result = subprocess.run(["bash", str(wrapper)], cwd=tmp_path, check=False)
+
+    assert (scripts / "calls").read_text() == "arguments: 0\n"
+    assert result.returncode == 7
 
 
 def _shell_function(script: str, name: str) -> str:

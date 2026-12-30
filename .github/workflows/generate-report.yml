@@ -91,7 +91,10 @@ jobs:
       actions: read
     outputs:
       published: ${{ steps.publish.outputs.published }}
-    timeout-minutes: 75
+    # 60 minutes for the analysis, 20 for report repair, 28 for the contract
+    # downloads at their slowest and 15 for setup, validation, browser checks and
+    # publishing.
+    timeout-minutes: 125
     container:
       # Matches the locked Playwright package; browsers and OS libraries are baked in.
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e

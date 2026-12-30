@@ -89,6 +89,25 @@ def test_trial_accounting_separates_errors_and_preserves_prompt_boundary(tmp_pat
         asyncio.run(run_evaluation(cases, task=task, output=tmp_path / "run"))
 
 
+def test_both_prompt_variants_get_the_same_sources(tmp_path):
+    cases = load_cases()
+    seen = {}
+
+    async def task(inputs):
+        seen[inputs.name, inputs.repetition, inputs.variant] = inputs.articles
+        return "report"
+
+    asyncio.run(
+        run_evaluation(cases, task=task, output=tmp_path / "run", repetitions=2)
+    )
+    assert len(seen) == len(cases) * 2 * 2
+    for case in cases:
+        for repetition in (1, 2):
+            for variant in ("baseline", "checklist"):
+                sources = seen[case.name, repetition, variant]
+                assert sources == case.articles, (case.name, repetition, variant)
+
+
 @pytest.mark.parametrize(
     ("label", "metric"),
     [
@@ -217,6 +236,43 @@ def test_model_task_sends_only_neutral_sources_and_enforces_call_budget(
     with pytest.raises(ModelRunError, match="limit"):
         asyncio.run(task(case.task_input("baseline")))
     assert len(seen) == 1
+
+
+def test_the_model_is_sent_the_same_sources_for_both_variants(monkeypatch, tmp_path):
+    import httpx
+    import json
+    from evals.grounding import model_task
+
+    sent = []
+
+    def answer(request):
+        sent.append(json.loads(request.content)["messages"])
+        return httpx.Response(200, json={"choices": [{"finish_reason": "length"}]})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setenv("OPENROUTER_API_KEY", "fake-test-key")
+    monkeypatch.delenv("SENTRYINSIGHT_MODEL", raising=False)
+    monkeypatch.setattr(
+        model_task.httpx,
+        "AsyncClient",
+        lambda **options: real_client(
+            **options | {"transport": httpx.MockTransport(answer)}
+        ),
+    )
+    task = model_task.ModelTask(
+        model="openrouter/example/model:free",
+        receipts=tmp_path / "receipts.jsonl",
+        max_requests=2,
+    )
+    case = next(case for case in load_cases() if len(case.articles) > 1)
+    for variant in ("baseline", "checklist"):
+        with pytest.raises(model_task.ModelRunError):
+            asyncio.run(task(case.task_input(variant)))
+
+    (system, sources), (checklist_system, checklist_sources) = sent
+    assert all(article.content in sources["content"] for article in case.articles)
+    assert checklist_sources == sources
+    assert checklist_system["content"] == system["content"] + model_task.CHECKLIST
 
 
 @pytest.mark.parametrize("finish_reason", ["stop", "length", "error"])

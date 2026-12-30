@@ -7,7 +7,6 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import subprocess
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -15,8 +14,8 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.canonical_origin import (  # noqa: E402
     REFUSED_EXIT_CODE,
-    UNAVAILABLE_EXIT_CODE,
     fetch_from_origin,
+    load_verifier,
 )
 
 DEFAULT_VERIFIER = REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v4.py"
@@ -38,8 +37,6 @@ PINNED_ARTIFACTS: dict[str, tuple[Path, str]] = {
 CANONICAL_ROOT = (
     "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/main/contracts"
 )
-# The verifier's own user agent, for the status check that follows its download.
-VERIFIER_USER_AGENT = "Sentry-portfolio-primitives-verifier/3"
 PRIMARY_CANONICAL_URLS: dict[str, str] = {
     "contract": f"{CANONICAL_ROOT}/portfolio-primitives-v4.json",
     "verifier": f"{CANONICAL_ROOT}/portfolio-primitives-verifier-v4.py",
@@ -73,30 +70,20 @@ def fetch_with_fallback(
     pinned_path = pinned_artifact or default_pinned
     expected_digest = (expected_sha256 or default_digest).lower()
 
-    fetch_command = [
-        sys.executable,
-        str(verifier),
-        "fetch",
-        "--artifact",
-        artifact,
-        "--canonical-output",
-        str(canonical_output),
-        "--attempts",
-        str(attempts),
-        "--timeout-seconds",
-        str(timeout_seconds),
-    ]
+    verifier_module = load_verifier(verifier)
     primary_url = canonical_url or PRIMARY_CANONICAL_URLS[artifact]
     primary_code = fetch_from_origin(
-        fetch_command,
+        verifier_module,
+        artifact,
         primary_url,
-        user_agent=VERIFIER_USER_AGENT,
+        canonical_output,
         rounds=rounds,
+        attempts=attempts,
         backoff_seconds=backoff_seconds,
         timeout_seconds=timeout_seconds,
     )
-    if primary_code not in (UNAVAILABLE_EXIT_CODE, REFUSED_EXIT_CODE):
-        return primary_code
+    if primary_code == 0:
+        return 0
 
     if secondary_url is not None:
         resolved_secondary_url = secondary_url or None
@@ -108,10 +95,17 @@ def fetch_with_fallback(
     if resolved_secondary_url is not None:
         # A mirror. Its bytes can complete the fetch, but its refusal says nothing
         # about whether the owner still serves the file.
-        secondary_result = subprocess.run(
-            [*fetch_command, "--canonical-url", resolved_secondary_url], check=False
+        secondary_code = fetch_from_origin(
+            verifier_module,
+            artifact,
+            resolved_secondary_url,
+            canonical_output,
+            rounds=1,
+            attempts=attempts,
+            backoff_seconds=backoff_seconds,
+            timeout_seconds=timeout_seconds,
         )
-        if secondary_result.returncode == 0:
+        if secondary_code == 0:
             try:
                 secondary_digest = sha256_bytes(canonical_output.read_bytes())
             except OSError:
@@ -125,8 +119,6 @@ def fetch_with_fallback(
                 f"match expected {expected_digest}; it was not used.",
                 file=sys.stderr,
             )
-        elif secondary_result.returncode != UNAVAILABLE_EXIT_CODE:
-            return secondary_result.returncode
 
     if primary_code == REFUSED_EXIT_CODE:
         print(
