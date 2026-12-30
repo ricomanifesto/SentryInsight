@@ -18,7 +18,6 @@ import httpx
 from .article_content import extract_article_content, normalize_feed_content
 from .public_fetch import (
     PublicFetchStatusError,
-    Resolver,
     fetch_public_text,
     validate_public_url,
 )
@@ -195,37 +194,18 @@ class _EnrichmentState:
 
 
 class SentryDigestFeedClient:
-    """
-    Client for fetching articles from the SentryDigest RSS feed.
-    """
-
     def __init__(
         self,
         feed_url: str,
         *,
         digest_bundle_url: str | None = None,
         cve_signals_url: str | None = None,
-        resolver: Resolver | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         now: Callable[[], datetime] | None = None,
-        monotonic: Callable[[], float] | None = None,
         sleep: Callable[[float], Awaitable[None]] | None = None,
         jitter: Callable[[float], float] | None = None,
     ):
-        """
-        Initialize the fetcher with the feed URL
-
-        Args:
-            feed_url: URL of the SentryDigest RSS feed
-            digest_bundle_url: Optional URL of the SentryDigest digest-bundle-v1 JSON sidecar
-            cve_signals_url: Optional URL of the SentryDigest exploitation-signals-v1 JSON sidecar
-            resolver: Optional async DNS resolver override for testing
-            transport: Optional httpx transport override for testing
-            now: Optional UTC clock override for deterministic date fallback and Retry-After
-            monotonic: Optional monotonic clock override for deterministic deadlines
-            sleep: Optional async sleep override for deterministic retry backoff tests
-            jitter: Optional backoff jitter function for deterministic retry tests
-        """
+        """``transport``, ``now``, ``sleep`` and ``jitter`` are overrides for tests."""
         self.feed_url = feed_url
         self.digest_bundle_url = (
             digest_bundle_url.strip()
@@ -238,19 +218,17 @@ class SentryDigestFeedClient:
             else None
         )
         self.client: Any = None
-        self._resolver = resolver
         self._transport = transport
         self._now: Callable[[], datetime] = now or _default_now
-        self._monotonic: Callable[[], float] = monotonic or time.monotonic
         self._sleep: Callable[[float], Awaitable[None]] = sleep or asyncio.sleep
         self._jitter: Callable[[float], float] = jitter or _default_jitter
 
     async def _fetch_public_text_with_retry(
         self, url: str, *, max_bytes: int, timeout: float
     ) -> tuple[str, bool]:
-        deadline = self._monotonic() + timeout
+        deadline = time.monotonic() + timeout
         for attempt in range(1, FEED_FETCH_MAX_ATTEMPTS + 1):
-            remaining = deadline - self._monotonic()
+            remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("Fetch time budget exhausted")
             try:
@@ -259,7 +237,6 @@ class SentryDigestFeedClient:
                     max_bytes=max_bytes,
                     timeout=remaining,
                     max_redirects=MAX_REDIRECTS,
-                    resolver=self._resolver,
                     transport=self._transport,
                 )
             except Exception as exc:
@@ -269,7 +246,7 @@ class SentryDigestFeedClient:
                 delay = max(0.0, self._jitter(FEED_RETRY_BASE_DELAY_SECONDS))
                 if retry_after is not None:
                     delay = max(delay, retry_after)
-                remaining_after = deadline - self._monotonic()
+                remaining_after = deadline - time.monotonic()
                 if remaining_after < delay + FEED_RETRY_MIN_REMAINING_SECONDS:
                     raise
                 await self._sleep(delay)
@@ -421,12 +398,6 @@ class SentryDigestFeedClient:
         return parse_exploitation_signals(signals_text)
 
     async def fetch_articles(self) -> List[Dict[str, Any]]:
-        """
-        Fetch articles from SentryDigest RSS feed
-
-        Returns:
-            List of articles with basic metadata
-        """
         logger.info(f"Fetching articles from {self.feed_url}")
 
         try:
@@ -467,18 +438,9 @@ class SentryDigestFeedClient:
     async def enrich_article_content(
         self, articles: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
-        """
-        Enrich articles with full content
-
-        Article pages are fetched concurrently (bounded by
+        """Article pages are fetched concurrently (bounded by
         ``ARTICLE_FETCH_CONCURRENCY``); results keep the input order and each
         article keeps its own feed-content fallback.
-
-        Args:
-            articles: List of article dictionaries
-
-        Returns:
-            Enriched list of articles with full content
         """
         logger.info(f"Enriching {len(articles)} articles with content")
 
@@ -496,7 +458,7 @@ class SentryDigestFeedClient:
             enrichment_timeout = ENRICHMENT_TIMEOUT_SECONDS
             state = _EnrichmentState(
                 global_semaphore=asyncio.Semaphore(ARTICLE_FETCH_CONCURRENCY),
-                deadline=self._monotonic() + enrichment_timeout,
+                deadline=time.monotonic() + enrichment_timeout,
             )
             if httpx.AsyncClient is not _REAL_ASYNC_CLIENT:
                 timeout = httpx.Timeout(ARTICLE_TIMEOUT_SECONDS, connect=5.0)
@@ -546,7 +508,6 @@ class SentryDigestFeedClient:
             return None, None
         logger.info(f"Enriching article: {article.get('title', '')}")
 
-        # Skip if the article already has content
         if article.get("content_kind") == "article" and article.get("content"):
             return article, None
 
@@ -555,7 +516,6 @@ class SentryDigestFeedClient:
         if not full_content:
             full_content = "# " + article.get("title", "") + "\n"
 
-        # Add summary if available
         if not article.get("content") and article.get("summary"):
             full_content += normalize_feed_content(article["summary"]) + "\n"
 
@@ -610,7 +570,7 @@ class SentryDigestFeedClient:
             async with state.global_semaphore:
                 if host and host in state.tripped_hosts:
                     return False, None
-                remaining = state.deadline - self._monotonic()
+                remaining = state.deadline - time.monotonic()
                 if remaining <= 0:
                     return False, None
                 return True, await loader(remaining)
@@ -723,6 +683,5 @@ class SentryDigestFeedClient:
             max_bytes=MAX_ARTICLE_BYTES,
             timeout=min(ARTICLE_TIMEOUT_SECONDS, remaining),
             max_redirects=MAX_REDIRECTS,
-            resolver=self._resolver,
             transport=self._transport,
         )

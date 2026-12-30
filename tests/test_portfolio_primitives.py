@@ -61,9 +61,8 @@ def test_public_artifact_boundary_content_marker_cases(case):
     ids=lambda c: f"{c['category']}:{c['ip']}",
 )
 def test_public_fetch_policy_ip_cases(case):
-    from src.services.public_fetch import _public_address, is_public_unicast_ip
+    from src.services.public_fetch import _public_address
 
-    assert is_public_unicast_ip(case["ip"]) is case["public_unicast"]
     if case["public_unicast"]:
         assert _public_address(case["ip"])
     else:
@@ -72,10 +71,11 @@ def test_public_fetch_policy_ip_cases(case):
 
 
 def test_public_fetch_policy_rejects_scoped_ipv6_zone_id():
-    from src.services.public_fetch import is_public_unicast_ip
+    from src.services.public_fetch import _public_address
 
-    assert is_public_unicast_ip("fe80::1%eth0") is False
-    assert is_public_unicast_ip("2606:4700:4700::1111%en0") is False
+    for address in ("fe80::1%eth0", "2606:4700:4700::1111%en0"):
+        with pytest.raises(ValueError):
+            _public_address(address)
 
 
 @pytest.mark.parametrize(

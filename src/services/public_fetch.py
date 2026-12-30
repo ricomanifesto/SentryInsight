@@ -106,15 +106,6 @@ def _public_address(value: str) -> str:
     return str(address)
 
 
-def is_public_unicast_ip(value: str) -> bool:
-    """Return True only when ``value`` is a globally routable unicast IP."""
-    try:
-        _public_address(value)
-    except ValueError:
-        return False
-    return True
-
-
 def _try_ip_literal(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     try:
         return ipaddress.ip_address(host)
