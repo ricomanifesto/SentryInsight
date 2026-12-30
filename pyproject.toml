@@ -56,7 +56,7 @@ ignore = ["N818"]
 "tests/test_control_plane_findings_export.py" = ["N801"]  # Store_ fixture
 
 [tool.ruff.lint.mccabe]
-# Baseline of classify_failure. Tighten as decision trees are simplified.
+# Tighten as decision trees are simplified.
 max-complexity = 41
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]

@@ -179,7 +179,7 @@ def test_identity_failure_preserves_last_good_tree_and_reports_actual_stage(
 def test_invalid_reporting_field_count_fails_fast_without_repair_and_yields_conclusive_receipt(
     tmp_path, monkeypatch, duplicate
 ):
-    from src.core.failure_classifier import classify_failure
+    from src.core.failure_classifier import HARD_BLOCK_RULES, classify_failure
     from src.core.failure_receipt import (
         is_conclusive_validation_rejection,
         make_receipt,
@@ -192,7 +192,7 @@ def test_invalid_reporting_field_count_fails_fast_without_repair_and_yields_conc
         error=ReportingSelectionError("invalid_reporting_field_count", 14)
     )
     assert classified.failure_class == "fail_fast"
-    assert classified.is_hard_block
+    assert classified.rule in HARD_BLOCK_RULES
     assert classified.rule == "invalid_reporting_field_count"
     assert classified.field == "Reporting"
     assert classified.finding_index == 14

@@ -325,7 +325,7 @@ def _check(
         ReportArtifactError,
     ) as exc:
         diagnostic = validation_diagnostic(stage, exc)
-        classified = classify_failure(error=exc, diagnostic=diagnostic, stage=stage)
+        classified = classify_failure(error=exc)
         return _Rejection(exc, stage, diagnostic, classified)
 
 

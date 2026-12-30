@@ -1,7 +1,7 @@
 """Single canonical classifier mapping every failure path to a bounded class.
 
-Every failure path (exception types, validation diagnostics, artifact reasons,
-provider outcomes, HTTP statuses and request states) maps to exactly one class:
+Every failure path (exception types, rule codes, artifact reasons and provider
+statuses) maps to exactly one class:
 
 - ``repairable``: a contract, validation or grounding rejection that names a
   rule and, where possible, a finding and field.
@@ -17,7 +17,7 @@ Unknown failures always default to ``fail_fast``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal, Mapping
+from typing import Literal
 
 import httpx
 
@@ -209,11 +209,6 @@ class ClassifiedFailure:
     scope: RepairScope = "none"
     finding_index: int | None = None
     field: str | None = None
-    reason: str = ""
-
-    @property
-    def is_hard_block(self) -> bool:
-        return self.rule in HARD_BLOCK_RULES
 
 
 def _rule_scope(rule: str, finding_index: int | None) -> RepairScope:
@@ -229,39 +224,19 @@ def _rule_scope(rule: str, finding_index: int | None) -> RepairScope:
 
 
 def classify_rule(
-    rule: str | None,
+    rule: str,
     *,
     finding_index: int | None = None,
     field: str | None = None,
 ) -> ClassifiedFailure:
     """Classify one canonical rule/code string. Unknown rules default to fail_fast."""
-    if not isinstance(rule, str) or not rule:
-        return ClassifiedFailure(
-            failure_class="fail_fast",
-            rule=UNKNOWN_CODE,
-            scope="none",
-            finding_index=finding_index,
-            field=field,
-            reason="unknown_failure",
-        )
-    if rule in HARD_BLOCK_RULES:
+    # Source/reporting identity is never repaired, whatever the rule.
+    if rule in FAIL_FAST_RULES or (rule in REPAIRABLE_RULES and field == "Reporting"):
         return ClassifiedFailure(
             failure_class="fail_fast",
             rule=rule,
-            scope="none",
             finding_index=finding_index,
             field=field,
-            reason="identity_integrity_or_safety_block",
-        )
-    if rule in REPAIRABLE_RULES and field == "Reporting":
-        # Source/reporting identity is never repaired, whatever the rule.
-        return ClassifiedFailure(
-            failure_class="fail_fast",
-            rule=rule,
-            scope="none",
-            finding_index=finding_index,
-            field=field,
-            reason="identity_integrity_or_safety_block",
         )
     if rule in REPAIRABLE_RULES:
         return ClassifiedFailure(
@@ -270,266 +245,122 @@ def classify_rule(
             scope=_rule_scope(rule, finding_index),
             finding_index=finding_index,
             field=field,
-            reason="contract_validation_or_grounding_rejection",
         )
     if rule in TRANSIENT_RULES:
         return ClassifiedFailure(
             failure_class="transient",
             rule=rule,
-            scope="none",
             finding_index=finding_index,
             field=field,
-            reason="transient_transport_or_provider_error",
-        )
-    if rule in FAIL_FAST_RULES:
-        return ClassifiedFailure(
-            failure_class="fail_fast",
-            rule=rule,
-            scope="none",
-            finding_index=finding_index,
-            field=field,
-            reason="non_repairable_failure",
         )
     return ClassifiedFailure(
         failure_class="fail_fast",
         rule=UNKNOWN_CODE,
-        scope="none",
         finding_index=finding_index,
         field=field,
-        reason="unknown_failure",
     )
 
 
-def classify_failure(
-    *,
-    error: BaseException | None = None,
-    diagnostic: Mapping[str, Any] | None = None,
-    stage: str | None = None,
-    code: str | None = None,
-    artifact_reason: str | None = None,
-    request_state: str | None = None,
-    http_status: int | None = None,
-    provider_code: int | None = None,
-) -> ClassifiedFailure:
-    """Classify an exception, diagnostic dict, rule code, or provider outcome.
+def classify_failure(*, error: BaseException) -> ClassifiedFailure:
+    """Classify an exception.
 
     Identity, integrity and site-safety blockers take precedence over any
     co-occurring repairable issue. Unknown failures always map to ``fail_fast``.
     """
-    # 1. Inspect explicit exception instances first.
-    if error is not None:
-        if isinstance(error, OpenRouterOutputLimitExceeded):
-            return ClassifiedFailure(
-                failure_class="fail_fast",
-                rule="model_output_limit_exceeded",
-                reason="output_token_limit",
-            )
-        if isinstance(error, OpenRouterModelMismatch):
-            return ClassifiedFailure(
-                failure_class="fail_fast",
-                rule="model_identity_mismatch",
-                reason="model_identity_mismatch",
-            )
-        if isinstance(error, (AttemptBudgetError, RepairBudgetError)):
-            return ClassifiedFailure(
-                failure_class="fail_fast",
-                rule="request_budget_unresolved",
-                reason="request_budget_unresolved",
-            )
-        if getattr(error, "code", None) == "insufficient_valid_findings":
-            return ClassifiedFailure(
-                failure_class="fail_fast",
-                rule="insufficient_valid_findings",
-                reason="non_repairable_failure",
-            )
-        if isinstance(error, PaidVerificationError):
-            return ClassifiedFailure(
-                failure_class="fail_fast",
-                rule="model_auth_rejected",
-                reason="paid_verification_guard",
-            )
-        if isinstance(error, (OpenRouterUnavailable, OpenCodeUnavailable)):
-            return ClassifiedFailure(
-                failure_class="transient",
-                rule="model_provider_unavailable",
-                reason="provider_unavailable",
-            )
-        if isinstance(error, OpenRouterError):
-            status = error.provider_code or error.http_status
-            if status in {401, 402, 403}:
-                return ClassifiedFailure(
-                    failure_class="fail_fast",
-                    rule="model_auth_rejected",
-                    reason="auth_or_quota_rejected",
-                )
-            if error.retryable or status in RETRYABLE_CODES:
-                rule = (
-                    "model_rate_limited"
-                    if status == 429
-                    else "model_provider_unavailable"
-                )
-                return ClassifiedFailure(
-                    failure_class="transient",
-                    rule=rule,
-                    reason="transient_provider_status",
-                )
-            return ClassifiedFailure(
-                failure_class="fail_fast",
-                rule="model_request_failed",
-                reason="permanent_or_uncertain_provider_error",
-            )
-        if isinstance(
-            error,
-            (
-                httpx.TimeoutException,
-                httpx.TransportError,
-                ConnectionError,
-                TimeoutError,
-            ),
-        ):
-            return ClassifiedFailure(
-                failure_class="transient",
-                rule="model_provider_unavailable",
-                reason="network_or_timeout_error",
-            )
-        if isinstance(error, ReportingGroundingError):
-            return ClassifiedFailure(
-                failure_class="fail_fast",
-                rule="reporting_identity_rejected",
-                field="Reporting",
-                reason="identity_integrity_or_safety_block",
-            )
-        if isinstance(error, ReportingSelectionError):
-            return classify_rule(
-                error.code, finding_index=error.finding_index, field="Reporting"
-            )
-        if isinstance(error, SourceReviewError):
-            return classify_rule(error.code)
-        if isinstance(error, PublicationError):
-            return classify_rule(error.code)
-        if isinstance(error, EvidenceError):
-            finding_index = (
-                error.finding_index if isinstance(error.finding_index, int) else None
-            )
-            return classify_rule(
-                error.code, finding_index=finding_index, field=error.field
-            )
-        if isinstance(error, ReportArtifactError):
-            reason = getattr(error, "reason", None)
-            field = getattr(error, "field", None)
-            finding_index = getattr(error, "finding_index", None)
-            idx = finding_index if isinstance(finding_index, int) else None
-            if isinstance(reason, str) and reason:
-                return classify_rule(reason, finding_index=idx, field=field)
-            return ClassifiedFailure(
-                failure_class="fail_fast",
-                rule="artifact_rejected",
-                finding_index=idx,
-                field=field,
-                reason="unspecified_artifact_rejection",
-            )
-        if isinstance(error, ReviewedReportValidationError):
-            issues = [
-                issue
-                for issue in (error.issues or [])
-                if isinstance(issue, ReportValidationIssue)
-            ]
-            if not issues:
-                return ClassifiedFailure(
-                    failure_class="fail_fast",
-                    rule=UNKNOWN_CODE,
-                    reason="empty_validation_issues",
-                )
-            # Hard blockers always win over any co-occurring repairable issues.
-            for issue in issues:
-                if issue.code in HARD_BLOCK_RULES:
-                    return classify_rule(issue.code)
-            for issue in issues:
-                classified = classify_rule(issue.code)
-                if classified.failure_class == "repairable":
-                    return classified
-            return classify_rule(issues[0].code)
-        # Any unrecognized exception type fails fast.
+    if isinstance(error, OpenRouterOutputLimitExceeded):
         return ClassifiedFailure(
-            failure_class="fail_fast",
-            rule=UNKNOWN_CODE,
-            reason=f"unclassified_exception:{type(error).__name__}",
+            failure_class="fail_fast", rule="model_output_limit_exceeded"
         )
-
-    # 2. Inspect structured diagnostic payload if provided.
-    if diagnostic is not None:
-        raw_codes = diagnostic.get("codes")
-        codes = (
-            [c for c in raw_codes if isinstance(c, str)]
-            if isinstance(raw_codes, list)
-            else []
+    if isinstance(error, OpenRouterModelMismatch):
+        return ClassifiedFailure(
+            failure_class="fail_fast", rule="model_identity_mismatch"
         )
-        diag_field = diagnostic.get("field")
-        field = diag_field if isinstance(diag_field, str) else None
-        diag_index = diagnostic.get("finding_index")
-        finding_index = diag_index if isinstance(diag_index, int) else None
-        diag_artifact_reason = diagnostic.get("artifact_reason")
-        if not artifact_reason and isinstance(diag_artifact_reason, str):
-            artifact_reason = diag_artifact_reason
-
-        # Hard blockers always take precedence.
-        for candidate_code in codes:
-            if candidate_code in HARD_BLOCK_RULES:
-                return classify_rule(
-                    candidate_code, finding_index=finding_index, field=field
-                )
-        if artifact_reason:
-            return classify_rule(
-                artifact_reason, finding_index=finding_index, field=field
+    if isinstance(error, (AttemptBudgetError, RepairBudgetError)):
+        return ClassifiedFailure(
+            failure_class="fail_fast", rule="request_budget_unresolved"
+        )
+    if getattr(error, "code", None) == "insufficient_valid_findings":
+        return ClassifiedFailure(
+            failure_class="fail_fast", rule="insufficient_valid_findings"
+        )
+    if isinstance(error, PaidVerificationError):
+        return ClassifiedFailure(failure_class="fail_fast", rule="model_auth_rejected")
+    if isinstance(error, (OpenRouterUnavailable, OpenCodeUnavailable)):
+        return ClassifiedFailure(
+            failure_class="transient", rule="model_provider_unavailable"
+        )
+    if isinstance(error, OpenRouterError):
+        status = error.provider_code or error.http_status
+        if status in {401, 402, 403}:
+            return ClassifiedFailure(
+                failure_class="fail_fast", rule="model_auth_rejected"
             )
-        for candidate_code in codes:
-            if candidate_code in TRANSIENT_RULES:
-                return classify_rule(
-                    candidate_code, finding_index=finding_index, field=field
-                )
-        for candidate_code in codes:
-            if candidate_code in REPAIRABLE_RULES:
-                return classify_rule(
-                    candidate_code, finding_index=finding_index, field=field
-                )
-        if codes:
-            return classify_rule(codes[0], finding_index=finding_index, field=field)
-
-    # 3. Direct rule / artifact_reason / provider outcome inputs.
-    if artifact_reason:
-        return classify_rule(artifact_reason)
-    if code:
-        return classify_rule(code)
-
-    status = provider_code or http_status
-    if status in {401, 402, 403}:
-        return ClassifiedFailure(
-            failure_class="fail_fast",
-            rule="model_auth_rejected",
-            reason="auth_or_quota_rejected",
-        )
-    if status in RETRYABLE_CODES:
-        return ClassifiedFailure(
-            failure_class="transient",
-            rule=(
+        if error.retryable or status in RETRYABLE_CODES:
+            rule = (
                 "model_rate_limited" if status == 429 else "model_provider_unavailable"
-            ),
-            reason="transient_http_status",
-        )
-    if request_state in {"not_sent", "retryable_rejection"}:
+            )
+            return ClassifiedFailure(failure_class="transient", rule=rule)
+        return ClassifiedFailure(failure_class="fail_fast", rule="model_request_failed")
+    if isinstance(
+        error,
+        (
+            httpx.TimeoutException,
+            httpx.TransportError,
+            ConnectionError,
+            TimeoutError,
+        ),
+    ):
         return ClassifiedFailure(
-            failure_class="transient",
-            rule="model_provider_unavailable",
-            reason="transient_request_state",
+            failure_class="transient", rule="model_provider_unavailable"
         )
-    if stage in {"source_review", "reporting_identity", "source_coverage"}:
+    if isinstance(error, ReportingGroundingError):
         return ClassifiedFailure(
             failure_class="fail_fast",
-            rule=UNKNOWN_CODE,
-            reason="identity_integrity_or_safety_block",
+            rule="reporting_identity_rejected",
+            field="Reporting",
         )
-    return ClassifiedFailure(
-        failure_class="fail_fast",
-        rule=UNKNOWN_CODE,
-        reason="unknown_failure",
-    )
+    if isinstance(error, ReportingSelectionError):
+        return classify_rule(
+            error.code, finding_index=error.finding_index, field="Reporting"
+        )
+    if isinstance(error, SourceReviewError):
+        return classify_rule(error.code)
+    if isinstance(error, PublicationError):
+        return classify_rule(error.code)
+    if isinstance(error, EvidenceError):
+        finding_index = (
+            error.finding_index if isinstance(error.finding_index, int) else None
+        )
+        return classify_rule(error.code, finding_index=finding_index, field=error.field)
+    if isinstance(error, ReportArtifactError):
+        reason = getattr(error, "reason", None)
+        field = getattr(error, "field", None)
+        finding_index = getattr(error, "finding_index", None)
+        idx = finding_index if isinstance(finding_index, int) else None
+        if isinstance(reason, str) and reason:
+            return classify_rule(reason, finding_index=idx, field=field)
+        return ClassifiedFailure(
+            failure_class="fail_fast",
+            rule="artifact_rejected",
+            finding_index=idx,
+            field=field,
+        )
+    if isinstance(error, ReviewedReportValidationError):
+        issues = [
+            issue
+            for issue in (error.issues or [])
+            if isinstance(issue, ReportValidationIssue)
+        ]
+        if not issues:
+            return ClassifiedFailure(failure_class="fail_fast", rule=UNKNOWN_CODE)
+        # Hard blockers always win over any co-occurring repairable issues.
+        for issue in issues:
+            if issue.code in HARD_BLOCK_RULES:
+                return classify_rule(issue.code)
+        for issue in issues:
+            classified = classify_rule(issue.code)
+            if classified.failure_class == "repairable":
+                return classified
+        return classify_rule(issues[0].code)
+    # Any unrecognized exception type fails fast.
+    return ClassifiedFailure(failure_class="fail_fast", rule=UNKNOWN_CODE)
