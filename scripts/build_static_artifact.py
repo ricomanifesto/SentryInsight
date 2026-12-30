@@ -33,11 +33,13 @@ from src.core.report_editions import is_edition_source  # noqa: E402
 SITE = "SentryInsight"
 DEPLOY_CONFIG: dict[str, int] = {"version": 3}
 # Tripwires against accidental inclusion (node_modules, caches, evidence), not
-# hosting limits. Only source-bound rendered pairs use the edition budget.
+# hosting limits. Only source-bound rendered pairs use the edition budget. Both
+# grow with every report, so check_size_headroom.py warns before a limit is
+# reached. The publisher cannot check a file over 10 MiB or a release over 512 MiB.
 DEFAULT_LIMITS: dict[str, int] = {
-    "max_file_bytes": 2 * 1024 * 1024,
-    "max_total_bytes": 32 * 1024 * 1024,
-    "max_edition_bytes": 128 * 1024 * 1024,
+    "max_file_bytes": 4 * 1024 * 1024,
+    "max_total_bytes": 96 * 1024 * 1024,
+    "max_edition_bytes": 384 * 1024 * 1024,
 }
 PACKAGER = "scripts/package_pages.py"
 SNAPSHOT_FILES = frozenset(

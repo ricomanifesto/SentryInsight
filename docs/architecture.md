@@ -49,3 +49,7 @@ Review packets and the local journal stay outside that directory.
 [Publish Production](../.github/workflows/publish-production.yml) handles release
 and origin verification. The optional [history projection](../src/control_plane/projection.py)
 records outcomes independently of these checks.
+[Site Size](../.github/workflows/site-size.yml) builds the committed site every
+Monday. It opens one GitHub issue when the site, its retained editions or its
+largest file has used 75% of a limit in
+[the static builder](../scripts/build_static_artifact.py). Publishing stops at 100%.
