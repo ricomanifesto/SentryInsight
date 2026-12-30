@@ -58,7 +58,7 @@ site_checks() {
   uv run python -B scripts/validate_report.py index.md
   uv run python -B scripts/build_site.py --check
   package_site
-  uv run python -B contracts/portfolio_primitives_verifier_v4.py verify-publication-kit --repo-root .
+  uv run python -B contracts/portfolio_primitives_verifier_v5.py verify-publication-kit --repo-root .
 }
 
 node_checks() {

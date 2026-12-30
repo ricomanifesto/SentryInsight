@@ -162,31 +162,31 @@ jobs:
         run: |
           python3 scripts/fetch_portfolio_primitives.py \
             --artifact verifier \
-            --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v4.py"
+            --canonical-output "$RUNNER_TEMP/portfolio-primitives-verifier-v5.py"
 
       - name: Check portfolio primitives verifier drift
         run: |
-          python3 contracts/portfolio_primitives_verifier_v4.py compare \
+          python3 contracts/portfolio_primitives_verifier_v5.py compare \
             --artifact verifier \
-            --local-artifact contracts/portfolio_primitives_verifier_v4.py \
-            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-verifier-v4.py"
+            --local-artifact contracts/portfolio_primitives_verifier_v5.py \
+            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-verifier-v5.py"
 
       - name: Fetch canonical portfolio primitives contract
         run: |
           python3 scripts/fetch_portfolio_primitives.py \
             --artifact contract \
-            --canonical-output "$RUNNER_TEMP/portfolio-primitives-v4.json"
+            --canonical-output "$RUNNER_TEMP/portfolio-primitives-v5.json"
 
       - name: Check portfolio primitives contract drift
         run: |
-          python3 contracts/portfolio_primitives_verifier_v4.py compare \
+          python3 contracts/portfolio_primitives_verifier_v5.py compare \
             --artifact contract \
-            --local-artifact contracts/portfolio-primitives-v4.json \
-            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-v4.json"
+            --local-artifact contracts/portfolio-primitives-v5.json \
+            --canonical-artifact "$RUNNER_TEMP/portfolio-primitives-v5.json"
 
       - name: Verify shared publication kit parity
         run: |
-          python3 contracts/portfolio_primitives_verifier_v4.py verify-publication-kit \
+          python3 contracts/portfolio_primitives_verifier_v5.py verify-publication-kit \
             --repo-root .
 
       - name: Set up uv

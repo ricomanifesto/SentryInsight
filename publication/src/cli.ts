@@ -118,7 +118,8 @@ export async function fetchUrl(
   } = {},
 ): Promise<FetchResponse> {
   const maxBytes = options.maxBytes ?? MAX_FETCH_BYTES;
-  const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
+  // A caller with less time left can shorten a request but not extend it.
+  const timeoutMs = Math.min(options.timeoutMs ?? FETCH_TIMEOUT_MS, FETCH_TIMEOUT_MS);
   const fetchImpl = options.fetchImpl ?? fetch;
   const response = await fetchImpl(url, {
     redirect: "manual",

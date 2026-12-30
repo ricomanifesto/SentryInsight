@@ -254,6 +254,48 @@ test('a same-content claim that races another release is decided again at the cl
   assert.deepEqual(admitted.map((record) => record.admission_key), [`digest:${'9'.repeat(40)}`]);
 });
 
+test('a snapshot download waits as long as asked within one four-minute limit', async (t) => {
+  const world = consumerWorld(t);
+  const { event } = world.release;
+  const snapshot = snapshotFeedUrl(event.release_ref);
+  const admit = async (answer, run) => {
+    const clock = { ms: 0, waits: [], timeouts: [] };
+    const decision = await world.admission({
+      bindingAttempts: undefined,
+      now: () => new Date(clock.ms),
+      monotonic: () => clock.ms,
+      sleep: async (ms) => {
+        clock.waits.push(ms);
+        clock.ms += ms;
+      },
+      fetchUrl: async (url, { timeoutMs } = {}) => {
+        if (url !== snapshot) return world.fetchUrl(url);
+        clock.timeouts.push(timeoutMs);
+        return answer(clock) ?? world.fetchUrl(url);
+      },
+    }).admit(dispatch(event, run));
+    return { ...clock, decision };
+  };
+  const refusal = (retryAfter) => ({ status: 429, headers: new Headers({ 'Retry-After': retryAfter }), body: '' });
+
+  const tooLong = await admit(() => refusal('240'), 1);
+  assert.equal(tooLong.decision.decision, 'binding-failed');
+  assert.match(tooLong.decision.reason, /returned 429$/);
+  assert.deepEqual(tooLong.waits, []);
+
+  const slow = await admit((clock) => {
+    clock.ms += 60_000;
+    return refusal('1');
+  }, 2);
+  assert.equal(slow.decision.decision, 'binding-failed');
+  assert.deepEqual(slow.waits, [5_000, 10_000, 15_000]);
+  assert.deepEqual(slow.timeouts, [240_000, 175_000, 105_000, 30_000]);
+
+  const asked = await admit(({ timeouts }) => (timeouts.length === 1 ? refusal('45') : undefined), 3);
+  assert.equal(asked.decision.decision, 'admitted');
+  assert.deepEqual(asked.waits, [45_000]);
+});
+
 test('staleness and binding failures stop the event before any claim', async (t) => {
   const world = consumerWorld(t);
   const { event } = world.release;

@@ -1,4 +1,4 @@
-import { Duration, Effect, Predicate, Schedule, Schema } from "effect";
+import { Clock, Effect, Predicate, Schema } from "effect";
 
 import {
   InventoryEntry,
@@ -11,6 +11,16 @@ import type { SiteConfig } from "./config";
 import { errorMessage } from "./errors";
 import { LAYOUT } from "./release";
 import {
+  ResponseHeaders,
+  TimeLimit,
+  headerOf,
+  requestTimeoutMs,
+  requestedWaitMs,
+  retryWithin,
+  startTimeLimit,
+} from "./retry";
+import {
+  MonotonicNowFn,
   NowFn,
   SleepFn,
   defaultNow,
@@ -18,6 +28,16 @@ import {
   runEffectPromise,
   withClock,
 } from "./runtime";
+
+// One check of a release, waits included. The six attempts wait 310 seconds in
+// total, which leaves room for every file on the largest site. A publishing job
+// can run two of these checks and still finish within its own limit.
+export const PROOF_TIME_LIMIT_MS = 600_000;
+// The single attempt before each downstream send, up to four in one job.
+export const SEND_PROOF_TIME_LIMIT_MS = 120_000;
+
+// These ask the client to slow down even without a Retry-After header.
+const SLOW_DOWN_STATUSES = new Set([429, 503]);
 
 const RECORDED_HEADERS = [
   "content-type",
@@ -42,13 +62,14 @@ export type BuildReceipt = typeof BuildReceiptSchema["Type"];
 
 export interface FetchResponse {
   readonly status: number;
-  readonly headers?:
-    | { get(name: string): string | null | undefined }
-    | Record<string, string | undefined>;
+  readonly headers?: ResponseHeaders;
   readonly body?: Buffer | Uint8Array | string;
 }
 
-export type FetchUrlFn = (url: string) => Promise<FetchResponse>;
+export type FetchUrlFn = (
+  url: string,
+  options?: { readonly timeoutMs?: number },
+) => Promise<FetchResponse>;
 
 export interface ProofReleaseInput {
   readonly releaseKey: string;
@@ -93,16 +114,14 @@ class ProofAttemptUnsatisfied {
   constructor(
     readonly failures: Array<string>,
     readonly record: ProofAttemptRecord,
+    readonly retryAfterMs: number,
   ) {}
 }
 
-function headerOf(response: FetchResponse, name: string): string | undefined {
-  const headers = response.headers;
-  if (!headers) return undefined;
-  if ("get" in headers && typeof headers.get === "function") {
-    return headers.get(name) ?? undefined;
-  }
-  return (headers as Record<string, string | undefined>)[name];
+// What the origin asked for during one attempt.
+interface OriginPace {
+  retryAfterMs: number;
+  slowDown: boolean;
 }
 
 export function urlFor(origin: string, relativePath: string): string {
@@ -132,24 +151,38 @@ export function samplePaths(
   ].filter((value): value is string => Boolean(value));
 }
 
+const limitReached = (limit: TimeLimit) =>
+  `live check reached its ${limit.limitMs / 1000}-second limit`;
+
 async function attemptProof(params: {
   readonly config: Readonly<SiteConfig>;
   readonly release: ProofReleaseInput;
   readonly fetchUrl: FetchUrlFn;
+  readonly limit: TimeLimit;
+  readonly pace: OriginPace;
+  readonly nowMs: () => number;
 }): Promise<{ readonly failures: Array<string>; readonly record: ProofAttemptRecord }> {
-  const { config, release, fetchUrl } = params;
+  const { config, release, fetchUrl, limit, pace, nowMs } = params;
   const origin = config.origins[config.site].production;
   const failures: Array<string> = [];
   const record: ProofAttemptRecord = { samples: [], absent: [] };
 
-  const get = async (url: string) => {
-    const response = await fetchUrl(url);
+  const get = async (url: string, expectedStatus = 200) => {
+    const response = await fetchUrl(url, { timeoutMs: requestTimeoutMs(limit) });
+    const wait = requestedWaitMs(response, nowMs());
+    pace.retryAfterMs = Math.max(pace.retryAfterMs, wait);
+    if (
+      response.status !== expectedStatus &&
+      (wait > 0 || SLOW_DOWN_STATUSES.has(response.status))
+    ) {
+      pace.slowDown = true;
+    }
     const body = Buffer.isBuffer(response.body)
       ? response.body
       : Buffer.from(response.body ?? "");
     const headers: Record<string, string> = {};
     for (const name of RECORDED_HEADERS) {
-      const value = headerOf(response, name);
+      const value = headerOf(response.headers, name);
       if (value !== undefined) headers[name] = value;
     }
     return { status: response.status, body, headers };
@@ -191,6 +224,10 @@ async function attemptProof(params: {
   }
 
   const descriptorResponse = await get(`${origin}${LAYOUT.descriptor}`);
+  if (pace.slowDown) {
+    failures.push(`descriptor returned ${descriptorResponse.status}`);
+    return { failures, record };
+  }
   try {
     const parsed = JSON.parse(descriptorResponse.body.toString("utf8")) as {
       release_key?: unknown;
@@ -210,6 +247,10 @@ async function attemptProof(params: {
   }
 
   const receiptResponse = await get(`${origin}${LAYOUT.receipt}`);
+  if (pace.slowDown) {
+    failures.push(`build receipt returned ${receiptResponse.status}`);
+    return { failures, record };
+  }
   if (
     receiptResponse.status !== 200 ||
     sha256(receiptResponse.body) !== listed.get(LAYOUT.receipt)
@@ -250,13 +291,16 @@ async function attemptProof(params: {
   const samples = new Set(samplePaths(config, release.payloadEntries));
   const entries = release.payloadEntries;
   for (let offset = 0; failures.length === 0 && offset < entries.length; offset += 6) {
-    const checked = await Promise.all(entries.slice(offset, offset + 6).map(async (entry) => {
+    // Wait for the whole batch, so the longest wait it asks for is known.
+    const checked = await Promise.allSettled(entries.slice(offset, offset + 6).map(async (entry) => {
       const url = urlFor(origin, entry.path);
       const { status, headers, body } = await get(url);
       const ok = status === 200 && sha256(body) === entry.sha256;
       return { path: entry.path, url, status, headers, ok };
     }));
-    for (const result of checked) {
+    for (const settled of checked) {
+      if (settled.status === "rejected") throw settled.reason;
+      const result = settled.value;
       if (!result.ok) {
         failures.push(`served ${result.path} returned ${result.status} with bytes that do not match the release`);
       }
@@ -279,7 +323,8 @@ async function attemptProof(params: {
   );
 
   for (const relativePath of [LAYOUT.adapter, LAYOUT.providerConfig]) {
-    const response = await get(`${origin}${relativePath}`);
+    if (pace.slowDown) break;
+    const response = await get(`${origin}${relativePath}`, 404);
     record.absent.push({ path: relativePath, status: response.status });
     if (response.status !== 404) {
       failures.push(
@@ -288,6 +333,10 @@ async function attemptProof(params: {
     }
   }
 
+  // An answer that arrives after the limit does not prove the release.
+  if (failures.length === 0 && limit.remainingMs() <= 0) {
+    failures.push(limitReached(limit));
+  }
   if (failures.length === 0) {
     const served: Array<InventoryEntry> = [
       ...listing,
@@ -299,39 +348,65 @@ async function attemptProof(params: {
   return { failures, record };
 }
 
-export function proveServingEffect(options: {
+export interface ProveServingOptions {
   readonly config: Readonly<SiteConfig>;
   readonly release: ProofReleaseInput;
   readonly fetchUrl: FetchUrlFn;
   readonly attempts?: number;
   readonly baseDelayMs?: number;
+  readonly timeLimitMs?: number;
   readonly sleep?: SleepFn;
   readonly now?: NowFn;
-}): Effect.Effect<ProofResult> {
+  readonly monotonic?: MonotonicNowFn;
+}
+
+export function proveServingEffect(
+  options: ProveServingOptions,
+): Effect.Effect<ProofResult> {
   const {
     config,
     release,
     fetchUrl,
     attempts = 6,
     baseDelayMs = 10000,
+    timeLimitMs = PROOF_TIME_LIMIT_MS,
     sleep = defaultSleep,
     now = defaultNow,
+    monotonic,
   } = options;
 
   const program = Effect.gen(function*() {
+    const clock = yield* Clock.Clock;
+    const limit = yield* startTimeLimit(timeLimitMs);
+    let started = 0;
     const result =
       attempts <= 0
         ? {
             failures: ["no proof attempt ran"],
             record: { samples: [], absent: [] } as ProofAttemptRecord,
           }
-        : yield* Effect.suspend(() =>
-            Effect.tryPromise({
-              try: () => attemptProof({ config, release, fetchUrl }),
+        : yield* Effect.suspend(() => {
+            started += 1;
+            const pace: OriginPace = { retryAfterMs: 0, slowDown: false };
+            return Effect.tryPromise({
+              try: () =>
+                attemptProof({
+                  config,
+                  release,
+                  fetchUrl,
+                  limit,
+                  pace,
+                  nowMs: () => clock.currentTimeMillisUnsafe(),
+                }),
               catch: (error) =>
                 new ProofAttemptUnsatisfied(
-                  [`origin request failed: ${errorMessage(error)}`],
+                  [
+                    limit.remainingMs() <= 0
+                      ? limitReached(limit)
+                      : `origin request failed: ${errorMessage(error)}`,
+                  ],
                   { samples: [], absent: [] },
+                  pace.retryAfterMs,
                 ),
             }).pipe(
               Effect.flatMap((outcome) =>
@@ -341,19 +416,27 @@ export function proveServingEffect(options: {
                       new ProofAttemptUnsatisfied(
                         outcome.failures,
                         outcome.record,
+                        pace.retryAfterMs,
                       ),
                     ),
               ),
-            ),
-          ).pipe(
+            );
+          }).pipe(
             Effect.retry(
-              Schedule.exponential(Duration.millis(baseDelayMs), 2).pipe(
-                Schedule.upTo({ times: Math.max(0, attempts - 1) }),
-              ),
+              retryWithin(limit, {
+                retries: attempts - 1,
+                backoffMs: (attempt) => baseDelayMs * 2 ** (attempt - 1),
+              }),
             ),
             Effect.catchTag("ProofAttemptUnsatisfied", (failed) =>
               Effect.succeed({
-                failures: failed.failures,
+                failures:
+                  started < attempts && !failed.failures.includes(limitReached(limit))
+                    ? [
+                        `live check stopped after attempt ${started} of ${attempts}: the next wait does not fit its ${timeLimitMs / 1000}-second limit`,
+                        ...failed.failures,
+                      ]
+                    : failed.failures,
                 record: failed.record,
               }),
             ),
@@ -370,17 +453,9 @@ export function proveServingEffect(options: {
     };
   });
 
-  return withClock(program, { now, sleep });
+  return withClock(program, { now, sleep, monotonic });
 }
 
-export function proveServing(options: {
-  readonly config: Readonly<SiteConfig>;
-  readonly release: ProofReleaseInput;
-  readonly fetchUrl: FetchUrlFn;
-  readonly attempts?: number;
-  readonly baseDelayMs?: number;
-  readonly sleep?: SleepFn;
-  readonly now?: NowFn;
-}): Promise<ProofResult> {
+export function proveServing(options: ProveServingOptions): Promise<ProofResult> {
   return runEffectPromise(proveServingEffect(options));
 }
