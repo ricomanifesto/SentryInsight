@@ -65,10 +65,6 @@ class MainExitTests(unittest.TestCase):
         self.assertEqual(events, ["observability", "workflow"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 @pytest.fixture(autouse=True)
 def isolate_entrypoint_receipts(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)

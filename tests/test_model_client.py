@@ -46,7 +46,3 @@ class BuildModelClientTests(unittest.TestCase):
             client = build_model_client(timeout=120.0, max_tokens=4000)
 
         self.assertIsInstance(client, OpenCodeClient)
-
-
-if __name__ == "__main__":
-    unittest.main()

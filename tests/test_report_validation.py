@@ -922,7 +922,3 @@ class ReportValidationTests(unittest.TestCase):
         )
 
         self.assertEqual(issues, [])
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -539,7 +539,3 @@ Recent exploitation activity is concentrated in edge systems.
                 )
             finally:
                 os.chdir(original_cwd)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -100,7 +100,3 @@ class OpenCodeClientTests(unittest.TestCase):
             )
 
         self.assertNotIn("secret connection detail", str(raised.exception))
-
-
-if __name__ == "__main__":
-    unittest.main()

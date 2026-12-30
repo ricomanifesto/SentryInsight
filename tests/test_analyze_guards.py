@@ -583,7 +583,3 @@ class AnalyzeGuardTests(unittest.TestCase):
         self.assertIn(
             "never invent a Reporting key or URL", FakeOpenCodeClient.user_prompt
         )
-
-
-if __name__ == "__main__":
-    unittest.main()

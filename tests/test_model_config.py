@@ -48,7 +48,3 @@ class ModelConfigTests(unittest.TestCase):
     def test_rejects_bare_provider_model(self):
         with self.assertRaises(ValueError):
             validate_model("claude-sonnet-4-6")
-
-
-if __name__ == "__main__":
-    unittest.main()
