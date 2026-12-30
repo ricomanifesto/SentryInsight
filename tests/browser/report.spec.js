@@ -177,7 +177,7 @@ test("uses independent accessible finding controls", async ({ context, page }) =
 
   const disclosures = page.locator("button.finding-disclosure");
   await expect(disclosures).toHaveCount(metadata.finding_count);
-  const first = page.locator(`h3#${firstFinding.slug} button.finding-disclosure`);
+  const first = page.locator(`h3[id="${firstFinding.slug}"] button.finding-disclosure`);
   await expect(first).toHaveCount(1);
   await expect(first).toHaveAttribute("aria-expanded", "true");
   const bodyId = await first.getAttribute("aria-controls");
@@ -185,14 +185,14 @@ test("uses independent accessible finding controls", async ({ context, page }) =
 
   await first.press("Enter");
   await expect(first).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator(`#${bodyId}`)).toBeHidden();
+  await expect(page.locator(`[id="${bodyId}"]`)).toBeHidden();
   await first.press("Enter");
   await expect(first).toHaveAttribute("aria-expanded", "true");
 
-  const firstHeading = page.locator(`h3#${firstFinding.slug}`);
+  const firstHeading = page.locator(`h3[id="${firstFinding.slug}"]`);
   const cveFinding = metadata.findings.find((finding) => finding.cve_ids.length > 0);
   if (cveFinding) {
-    const cveHeading = page.locator(`h3#${cveFinding.slug}`);
+    const cveHeading = page.locator(`h3[id="${cveFinding.slug}"]`);
     const cveDisclosure = cveHeading.locator("button.finding-disclosure");
     const cveLink = cveHeading.locator("a.cve-chip");
     await expect(cveLink).toHaveCount(cveFinding.cve_ids.length);
@@ -285,7 +285,7 @@ for (const scenario of [
 
     const metadata = await readReportMetadata(page);
     const firstFinding = metadata.findings[0];
-    const firstHeading = page.locator(`h3#${firstFinding.slug}`);
+    const firstHeading = page.locator(`h3[id="${firstFinding.slug}"]`);
     const firstDisclosure = firstHeading.locator("button.finding-disclosure");
     const anchor = firstHeading.locator("a.heading-anchor");
 
@@ -312,7 +312,7 @@ test("receives a CVE handoff at the matching finding and focuses its control", a
 
   await page.goto(`${path}${fragment}`);
 
-  const heading = page.locator(`h3#${finding.slug}`);
+  const heading = page.locator(`h3[id="${finding.slug}"]`);
   const disclosure = heading.locator("button.finding-disclosure");
   await expect(page).toHaveURL(new RegExp(`${fragment}$`, "i"));
   await expect(heading).toHaveAttribute("data-handoff-match", "true");
@@ -333,8 +333,8 @@ test("lands a CVE handoff beside its finding without JavaScript", async ({ brows
   await page.goto(`${path}#${cve.toLowerCase()}`);
 
   await expect(page).toHaveURL(new RegExp(`#${cve.toLowerCase()}$`, "i"));
-  await expect(page.locator(`#${cve.toLowerCase()}`)).toHaveCount(1);
-  await expect(page.locator(`h3#${finding.slug}`)).toBeInViewport({ timeout: 15000 });
+  await expect(page.locator(`[id="${cve.toLowerCase()}"]`)).toHaveCount(1);
+  await expect(page.locator(`h3[id="${finding.slug}"]`)).toBeInViewport({ timeout: 15000 });
   await context.close();
 });
 
@@ -438,7 +438,7 @@ for (const width of [320]) {
     expect(target).toMatch(/^#/);
     await sectionLink.click();
     await expect(page).toHaveURL(new RegExp(`${target}$`));
-    await expect(page.locator(target)).toBeInViewport({ timeout: 15000 });
+    await expect(page.locator(`[id="${target.slice(1)}"]`)).toBeInViewport({ timeout: 15000 });
   });
 }
 
@@ -515,8 +515,8 @@ for (const width of [1440, 390]) {
     await page.goto('/index.html');
     const { findings } = await readReportMetadata(page);
     const target = findings[0];
-    const disclosure = page.locator(`#${target.slug} button.finding-disclosure`);
-    const body = page.locator(`#${target.slug}-details`);
+    const disclosure = page.locator(`[id="${target.slug}"] button.finding-disclosure`);
+    const body = page.locator(`[id="${target.slug}-details"]`);
     const nav = page.locator(`nav[aria-label="Report sections"] a[href="#${target.slug}"]:visible`);
     for (let repeat = 0; repeat < 2; repeat++) {
       await disclosure.click();
@@ -541,7 +541,7 @@ test('vendor guidance links retain their supplied URL in the finding', async ({p
   const metadata = await readReportMetadata(page);
   for (const finding of metadata.findings) {
     for (const url of finding.vendor_links || []) {
-      await expect(page.locator(`#${finding.slug}-details .vendor-guidance a[href="${url}"]`)).toBeVisible();
+      await expect(page.locator(`[id="${finding.slug}-details"] .vendor-guidance a[href="${url}"]`)).toBeVisible();
     }
   }
 });

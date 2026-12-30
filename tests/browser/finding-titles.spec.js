@@ -34,13 +34,13 @@ for (const [name, viewport] of Object.entries({
 
     const finding = await cveFinding(page, metadata);
     expect(finding).toBeTruthy();
-    const heading = page.locator(`h3#${finding.slug}`);
+    const heading = page.locator(`h3[id="${finding.slug}"]`);
     const disclosure = heading.locator("button.finding-disclosure");
     await disclosure.click();
     await expect(disclosure).toHaveAttribute("aria-expanded", "false");
     const oldFragment = `finding-${finding.cve_ids[0].toLowerCase()}`;
     await page.evaluate((fragment) => { window.location.hash = fragment; }, oldFragment);
-    await expect(page.locator(`#${oldFragment}`)).toHaveCount(1);
+    await expect(page.locator(`[id="${oldFragment}"]`)).toHaveCount(1);
     await expect(disclosure).toHaveAttribute("aria-expanded", "true");
     await expect(heading).toBeInViewport({ timeout: 15000 });
     await page.screenshot({ path: `test-results/screenshots/title-repair-${name}.png` });

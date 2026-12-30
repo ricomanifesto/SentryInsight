@@ -97,7 +97,7 @@ test("the current report is readable without JavaScript", async ({ browser }, te
 
   const headings = page.locator("h3[id]");
   expect(await headings.count()).toBeGreaterThanOrEqual(metadata.finding_count);
-  await expect(page.locator(`h3#${metadata.findings[0].slug}`)).toBeVisible();
+  await expect(page.locator(`h3[id="${metadata.findings[0].slug}"]`)).toBeVisible();
   await capture(page, testInfo, "current-no-js");
   await context.close();
 });
@@ -107,7 +107,7 @@ test("finding disclosure and the CVE handoff work from the artifact", async ({ p
   const failures = collectPageFailures(page);
   await page.goto("/index.html");
   const metadata = await readReportMetadata(page);
-  const first = page.locator(`h3#${metadata.findings[0].slug} button.finding-disclosure`);
+  const first = page.locator(`h3[id="${metadata.findings[0].slug}"] button.finding-disclosure`);
   await expect(first).toHaveAttribute("aria-expanded", "true");
   await first.click();
   await expect(first).toHaveAttribute("aria-expanded", "false");
@@ -130,7 +130,7 @@ test("finding disclosure and the CVE handoff work from the artifact", async ({ p
   expect(finding).toBeTruthy();
   const fragment = `#${finding.cve_ids[0].toLowerCase()}`;
   await page.goto(`${targetPath}${fragment}`);
-  const heading = page.locator(`h3#${finding.slug}`);
+  const heading = page.locator(`h3[id="${finding.slug}"]`);
   await expect(heading).toHaveAttribute("data-handoff-match", "true");
   await expect(heading.locator("button.finding-disclosure")).toBeFocused();
   await expect(page.locator("#handoff-status")).toContainText(`Opened finding for ${finding.cve_ids[0]}`);
@@ -146,14 +146,14 @@ test("an archived CVE anchor lands beside its finding", async ({ page, request }
   const metadata = await readReportMetadata(page);
   const finding = metadata.findings.find((candidate) => candidate.cve_ids.length > 0);
   await page.goto(`/reports/${archived.html_path}#${finding.cve_ids[0].toLowerCase()}`);
-  await expect(page.locator(`#${finding.cve_ids[0].toLowerCase()}`)).toHaveCount(1);
-  await expect(page.locator(`h3#${finding.slug}`)).toBeInViewport({ timeout: 15000 });
-  const disclosure = page.locator(`h3#${finding.slug} button.finding-disclosure`);
+  await expect(page.locator(`[id="${finding.cve_ids[0].toLowerCase()}"]`)).toHaveCount(1);
+  await expect(page.locator(`h3[id="${finding.slug}"]`)).toBeInViewport({ timeout: 15000 });
+  const disclosure = page.locator(`h3[id="${finding.slug}"] button.finding-disclosure`);
   await disclosure.click();
   await expect(disclosure).toHaveAttribute("aria-expanded", "false");
   const oldFragment = `finding-${finding.cve_ids[0].toLowerCase()}`;
   await page.evaluate((fragment) => { window.location.hash = fragment; }, oldFragment);
-  await expect(page.locator(`#${oldFragment}`)).toHaveCount(1);
+  await expect(page.locator(`[id="${oldFragment}"]`)).toHaveCount(1);
   await expect(disclosure).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator(`h3#${finding.slug}`)).toBeInViewport({ timeout: 15000 });
+  await expect(page.locator(`h3[id="${finding.slug}"]`)).toBeInViewport({ timeout: 15000 });
 });
