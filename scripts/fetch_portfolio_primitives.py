@@ -18,19 +18,19 @@ from scripts.canonical_origin import (  # noqa: E402
     load_verifier,
 )
 
-DEFAULT_VERIFIER = REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v5.py"
+DEFAULT_VERIFIER = REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v6.py"
 DRIFT_EXIT_CODE = 3
 
 # Exact SHA-256 digests of the immutable owner-maintained artifacts pinned in
 # this repository. Fallback refuses any file whose digest differs.
 PINNED_ARTIFACTS: dict[str, tuple[Path, str]] = {
     "verifier": (
-        REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v5.py",
-        "cecbf3aaf71101b7c6b24f1c39b9c84cfe13f3ba374199a2e0c98930205ad9ad",
+        REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v6.py",
+        "0a69d626c26b20d18127b1552222bc4e346aef809d01f6b909c28ad7f0540479",
     ),
     "contract": (
-        REPO_ROOT / "contracts" / "portfolio-primitives-v5.json",
-        "859ba0c61b15b6af7b8f487b4a648b70568803073d1cf0bbf8437d62a6f3eb23",
+        REPO_ROOT / "contracts" / "portfolio-primitives-v6.json",
+        "d12544e80ee71413cff52bba186e2de4f0c43b00a85b6941368ef12fefaef1ae",
     ),
 }
 
@@ -38,11 +38,11 @@ CANONICAL_ROOT = (
     "https://raw.githubusercontent.com/ricomanifesto/SentryDigest/main/contracts"
 )
 PRIMARY_CANONICAL_URLS: dict[str, str] = {
-    "contract": f"{CANONICAL_ROOT}/portfolio-primitives-v5.json",
-    "verifier": f"{CANONICAL_ROOT}/portfolio-primitives-verifier-v5.py",
+    "contract": f"{CANONICAL_ROOT}/portfolio-primitives-v6.json",
+    "verifier": f"{CANONICAL_ROOT}/portfolio-primitives-verifier-v6.py",
 }
 SECONDARY_CANONICAL_URLS: dict[str, str] = {
-    "contract": "https://sentrydigest.ricomanifesto.com/contracts/portfolio-primitives-v5.json",
+    "contract": "https://sentrydigest.ricomanifesto.com/contracts/portfolio-primitives-v6.json",
 }
 
 

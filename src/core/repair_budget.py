@@ -17,7 +17,7 @@ import re
 import subprocess
 from typing import Protocol
 
-from .attempt_budget import AttemptBudgetError
+from .attempt_budget import ADMISSION_TIMEOUT_SECONDS, AttemptBudgetError
 from .retry_policy import DISPOSITIONS
 
 MAX_REPAIR_REQUESTS_PER_RUN = 6
@@ -209,7 +209,7 @@ class AdmissionRepairBudget:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
-                timeout=60,
+                timeout=ADMISSION_TIMEOUT_SECONDS,
                 check=True,
             )
             if len(completed.stdout) > 4096:

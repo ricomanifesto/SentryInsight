@@ -120,3 +120,27 @@ def test_admission_auth_never_writes_git_configuration(monkeypatch):
     assert len(calls) == 1
     assert calls[0][0][:3] == ["node", "publication/cli.js", "request-finish"]
     assert "fixture-session-token" not in str(calls[0][0])
+
+
+@pytest.mark.parametrize("budget_type", [AdmissionAttemptBudget, AdmissionRepairBudget])
+def test_the_admission_child_can_end_its_own_git_commands_first(
+    monkeypatch, budget_type
+):
+    monkeypatch.delenv("SENTRYINSIGHT_ADMISSION_GITHUB_TOKEN", raising=False)
+    git_limit_ms = int(
+        subprocess.check_output(
+            ["node", "-p", "require('./publication/kit/git').GIT_TOTAL_LIMIT_MS"],
+            cwd=ROOT,
+        )
+    )
+    limits = []
+
+    def run(*args, **kwargs):
+        limits.append(kwargs["timeout"])
+        return SimpleNamespace(stdout=b"{}")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    budget = budget_type(key="run:7", run_id="7", revision="a" * 40, run_attempt="1")
+    budget._invoke("request-reserve", [])
+    # Starting the command takes a few seconds as well.
+    assert limits[0] >= git_limit_ms / 1000 + 15
