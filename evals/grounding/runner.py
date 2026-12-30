@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import platform
+import re
 from datetime import datetime, timezone
 from importlib.metadata import version
 import json
@@ -55,10 +56,37 @@ def source_snapshot() -> dict[str, str]:
 Task = Callable[[TaskInput], Awaitable[str]]
 
 
+class RejectedReport(Exception):
+    """A complete answer that the gate refused, with its fixed reason code.
+
+    A task still raises the gate's own error, so no caller can take the answer
+    for an accepted one. This is that error's cause.
+    """
+
+    def __init__(self, report: str, code: str):
+        self.report = report
+        self.code = code
+        super().__init__(code)
+
+
 @dataclass
 class TrialOutput:
     report: str = ""
     error_type: str | None = None
+    rejection_code: str | None = None
+
+
+def failed_trial(exc: Exception) -> TrialOutput:
+    """A refused answer to grade, else an execution error with its type only."""
+    rejected = exc.__cause__
+    if (
+        isinstance(rejected, RejectedReport)
+        and re.fullmatch(r"[a-z0-9_]{1,64}", rejected.code)
+        and rejected.report.strip()
+    ):
+        return TrialOutput(report=rejected.report, rejection_code=rejected.code)
+    # Never record transport exception messages, URLs, or credentials.
+    return TrialOutput(error_type=type(exc).__name__)
 
 
 def gate_result(inputs: TaskInput, report: str) -> dict[str, Any]:
@@ -175,14 +203,14 @@ async def run_evaluation(
                 raise ValueError("Empty or invalid report")
             result = TrialOutput(report=report)
         except Exception as exc:
-            # Never record transport exception messages, URLs, or credentials.
-            result = TrialOutput(error_type=type(exc).__name__)
+            result = failed_trial(exc)
         recorded[trial_id] = {
             "trial_id": trial_id,
             "case": inputs.name,
             "variant": inputs.variant,
             "repetition": inputs.repetition,
             "error_type": result.error_type,
+            "rejection_code": result.rejection_code,
             "duration_seconds": round(time.monotonic() - started, 4),
             "input_sha256": digest(inputs.model_dump()),
             "report": result.report,
@@ -216,7 +244,11 @@ async def run_evaluation(
         row["gate"] = None
         if not row["error_type"]:
             row["checks"] = grade_report(case, row["report"])
-            row["gate"] = gate_result(trial.inputs, row["report"])
+            row["gate"] = (
+                {"passed": False, "code": row["rejection_code"]}
+                if row["rejection_code"]
+                else gate_result(trial.inputs, row["report"])
+            )
         rows.append(row)
     if len(rows) != len(plan) or len(recorded) != len(plan):
         raise RuntimeError("Missing trial results; manifest remains incomplete")
@@ -238,6 +270,7 @@ async def run_evaluation(
             "source_review_required": sum(
                 row["error_type"] == "SourceReviewRequired" for row in selected
             ),
+            "gate_rejections": sum(not row["gate"]["passed"] for row in completed),
             "field_pass_trials": sum(all(row["checks"].values()) for row in completed),
             "field_checks": {
                 key: {

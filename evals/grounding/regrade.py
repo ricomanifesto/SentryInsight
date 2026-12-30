@@ -31,6 +31,8 @@ TRIAL_FIELDS = {
     "input_sha256",
     "report",
 }
+# Runs saved before rejected answers were kept do not have this field.
+OPTIONAL_TRIAL_FIELDS = {"rejection_code"}
 
 
 def sha256(data: bytes) -> str:
@@ -56,6 +58,11 @@ def summarize(rows: list[dict]) -> dict:
     return {
         "planned": len(rows),
         "execution_errors": sum(bool(row["original"]["error_type"]) for row in rows),
+        "gate_rejections": sum(
+            not row["original"]["gate"]["passed"]
+            for row in rows
+            if row["original"]["gate"]
+        ),
         "field_pass_trials": sum(row["field_pass"] for row in rows),
         "narrative_review_required": sum(
             not row["original"]["error_type"] for row in rows
@@ -120,10 +127,16 @@ def regrade_saved_run(saved: Path, output: Path) -> dict:
     for trial_id in plan:
         row, raw = by_id[trial_id], raw_by_id[trial_id]
         case = cases[row["case"]]
-        if set(raw) != TRIAL_FIELDS or any(
-            row[key] != raw[key] for key in TRIAL_FIELDS
+        if set(raw) - OPTIONAL_TRIAL_FIELDS != TRIAL_FIELDS or any(
+            row.get(key) != raw.get(key) for key in TRIAL_FIELDS | OPTIONAL_TRIAL_FIELDS
         ):
             raise ValueError("Saved grade and raw trial disagree")
+        rejection = raw.get("rejection_code")
+        if rejection is not None and row["gate"] != {
+            "passed": False,
+            "code": rejection,
+        }:
+            raise ValueError("Rejected trial has an incompatible gate result")
         if row["variant"] not in {"baseline", "checklist"} or row[
             "repetition"
         ] not in range(1, 4):

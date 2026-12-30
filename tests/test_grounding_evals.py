@@ -495,3 +495,182 @@ def test_all_error_slices_keep_every_metric_denominator(tmp_path):
             value == {"passed": 0, "evaluated": 0, "planned": result["planned"]}
             for value in result["field_checks"].values()
         )
+
+
+# --- An answer that the gate refuses is graded, not lost ----------------------
+
+KEY = "fake-test-key"
+
+
+def run_model(monkeypatch, tmp_path, cases, answer, variants=("baseline",)):
+    """Run the model task with ``answer(case, report)`` as the model's text.
+
+    ``report`` is the reference report with the supplied version references.
+    Return the summary, the graded rows and the text of every saved file.
+    """
+    import json
+    from evals.grounding.model_task import FreeModelClient, ModelTask
+
+    by_link = {case.articles[0].link: case for case in cases}
+
+    async def generate(self, **kwargs):
+        prompt = kwargs["user_prompt"]
+        [case] = [case for link, case in by_link.items() if link in prompt]
+        block = prompt.split("BEGIN AFFECTED VERSION REFERENCES\n", 1)[1]
+        scopes = json.loads(block.split("\nEND AFFECTED VERSION REFERENCES", 1)[0])
+        report = case.reference_report
+        for finding in case.expected.findings:
+            [scope] = [scope for scope in scopes if finding.cve in scope["cves"]]
+            references = "; ".join(item["id"] for item in scope["constraints"])
+            report = report.replace(
+                f"**Affected Versions**: {finding.affected_versions}\n",
+                f"**Affected Versions**: {references or finding.affected_versions}\n",
+            )
+        return answer(case, report)
+
+    monkeypatch.setattr(FreeModelClient, "generate", generate)
+    monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
+    monkeypatch.delenv("SENTRYINSIGHT_MODEL", raising=False)
+    output = tmp_path / "run"
+    task = ModelTask(
+        model="openrouter/example/model:free",
+        receipts=output / "model-receipts.jsonl",
+        max_requests=len(cases) * len(variants),
+    )
+    summary = asyncio.run(
+        run_evaluation(
+            cases, task=task, output=output, repetitions=1, variants=variants
+        )
+    )
+    saved = "".join(path.read_text() for path in output.glob("*.json*"))
+    assert KEY not in saved
+    return summary, json.loads((output / "graded.json").read_text()), saved
+
+
+def replaced(old, new):
+    def answer(_case, report):
+        assert old in report
+        return report.replace(old, new)
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    "answer,code,failed",
+    [
+        (
+            replaced("**Exploitation Status**: active", "**Exploitation Status**: x"),
+            "unsupported_exploitation_status",
+            {"exploitation_status"},
+        ),
+        (
+            replaced("**Vendor Links**: https://", "**Vendor Links**: https://x."),
+            "unsupported_vendor_link",
+            {"vendor_links"},
+        ),
+        (
+            replaced("**Reporting**: source-", "**Reporting**: source-0"),
+            "invalid_reporting_source_syntax",
+            {"citations", "affected_versions"},
+        ),
+        # Only the gate refuses these two. The fields are still right.
+        (
+            lambda _case, report: report + "\n[Virtual Event] Summit\n",
+            "virtual_event_promotion",
+            set(),
+        ),
+        (
+            replaced("## Threat Actor Activities", "## Other Activities"),
+            "missing_section",
+            set(),
+        ),
+        (
+            lambda _case, report: report + "\nCVE-2026-99999 is unrelated.\n",
+            "out_of_scope_candidate_cve",
+            {"cve_ownership"},
+        ),
+    ],
+)
+def test_a_refused_answer_is_graded_and_counted_apart_from_errors(
+    monkeypatch, tmp_path, answer, code, failed
+):
+    case = next(case for case in load_cases() if case.name == "direct-active")
+    assert case.expected.findings[0].affected_versions.startswith("Example")
+    summary, [row], saved = run_model(monkeypatch, tmp_path, [case], answer)
+    assert row["error_type"] is None
+    assert row["rejection_code"] == code
+    assert row["gate"] == {"passed": False, "code": code}
+    assert {name for name, passed in row["checks"].items() if not passed} == failed
+    assert (summary["completed"], summary["execution_errors"]) == (1, 0)
+    assert summary["gate_rejections"] == 1
+    assert summary["gate_rejection_disagreements"] == int(not failed)
+    assert all(item["evaluated"] == 1 for item in summary["field_checks"].values())
+    assert f'"outcome": "rejected", "rejection_code": "{code}"' in saved
+
+
+def test_an_accepted_answer_has_no_rejection(monkeypatch, tmp_path):
+    case = load_cases()[0]
+    summary, [row], saved = run_model(
+        monkeypatch, tmp_path, [case], lambda _case, report: report
+    )
+    assert row["rejection_code"] is None and row["gate"]["passed"]
+    assert summary["gate_rejections"] == 0 and summary["field_pass_trials"] == 1
+    assert '"outcome": "validated"' in saved
+
+
+def test_failures_and_abstentions_are_not_refused_answers(monkeypatch, tmp_path):
+    from evals.grounding import model_task
+
+    plain, held, broken = load_cases()[:3]
+    ambiguous = held.articles[0].model_copy(
+        update={
+            "content": "An attack vector targets instances running version 3.2 or earlier."
+        }
+    )
+    held = held.model_copy(update={"articles": [ambiguous]})
+    resolve = model_task.resolve_reviewed_analysis
+
+    def answer(case, report):
+        if case.name == plain.name:
+            raise RuntimeError(f"https://provider.test/?key={KEY}")
+        return report
+
+    def mismatch(result, **options):
+        # The host's own plan is wrong here, so this is no verdict on the answer.
+        return resolve({**result, "reporting_metadata_cves": {}}, **options)
+
+    monkeypatch.setattr(model_task, "resolve_reviewed_analysis", mismatch)
+    summary, rows, saved = run_model(
+        monkeypatch, tmp_path, [plain, held, broken], answer
+    )
+    assert [row["error_type"] for row in rows] == [
+        "ModelRunError",
+        "SourceReviewRequired",
+        "SourceReviewError",
+    ]
+    assert all(row["rejection_code"] is None and row["gate"] is None for row in rows)
+    assert not any(row["report"] for row in rows)
+    assert summary["execution_errors"] == 2 and summary["source_review_required"] == 1
+    assert summary["completed"] == summary["gate_rejections"] == 0
+    assert "provider.test" not in saved
+
+
+@pytest.mark.parametrize(
+    "report,code",
+    [("report", f"https://provider.test/?key={KEY}"), ("report", ""), (" ", "ok")],
+)
+def test_a_rejection_without_a_report_and_a_fixed_code_is_an_error(
+    tmp_path, report, code
+):
+    from evals.grounding.runner import RejectedReport
+
+    async def task(inputs):
+        raise ValueError("refused") from RejectedReport(report, code)
+
+    output = tmp_path / "run"
+    summary = asyncio.run(
+        run_evaluation(load_cases()[:1], task=task, output=output, repetitions=1)
+    )
+    assert summary["execution_errors"] == 2 and summary["gate_rejections"] == 0
+    assert '"error_type": "ValueError"' in (output / "trials.jsonl").read_text()
+    assert KEY not in (output / "trials.jsonl").read_text()

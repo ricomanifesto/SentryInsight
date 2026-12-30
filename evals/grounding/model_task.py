@@ -1,5 +1,6 @@
 """Model-backed evaluation through the real report prompt, with zero-price routing."""
 
+from contextlib import suppress
 import json
 import os
 from pathlib import Path
@@ -8,16 +9,40 @@ from typing import Any
 import httpx
 
 from src.core.analyze import analyze_exploitation
+from src.core.failure_receipt import CANDIDATE_SOURCE_REJECTION_CODES
+from src.core.finding_evidence import EvidenceError
 from src.core.opencode_client import ModelSelection
-from src.core.reviewed_report import resolve_reviewed_analysis
+from src.core.report_artifact import ReportArtifactError
+from src.core.report_validation import (
+    ReportPreparationError,
+    prepare_generated_report,
+)
+from src.core.reporting import ReportingGroundingError
+from src.core.reviewed_report import (
+    ReviewedReportValidationError,
+    prepare_reporting_selection,
+    resolve_reviewed_analysis,
+)
 from src.core.source_review import (
     PLAN_KEY,
     SourceReviewError,
+    SourceReviewPlan,
     prepare_source_review,
     write_review_packet,
 )
+from src.core.validation_diagnostics import validation_diagnostic
+from src.core.version_references import resolve_version_references
 
 from .dataset import TaskInput, digest
+from .runner import RejectedReport
+
+GATE_ERRORS = (
+    EvidenceError,
+    ReportArtifactError,
+    ReportingGroundingError,
+    ReviewedReportValidationError,
+    SourceReviewError,
+)
 
 CHECKLIST = (
     "\nBefore writing, verify each CVE separately against every supplied source. "
@@ -35,6 +60,20 @@ class ModelRunError(RuntimeError):
 
 class SourceReviewRequired(ModelRunError):
     """This full-case trial abstained before any provider request."""
+
+
+def _readable_answer(report: str, plan: SourceReviewPlan) -> str:
+    """The answer in the form that the grader reads an accepted report.
+
+    The gate canonicalizes source keys and resolves version references. A step
+    that refuses the answer leaves the text as it was before that step.
+    """
+    with suppress(ReportPreparationError):
+        report = prepare_generated_report(report)
+    with suppress(*GATE_ERRORS):
+        report, _ = prepare_reporting_selection(report, plan)
+        report = resolve_version_references(report, plan.eligible_catalog)
+    return report
 
 
 class FreeModelClient:
@@ -173,7 +212,7 @@ class ModelTask:
         client = FreeModelClient(
             api_key=self.api_key, variant=inputs.variant, max_tokens=self.max_tokens
         )
-        outcome = "generation_failed"
+        outcome: dict[str, Any] = {"outcome": "generation_failed"}
         try:
             result = await analyze_exploitation(
                 articles,
@@ -187,8 +226,20 @@ class ModelTask:
                 raise ModelRunError("Report generation did not complete")
             if result.get(PLAN_KEY) != plan.packet:
                 raise SourceReviewError("source_review_plan_mismatch")
-            candidate = resolve_reviewed_analysis(result)
-            outcome = "validated"
+            try:
+                candidate = resolve_reviewed_analysis(result)
+            except GATE_ERRORS as exc:
+                if (
+                    isinstance(exc, SourceReviewError)
+                    and exc.code not in CANDIDATE_SOURCE_REJECTION_CODES
+                ):
+                    raise
+                # A fixed label; the formatter never reads the exception's text.
+                code = validation_diagnostic("", exc)["codes"][0]
+                outcome = {"outcome": "rejected", "rejection_code": code}
+                answer = _readable_answer(result["exploitation_report"], plan)
+                raise exc from RejectedReport(answer, code)
+            outcome = {"outcome": "validated"}
             # Keep reporting keys for the existing full-case fixture evaluator;
             # the shared gate already validated its resolved schema5 artifact.
             return candidate.grounded_report
@@ -197,7 +248,7 @@ class ModelTask:
                 inputs,
                 {
                     **client.receipt,
-                    "outcome": outcome,
+                    **outcome,
                     "plan_id": plan.packet["plan_id"],
                 },
             )

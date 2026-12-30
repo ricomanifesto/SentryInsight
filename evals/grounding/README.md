@@ -93,8 +93,13 @@ before treating either as a semantic verdict. Gate acceptance/rejection
 reporting-identity, content and artifact validators. This replay uses the workflow
 normalizers and source-derived expected-CVE check, but omits fetching, publication,
 and runtime site behavior. It is not a
-production execution receipt. Neither disagreement count proves an unsafe
-acceptance or unnecessary rejection without manual adjudication.
+production execution receipt. A model run applies the shared gate first. An
+answer that this gate refuses is graded like any other, its gate result is a
+failure with the gate's reason code, and it is not replayed. It counts in
+`completed` and `gate_rejections`, not in `execution_errors`. A version reference
+that its citation does not support stays unresolved and fails that check. Neither
+disagreement count proves an unsafe acceptance or unnecessary rejection without
+manual adjudication.
 
 ## Run evidence
 
@@ -102,13 +107,17 @@ acceptance or unnecessary rejection without manual adjudication.
   hashes, dataset hash, dependencies, Python version, timing and completion flag.
   A source change during execution leaves the run incomplete.
 - `trials.jsonl`: each completed trial is saved immediately, including elapsed
-  time, exact output, input hash and sanitized error type.
+  time, exact output, input hash and sanitized error type. `rejection_code` is
+  the fixed reason code of a refused answer, else null. The text of a model answer,
+  refused or not, has its version references resolved as far as the gate can.
+  Runs saved before this field existed recorded a refused answer as an execution
+  error without its text; regrading keeps that record as it is.
 - `model-receipts.jsonl`: request hash, selected/reported model, provider, request
   policy, output limit, finish reason and provider-reported usage/cost. Missing
   usage is unknown, not zero. Credentials and raw provider errors are excluded.
 - `graded.json`: per-trial field checks and validation-gate outcomes.
-- `summary.json`: complete/error counts and each check's denominator, split by
-  prompt and development/holdout. Errors do not disappear from planned totals.
+- `summary.json`: complete/error/rejection counts and each check's denominator,
+  split by prompt and development/holdout. Errors do not disappear from planned totals.
 
 The command exits with code 2 for execution errors. Quality failures remain
 experiment results, not a CI approval signal. An incomplete manifest is never a

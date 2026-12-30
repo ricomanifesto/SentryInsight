@@ -126,7 +126,7 @@ class ReportingSelectionError(SourceReviewError):
         self.finding_index = finding_index
 
 
-def _prepare_reporting_selection(
+def prepare_reporting_selection(
     report: str, plan: SourceReviewPlan
 ) -> tuple[str, list[str]]:
     """Canonicalize exact code-wrapped identities, then enforce admission.
@@ -320,7 +320,7 @@ def _resolve_reviewed_analysis(
     if not plan.eligible_keys:
         raise SourceReviewError("source_review_required")
     stage("reporting_identity")
-    prepared, cited = _prepare_reporting_selection(prepare_generated_report(raw), plan)
+    prepared, cited = prepare_reporting_selection(prepare_generated_report(raw), plan)
     _validate_finding_identities(prepared)
     eligible_cves = {
         cve

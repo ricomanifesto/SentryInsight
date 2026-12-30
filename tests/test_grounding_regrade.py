@@ -5,7 +5,7 @@ import pytest
 
 from evals.grounding.dataset import load_cases
 from evals.grounding.regrade import regrade_saved_run
-from evals.grounding.runner import run_evaluation
+from evals.grounding.runner import RejectedReport, run_evaluation
 
 
 @pytest.fixture
@@ -139,3 +139,66 @@ def test_failure_during_final_verification_leaves_incomplete_receipt(
     with pytest.raises(RuntimeError, match="remains incomplete"):
         regrade_saved_run(saved_run, output)
     assert json.loads((output / "manifest.json").read_text())["complete"] is False
+
+
+@pytest.fixture
+def refused_run(tmp_path):
+    case = load_cases()[0]
+    status = case.expected.findings[0].status
+    wrong = case.reference_report.replace(
+        f"**Exploitation Status**: {status}", "**Exploitation Status**: potential"
+    )
+    assert wrong != case.reference_report
+
+    async def task(inputs):
+        if inputs.variant == "checklist":
+            raise ValueError from RejectedReport(
+                wrong, "unsupported_exploitation_status"
+            )
+        return case.reference_report
+
+    path = tmp_path / "refused"
+    asyncio.run(run_evaluation([case], task=task, output=path, repetitions=1))
+    return path
+
+
+def test_regrade_grades_a_refused_answer(refused_run, tmp_path):
+    summary = regrade_saved_run(refused_run, tmp_path / "v2")
+    assert summary["execution_errors"] == 0
+    assert summary["gate_rejections"] == 1
+    assert summary["by_variant"]["baseline"]["gate_rejections"] == 0
+    assert summary["checks"]["exploitation_status"] == {
+        "pass": 1,
+        "fail": 1,
+        "not_evaluated": 0,
+        "planned": 2,
+    }
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        lambda row: row.update(rejection_code=None),
+        lambda row: row.update(gate={"passed": True, "code": None}),
+        lambda row: row.update(gate={"passed": False, "code": "other"}),
+    ],
+)
+def test_regrade_rejects_a_changed_refusal(refused_run, tmp_path, operation):
+    mutate(refused_run, "graded.json", lambda rows: operation(rows[1]))
+    with pytest.raises(ValueError):
+        regrade_saved_run(refused_run, tmp_path / "v2")
+
+
+def test_a_run_saved_without_rejection_codes_is_still_regraded(saved_run, tmp_path):
+    def forget(row):
+        del row["rejection_code"]
+
+    mutate(saved_run, "graded.json", lambda rows: [forget(row) for row in rows])
+    path = saved_run / "trials.jsonl"
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    for row in rows:
+        forget(row)
+    path.write_text("\n".join(json.dumps(row) for row in rows))
+    summary = regrade_saved_run(saved_run, tmp_path / "v2")
+    assert summary["execution_errors"] == 1 and summary["gate_rejections"] == 0
+    assert summary["field_pass_trials"] == 1

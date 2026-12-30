@@ -99,7 +99,8 @@ _VALIDATION_REJECTION_STAGES = frozenset(
         "report_validation",
     }
 )
-_CANDIDATE_SOURCE_REJECTION_CODES = frozenset(
+# Source-review codes that refuse the answer; the others refuse its input.
+CANDIDATE_SOURCE_REJECTION_CODES = frozenset(
     {
         "invalid_reporting_field_count",
         "invalid_reporting_source_syntax",
@@ -115,7 +116,7 @@ _CANDIDATE_SOURCE_REJECTION_CODES = frozenset(
     }
 )
 _VALIDATION_REJECTION_CODES = (
-    _CANDIDATE_SOURCE_REJECTION_CODES
+    CANDIDATE_SOURCE_REJECTION_CODES
     | EVIDENCE_CODES
     | CONTENT_CODES
     | frozenset(
