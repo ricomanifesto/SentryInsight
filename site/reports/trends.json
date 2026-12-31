@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "as_of_report_date": "2026-12-31",
-  "generated_at": "2026-12-31T15:20:59Z",
+  "generated_at": "2026-12-31T18:21:04Z",
   "window_days": 30,
   "corpus_report_dates": 88,
   "earliest_report_date": "2026-08-13",
@@ -19,8 +19,8 @@
     ],
     "distinct_cve_count": 161,
     "distinct_cves_per_report_date": 5.96,
-    "mean_cves_per_report_date": 10.7,
-    "recurring_cve_count": 75,
+    "mean_cves_per_report_date": 10.67,
+    "recurring_cve_count": 74,
     "newly_observed_cve_count": 137,
     "unmeasured_reason": null
   },
@@ -47,7 +47,7 @@
     "unmeasured_reason": null,
     "distinct_cve_delta": -28,
     "distinct_cves_per_report_date_delta": -2.63,
-    "mean_cves_per_report_date_delta": -1.48
+    "mean_cves_per_report_date_delta": -1.51
   },
   "recurring_cves": [
     {
