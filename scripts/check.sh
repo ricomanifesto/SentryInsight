@@ -22,6 +22,8 @@ python_static() {
   uv run ty check
   uv run mypy
   uv run vulture src scripts main.py --min-confidence 90
+  uv run pip-audit
+  uv run python -B scripts/check_file_growth.py
 }
 
 # Prepare the same explicit, hash-verified tokenizer cache used by the manual
@@ -67,12 +69,11 @@ node_checks() {
   node_modules/.bin/eslint backend/report-control-plane/src scripts/*.mjs site/*.js playwright*.js tests
   node_modules/.bin/tsc --noEmit -p publication
   npm run format
-  node_modules/.bin/knip --include files,types
-  # Report the current control-plane exports and fail if their unused count grows.
-  node_modules/.bin/knip --include exports --max-issues 16
+  node_modules/.bin/knip --include files,exports,types
   node_modules/.bin/jscpd --min-lines 12 --min-tokens 80 --threshold 0.2 \
     src scripts backend/report-control-plane/src publication/src site/report.js
   npm test
+  npm run test:publication
 }
 
 browser_tests() {

@@ -6,7 +6,7 @@ export function utf8(text) {
   return encoder.encode(text);
 }
 
-export function hex(buffer) {
+function hex(buffer) {
   return [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 

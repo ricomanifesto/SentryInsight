@@ -32,7 +32,7 @@ function keys(value, expected) {
 const count = (v) => Number.isInteger(v) && v >= 0;
 
 // Structural validation; returns a reason token or null.
-export function receiptProblem(r) {
+function receiptProblem(r) {
   if (!keys(r, ["schema", "operation_id", "execution_id", "binding_id", "state", "reason", "attempts", "budget", "articles", "artifact"])) {
     return "receipt_invalid";
   }

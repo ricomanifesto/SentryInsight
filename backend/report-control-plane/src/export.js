@@ -23,7 +23,7 @@ import { contentKind } from "./request.js";
 import { JsonRefused, decodeStrictJson } from "./strict-json.js";
 import { sha256Hex } from "./util.js";
 
-export const EXPORT_LIMITS = Object.freeze({ defaultRuns: 10, maxRuns: 25, eventChunk: 200, maxEventsScanned: 2000, conflicts: 50 });
+const EXPORT_LIMITS = Object.freeze({ defaultRuns: 10, maxRuns: 25, eventChunk: 200, maxEventsScanned: 2000, conflicts: 50 });
 const MAX_CURSOR = Number.MAX_SAFE_INTEGER;
 // SHA-256 of empty content; rows admitted before content_bytes existed are
 // recognised as metadata-only by it.
@@ -88,7 +88,7 @@ export async function touchedOperations(db, after, limit, limits = EXPORT_LIMITS
   }
 }
 
-export function sourceRecordId(articleKeySha, contentSha) {
+function sourceRecordId(articleKeySha, contentSha) {
   return `sentryinsight:source:${articleKeySha}:${contentSha}`;
 }
 

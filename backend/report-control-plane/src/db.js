@@ -63,7 +63,7 @@ export function isConstraintError(error) {
   return /constraint/i.test(String(error?.message ?? error));
 }
 
-export class InvariantViolation extends Error {}
+class InvariantViolation extends Error {}
 
 // Rows a guarded statement changed itself. D1's meta.changes also counts rows
 // written by triggers (migration 0004 logs every run change through them), so

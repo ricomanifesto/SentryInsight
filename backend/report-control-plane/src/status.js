@@ -3,7 +3,7 @@
 
 import { publicationView, runPublications, runPublicationTargets, targetView } from "./publication.js";
 
-export function operationView(row) {
+function operationView(row) {
   return {
     operation_id: row.operation_id,
     seq: row.seq,

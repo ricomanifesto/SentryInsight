@@ -11,7 +11,7 @@ export const ID_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 export const REASON = /^[a-z0-9_]{1,64}$/;
 
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
-export const PATH_LIMIT = 200;
+const PATH_LIMIT = 200;
 
 export function operationId(pipeline, policyId, fingerprint) {
   return sha256Hex(`report-control-plane/1\n${pipeline}\n${policyId}\n${fingerprint}`);

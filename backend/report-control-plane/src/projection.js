@@ -27,7 +27,7 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const OUTCOMES = new Set(["succeeded", "failed"]);
 // What a run did with a source it read: executed it, or excluded it for a
 // reason the producer established (contracts/projection.md).
-export const SOURCE_OUTCOMES = new Set(["executed", "filtered", "review_required", "source_rejected"]);
+const SOURCE_OUTCOMES = new Set(["executed", "filtered", "review_required", "source_rejected"]);
 const FACTS_DOMAIN = "report-control-plane/projection-facts/1\n";
 const ATTEMPT_KINDS = new Set(["original", "repair_finding", "repair_section", "repair_report", "drop_finding"]);
 const FAILURE_CLASSES = new Set(["repairable", "transient", "fail_fast"]);
@@ -372,7 +372,7 @@ export async function project(env, principal, bytes) {
   return { status: 201, operation: await operation(db, id) };
 }
 
-export function parseObservation(bytes) {
+function parseObservation(bytes) {
   const value = decode(bytes, 4096);
   exactKeys(value, ["schema", "pipeline", "source_commit", "target", "observed_at"]);
   if (value.schema !== SCHEMAS.observation) refuse("schema_unsupported");

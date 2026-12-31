@@ -4,7 +4,7 @@
 
 import { sleep } from "./util.js";
 
-export class FaultInjected extends Error {}
+class FaultInjected extends Error {}
 
 export async function fault(env, point) {
   if (env.TEST_FAULTS !== "enabled") return;

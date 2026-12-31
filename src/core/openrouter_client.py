@@ -34,6 +34,15 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_API_KEY_ENV_VAR = "OPENROUTER_API_KEY"
 RETRYABLE_CODES = {408, 429, 500, 502, 503, 504}
 _PERMANENT_CODES = {400, 401, 402, 403, 404, 413, 422}
+POLICY_REFUSAL_STOP_REASONS = frozenset(
+    {
+        "content_filter",
+        "safety",
+        "refusal",
+        "recitation",
+        "prohibited_content",
+    }
+)
 USAGE_KEYS = (
     "prompt_tokens",
     "cached_tokens",
@@ -170,6 +179,27 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _policy_refusal_stop_reason(payload: Mapping[str, Any]) -> str | None:
+    """Return a normalized deterministic policy/safety refusal stop reason, if any."""
+    parts: list[Mapping[str, Any]] = [payload]
+    choices = payload.get("choices")
+    if isinstance(choices, list):
+        for choice in choices:
+            if isinstance(choice, Mapping):
+                parts.append(choice)
+                message = choice.get("message")
+                if isinstance(message, Mapping):
+                    parts.append(message)
+    for part in parts:
+        for field in ("finish_reason", "native_finish_reason"):
+            value = part.get(field)
+            if isinstance(value, str):
+                normalized = value.strip().casefold()
+                if normalized in POLICY_REFUSAL_STOP_REASONS:
+                    return normalized
+    return None
+
+
 def _check_routed_response(
     response: httpx.Response, model: str, max_tokens: int
 ) -> None:
@@ -210,6 +240,14 @@ def _check_routed_response(
         raise OpenRouterError("Invalid report response")
     choice = choices[0]
     message = choice.get("message")
+    refusal_reason = _policy_refusal_stop_reason(body)
+    if refusal_reason is not None:
+        raise OpenRouterError(
+            f"OpenRouter response refused by policy stop reason: {refusal_reason}",
+            retryable=False,
+            http_status=response.status_code,
+            request_state="permanent_rejection",
+        )
     reason = choice.get("finish_reason")
     if not isinstance(message, dict) or reason not in ("stop", "length"):
         raise OpenRouterError("Unconfirmed report completion")
@@ -912,6 +950,14 @@ class OpenRouterClient:
         if not isinstance(choices, list) or not choices:
             raise OpenRouterError(
                 "OpenRouter response did not include choices", retryable=True
+            )
+
+        refusal_reason = _policy_refusal_stop_reason(payload)
+        if refusal_reason is not None:
+            raise OpenRouterError(
+                f"OpenRouter response refused by policy stop reason: {refusal_reason}",
+                retryable=False,
+                request_state="permanent_rejection",
             )
 
         # HTTP 200 only confirms transport success. Reject partial output before

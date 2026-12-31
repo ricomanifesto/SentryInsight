@@ -12,14 +12,14 @@ const sha = (data) => createHash("sha256").update(data).digest("hex");
 const SCHEMA = "execution-receipt/1";
 
 // The execution side's file order: by path segments.
-export function segmentOrder(a, b) {
+function segmentOrder(a, b) {
   const x = a.split("/");
   const y = b.split("/");
   for (let i = 0; i < Math.min(x.length, y.length); i += 1) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
   return x.length - y.length;
 }
 
-export function artifactOf(files) {
+function artifactOf(files) {
   const list = Object.entries(files)
     .map(([path, bytes]) => ({ path, sha256: sha(bytes), bytes: Buffer.byteLength(bytes) }))
     .sort((a, b) => segmentOrder(a.path, b.path));

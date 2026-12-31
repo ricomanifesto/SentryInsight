@@ -32,7 +32,7 @@ function splitSql(text) {
 }
 
 // Apply each migration file once, atomically, recording it in d1_migrations.
-export async function applyMigrations(db) {
+async function applyMigrations(db) {
   await db.exec("CREATE TABLE IF NOT EXISTS d1_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)");
   const applied = new Set((await db.prepare("SELECT name FROM d1_migrations").all()).results.map((r) => r.name));
   const files = (await readdir(MIGRATIONS)).filter((f) => /^\d{4}_[a-z0-9_]+\.sql$/.test(f)).sort();

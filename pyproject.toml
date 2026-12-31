@@ -23,6 +23,7 @@ dependencies = [
 dev = [
     "black",
     "mypy>=2.4.1",
+    "pip-audit>=2.10.1",
     "pydantic-evals[logfire]>=2.55.0,<3",
     "pytest",
     "pytest-cov>=7.1.0",
