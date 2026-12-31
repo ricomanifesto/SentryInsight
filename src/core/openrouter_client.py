@@ -857,7 +857,12 @@ class OpenRouterClient:
             state = "uncertain"
             if explicit_transient:
                 state = "retryable_rejection"
-            elif response.status_code in _PERMANENT_CODES or code in _PERMANENT_CODES:
+            elif (
+                response.status_code in _PERMANENT_CODES or code in _PERMANENT_CODES
+            ) and not (
+                isinstance(payload, dict) and payload.keys() & {"choices", "usage"}
+            ):
+                # An error that carries output or usage may still be charged.
                 state = "permanent_rejection"
             message = f"OpenRouter chat completion failed: HTTP {response.status_code}"
             if has_error:

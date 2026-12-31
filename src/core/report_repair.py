@@ -49,7 +49,11 @@ from .finding_evidence import (
 from .model_client import build_repair_client
 from .model_config import resolve_model, validate_model
 from .opencode_client import ModelSelection, parse_model_selection
-from .openrouter_client import OpenRouterClient, validate_reasoning_max_tokens
+from .openrouter_client import (
+    OpenRouterClient,
+    OpenRouterError,
+    validate_reasoning_max_tokens,
+)
 from .paid_verification import active_verification
 from .repair_budget import (
     MAX_FULL_REPORT_REPAIRS,
@@ -75,7 +79,7 @@ from .report_validation import (
     prepare_generated_report,
 )
 from .reporting import ReportingGroundingError, reporting_key
-from .retry_policy import MAX_RETRY_DELAY
+from .retry_policy import MAX_RETRY_DELAY, is_unprocessed
 from .reviewed_report import (
     ReviewedReport,
     ReviewedReportValidationError,
@@ -258,8 +262,12 @@ def attempt_record(
     outcome: str,
     finding_index: int | None = None,
     request_sha256: str | None = None,
+    unprocessed: bool = False,
 ) -> dict[str, Any]:
-    """One bounded receipt line: fixed labels, integers and a digest only."""
+    """One bounded receipt line: fixed labels, integers and a digest only.
+
+    ``unprocessed`` marks a repair whose request is known never to have run.
+    """
     if finding_index is None and classified is not None:
         finding_index = classified.finding_index
     return {
@@ -271,7 +279,16 @@ def attempt_record(
         "field": classified.field if classified else None,
         "outcome": outcome,
         "request_sha256": request_sha256,
+        **({"unprocessed": True} if unprocessed else {}),
     }
+
+
+def _request_unprocessed(error: Exception) -> bool:
+    return isinstance(error, OpenRouterError) and is_unprocessed(
+        error.request_state,
+        http_status=error.http_status,
+        provider_code=error.provider_code,
+    )
 
 
 def _bounded(text: str, limit: int) -> str:
@@ -700,7 +717,7 @@ class _Sender:
         )
         timeout = min(limit, self.deadline - time.monotonic())
         if timeout < MIN_REPAIR_TIMEOUT_SECONDS:
-            raise RepairBudgetError("Repair wall-clock budget exhausted")
+            raise RepairBudgetError("Repair wall-clock budget exhausted", unsent=True)
         analysis = self.config.get("analysis") or {}
         configured = int(analysis.get("max_tokens", UNIT_REPAIR_MAX_TOKENS))
         max_tokens = (
@@ -837,7 +854,9 @@ async def validate_and_repair_report(
     try:
         sender = _Sender(config, repair_budget or build_repair_budget())
     except (RepairBudgetError, ValueError):
-        record("repair_report", rejection.classified, "budget_refused")
+        record(
+            "repair_report", rejection.classified, "budget_refused", unprocessed=True
+        )
         return done(rejection)
     # Rounds are keyed by the finding's position in the original draft, so a
     # drop that renumbers later findings never resets their count.
@@ -871,6 +890,7 @@ async def validate_and_repair_report(
                             classified,
                             "budget_refused",
                             finding_index=origin,
+                            unprocessed=True,
                         )
                     return done(rejection)
                 # Degrade: drop this finding, disclose it, revalidate in full.
@@ -951,7 +971,7 @@ async def validate_and_repair_report(
             if count_prompt_tokens(prompt) > int(
                 analysis.get("max_input_tokens", 100000)
             ):
-                record("repair_report", classified, "budget_refused")
+                record("repair_report", classified, "budget_refused", unprocessed=True)
                 return done(rejection)
             regenerations += 1
             unit = _Unit("report")
@@ -961,8 +981,14 @@ async def validate_and_repair_report(
 
         try:
             text, digest = await sender.send(system_prompt, prompt, full_report=full)
-        except RepairBudgetError:
-            record(kind, classified, "budget_refused", finding_index=origin)
+        except RepairBudgetError as exc:
+            record(
+                kind,
+                classified,
+                "budget_refused",
+                finding_index=origin,
+                unprocessed=exc.unsent,
+            )
             return done(rejection)
         except Exception as exc:
             failed = classify_failure(error=exc)
@@ -971,6 +997,7 @@ async def validate_and_repair_report(
                 replace(failed, field=classified.field),
                 "repair_request_failed",
                 finding_index=origin,
+                unprocessed=_request_unprocessed(exc),
             )
             if failed.failure_class == "transient":
                 # The round is spent; the caps still bound the loop. The next

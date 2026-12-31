@@ -15,6 +15,7 @@ from src.core.attempt_budget import (
 from src.core.failure_receipt import (
     FailureReceiptError,
     finish_receipt,
+    is_conclusive_failure,
     make_receipt,
     read_receipt,
     record_request,
@@ -423,6 +424,88 @@ def test_actual_permanent_provider_failure_advises_repair(failure):
     if failure == "wrong_model":
         assert "model_identity_mismatch" in receipt["diagnostic"]["codes"]
     assert len(calls) == 1
+
+
+def failed_request_receipt(monkeypatch, response):
+    """The receipt of a run whose report request got only this response."""
+    from src.core.analysis_errors import classify_analysis_error
+
+    async def no_wait(_seconds):
+        pass
+
+    def handler(request):
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    monkeypatch.setattr(asyncio, "sleep", no_wait)
+    client = OpenRouterClient(api_key="test", transport=httpx.MockTransport(handler))
+    with pytest.raises(OpenRouterError) as caught:
+        asyncio.run(client.generate(**KWARGS))
+    error_class, _ = classify_analysis_error(caught.value)
+    state = {
+        "status": "failed",
+        "failure": {"stage": "analysis", "codes": ["analysis_failed", error_class]},
+        "analysis_results": {"request_metadata": client.last_request},
+        "repair_attempts": [
+            {"attempt": 1, "kind": "original", "outcome": "rejected"},
+        ],
+    }
+    return make_receipt(state, environ={})
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        *(rejection(code) for code in (400, 401, 402, 403, 404, 413, 422)),
+        httpx.Response(404, text="not json"),
+        rejection(429),
+        rejection(503),
+        httpx.Response(
+            429, headers={"Retry-After": "3600"}, json={"error": {"code": 429}}
+        ),
+        httpx.ConnectError("never connected"),
+        httpx.ConnectTimeout("never connected"),
+    ],
+)
+def test_a_refused_report_request_settles_the_run(monkeypatch, response):
+    receipt = failed_request_receipt(monkeypatch, response)
+    assert receipt["request"]["attempts"] >= 1
+    assert is_conclusive_failure(receipt)
+
+
+def answered(**changes):
+    return httpx.Response(200, json={**success().json(), **changes})
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.ReadTimeout("sent"),
+        httpx.WriteTimeout("sent"),
+        httpx.RemoteProtocolError("sent"),
+        httpx.Response(503),
+        httpx.Response(200, json={}),
+        # The provider may already have run these.
+        rejection(404, usage={"total_tokens": 5}),
+        rejection(404, usage={}),
+        rejection(404, choices=[]),
+        rejection(429, usage={"total_tokens": 5}),
+        # The status and the provider's own code disagree.
+        httpx.Response(200, json={"error": {"code": 404}}),
+        httpx.Response(502, json={"error": {"code": 400}}),
+        httpx.Response(400, json={"error": {"code": 502}}),
+        # These ran and were charged.
+        answered(model="other/model"),
+        answered(
+            choices=[{"finish_reason": "length", "message": {"content": "partial"}}]
+        ),
+    ],
+)
+def test_a_report_request_that_may_have_run_stays_unresolved(monkeypatch, response):
+    receipt = failed_request_receipt(monkeypatch, response)
+    assert receipt["request"]["attempts"] >= 1
+    assert not is_conclusive_failure(receipt)
 
 
 @pytest.mark.parametrize(

@@ -18,6 +18,25 @@ REQUEST_STATES = frozenset(
 DISPOSITIONS = REQUEST_STATES.difference({"reserved"})
 
 
+def is_unprocessed(
+    state: str, *, http_status: int | None, provider_code: int | None
+) -> bool:
+    """Whether a request is known never to have run, so nothing was charged.
+
+    A permanent rejection also covers answers that ran and were unusable, such
+    as an output limit. Only a client error status that the provider's own code
+    does not contradict proves that the request was refused.
+    """
+    if state in {"not_sent", "retryable_rejection", "deferred_rejection"}:
+        return True
+    return (
+        state == "permanent_rejection"
+        and http_status is not None
+        and 400 <= http_status < 500
+        and provider_code in (None, http_status)
+    )
+
+
 def retry_decision(state: str, *, attempts: int, limit: int, delay: float = 0) -> dict:
     coherent = (
         type(state) is str

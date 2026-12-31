@@ -179,7 +179,7 @@ def test_invalid_reporting_field_count_fails_fast_without_repair_and_yields_conc
 ):
     from src.core.failure_classifier import HARD_BLOCK_RULES, classify_failure
     from src.core.failure_receipt import (
-        is_conclusive_validation_rejection,
+        is_conclusive_failure,
         make_receipt,
         validate_receipt,
     )
@@ -255,7 +255,7 @@ def test_invalid_reporting_field_count_fails_fast_without_repair_and_yields_conc
     }
     receipt = validate_receipt(make_receipt(result, environ=env))
     assert receipt["retry"]["action"] == "repair_required"
-    assert is_conclusive_validation_rejection(
+    assert is_conclusive_failure(
         receipt,
         admission_key=env["SENTRYINSIGHT_ADMISSION_KEY"],
         run_id=env["GITHUB_RUN_ID"],

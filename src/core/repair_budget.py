@@ -26,8 +26,15 @@ MAX_FULL_REPORT_REPAIRS = 1
 
 
 class RepairBudgetError(RuntimeError):
-    def __init__(self, message: str = "Repair budget unavailable or exhausted"):
+    def __init__(
+        self,
+        message: str = "Repair budget unavailable or exhausted",
+        *,
+        unsent: bool = False,
+    ):
         super().__init__(message)
+        # True only when the refusal came before anything was reserved or sent.
+        self.unsent = unsent
 
 
 class RepairBudget(Protocol):
