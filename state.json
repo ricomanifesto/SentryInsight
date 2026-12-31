@@ -1371,6 +1371,14 @@
       "run_id": "52874236210",
       "stage": "request_finished",
       "token": "24185063b51998a94b43b2aa7a8c3cc0"
+    },
+    {
+      "admission_key": "run:52874236210",
+      "at": "2026-12-31T00:59:37.263Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "52874236210",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
