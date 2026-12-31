@@ -1326,6 +1326,12 @@
       "run_id": "52870363035",
       "stage": "skipped",
       "uncertain_key": "digest:65b736ff46d7077e4d265ff3257da0dfc97188f7"
+    },
+    {
+      "admission_key": "digest:65b736ff46d7077e4d265ff3257da0dfc97188f7",
+      "at": "2026-12-31T00:55:22.230Z",
+      "run_id": "52874236210",
+      "stage": "readmitted"
     }
   ],
   "schema_version": 2,
