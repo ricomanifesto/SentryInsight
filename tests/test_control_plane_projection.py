@@ -260,6 +260,11 @@ def test_failed_runs_keep_their_reason_and_other_outcomes_are_skipped():
     assert plan("cancelled")[2]["run"]["reason"] == "generation_cancelled"
     for skipped in ("unchanged", "not-published"):
         assert plan(skipped) is None
+    # A failed run that settled its admission is still a failed run.
+    settled = {"status": "failed", "failure": {"codes": ["model_request_failed"]}}
+    assert plan("not-published", state=state(**settled))[2]["run"]["reason"] == (
+        "model_request_failed"
+    )
     assert plan(state=state(articles=[])) is None
     with pytest.raises(projection.ProjectionError):
         plan(files=None)

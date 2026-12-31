@@ -8,7 +8,7 @@ import re
 import stat
 import tempfile
 
-from .retry_policy import REQUEST_STATES, is_unprocessed, retry_decision
+from .retry_policy import REQUEST_STATES, retry_decision
 from .validation_diagnostics import (
     CONTENT_CODES,
     EVIDENCE_CODES,
@@ -212,6 +212,7 @@ def sanitize_request(value: object) -> dict:
             and 0 <= elapsed <= 86400
             else None
         ),
+        **({"unprocessed": True} if raw.get("unprocessed") is True else {}),
     }
 
 
@@ -479,21 +480,12 @@ def _answer_was_rejected(receipt: dict) -> bool:
 
 
 def _request_was_refused(receipt: dict) -> bool:
-    """The provider refused the report request, or it never left.
-
-    The client sends again only when the outcome of the last send is known, so
-    the final state leaves no earlier send in doubt.
-    """
+    """Every send of the report request was refused or never left."""
     request, diagnostic = receipt["request"], receipt["diagnostic"]
     return (
         type(request["attempts"]) is int
         and request["attempts"] >= 1
-        and request["usage"] is None
-        and is_unprocessed(
-            request["state"],
-            http_status=request["http_status"],
-            provider_code=request["provider_code"],
-        )
+        and request.get("unprocessed") is True
         and diagnostic["stage"] == "analysis"
         and _REFUSED_REQUEST_CODES.issuperset(diagnostic["codes"])
     )
@@ -520,10 +512,11 @@ def is_conclusive_failure(
     run_attempt: str | None = None,
     source_revision: str | None = None,
 ) -> bool:
-    """Return True only when a validated receipt accounts for every model request.
+    """Return True only when a validated receipt accounts for the report and repairs.
 
-    Each request was answered and rejected by validation, refused by the
-    provider, or never sent. Uncertain, in-flight, budget, publication and
+    Each of those requests was answered and rejected by validation, refused by
+    the provider, or never sent. Article triage has its own budget and is not
+    considered. Uncertain, in-flight, budget, publication and
     unclassified failures return False so the admission ledger remains
     unresolved until recovery or explicit operator readmission.
     """

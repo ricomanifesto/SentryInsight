@@ -498,7 +498,7 @@ def test_other_failures_without_a_recorded_request_stay_unresolved(stage, codes)
     ],
 )
 def test_a_refusal_with_another_failure_stays_unresolved(codes):
-    refused = {**_request("permanent_rejection"), "http_status": 404}
+    refused = {**_request("permanent_rejection"), "unprocessed": True}
     attempts = [_attempt(1)]
     kwargs = {"stage": "analysis", "request": refused, "attempts": attempts}
     assert is_conclusive_failure(
@@ -507,13 +507,15 @@ def test_a_refusal_with_another_failure_stays_unresolved(codes):
     assert not is_conclusive_failure(_receipt_for(codes=codes, **kwargs))
 
 
-def test_a_refusal_that_reports_usage_stays_unresolved():
+def test_a_refusal_not_marked_unprocessed_stays_unresolved():
     refused = {**_request("permanent_rejection"), "http_status": 404}
     codes = ["analysis_failed", "model_request_failed"]
-    for usage, conclusive in ((None, True), ({"total_tokens": 5}, False)):
-        receipt = _receipt_for(
-            stage="analysis", codes=codes, request={**refused, "usage": usage}
-        )
+    for request, conclusive in (
+        ({**refused, "unprocessed": True}, True),
+        ({**refused, "unprocessed": False}, False),
+        (refused, False),
+    ):
+        receipt = _receipt_for(stage="analysis", codes=codes, request=request)
         assert is_conclusive_failure(receipt) is conclusive
 
 
@@ -728,6 +730,7 @@ def _run_record_outcome_step(
                 **_request("permanent_rejection"),
                 "http_status": 404,
                 "provider_code": 404,
+                "unprocessed": True,
             },
         },
     ],

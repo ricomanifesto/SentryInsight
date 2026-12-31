@@ -768,6 +768,8 @@ def test_a_refused_repair_settles_the_run(monkeypatch, responses):
     [
         rate_limit(3, envelope=False),
         httpx.Response(502, json={"error": {"code": 400}}),
+        rate_limit(3, status=502),
+        httpx.Response(200, json={"error": {"code": 502}}),
         httpx.Response(404, json={"error": {"code": 404}, "usage": {}}),
         httpx.Response(
             200,
@@ -783,6 +785,15 @@ def test_a_refused_repair_settles_the_run(monkeypatch, responses):
 def test_a_repair_that_may_have_run_stays_unresolved(monkeypatch, response):
     outcome, _budget, spans = scheduled_repair(monkeypatch, [response])
     assert spans and not settles(outcome)
+
+
+def test_an_unclassified_repair_error_stays_unresolved(monkeypatch):
+    plan, keys, results = world()
+    stub = install(monkeypatch, [RuntimeError("unknown")])
+    outcome = run(results, two_findings(keys, Severity="urgent"), plan)
+    assert len(stub.calls) == 1
+    assert outcome.attempts[-1]["outcome"] == "repair_request_failed"
+    assert not settles(outcome)
 
 
 def test_a_later_refusal_does_not_settle_an_uncertain_repair(monkeypatch):

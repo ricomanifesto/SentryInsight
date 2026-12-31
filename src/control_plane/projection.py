@@ -300,6 +300,9 @@ def plan_run(
     if run_snapshot.get("schema") != SNAPSHOT_SCHEMA:
         raise ProjectionError("run snapshot schema unsupported")
     outcome = OUTCOMES.get(workflow_outcome)
+    if workflow_outcome == "not-published" and run_snapshot.get("status") == "failed":
+        # Admission settled, so later runs may start, but this run still failed.
+        outcome = "failed"
     if outcome is None or not run_snapshot.get("articles"):
         return None
     source_revision = f"actions:{run_id}:{run_attempt}"
