@@ -1316,6 +1316,16 @@
       "outcome": "failed",
       "run_id": "52841316927",
       "stage": "unresolved"
+    },
+    {
+      "admission_key": "digest:06e7dad9c1114a239178a28148d049e114dc28e1",
+      "at": "2026-12-31T00:27:47.783Z",
+      "decision": "uncertain",
+      "event": "repository_dispatch",
+      "run_attempt": "1",
+      "run_id": "52870363035",
+      "stage": "skipped",
+      "uncertain_key": "digest:65b736ff46d7077e4d265ff3257da0dfc97188f7"
     }
   ],
   "schema_version": 2,
