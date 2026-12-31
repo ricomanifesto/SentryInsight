@@ -1418,6 +1418,14 @@
       "run_id": "52875575707",
       "stage": "request_finished",
       "token": "99972edde4047889fb24fec40b05ae78"
+    },
+    {
+      "admission_key": "run:52875575707",
+      "at": "2026-12-31T01:09:26.480Z",
+      "binding": "none",
+      "outcome": "published",
+      "run_id": "52875575707",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
