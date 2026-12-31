@@ -1379,6 +1379,15 @@
       "outcome": "published",
       "run_id": "52874236210",
       "stage": "completed"
+    },
+    {
+      "admission_key": "run:52875575707",
+      "at": "2026-12-31T01:05:18.147Z",
+      "binding": "none",
+      "event": "workflow_dispatch",
+      "run_attempt": "1",
+      "run_id": "52875575707",
+      "stage": "admitted"
     }
   ],
   "schema_version": 2,
