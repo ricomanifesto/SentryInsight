@@ -734,7 +734,7 @@
     "publication/test/core.test.js": "cf7f5c1aab3f4e793c2779923ba8c0d4cbe4623b6ee6e5b50af6f72df5ea62db",
     "publication/test/delivery.test.js": "3d2f799ee9c0ed202a11289717158acc576945da37cd832c35e36b2eabe068eb",
     "publication/test/effect-engine.test.js": "6dfb356bf3c0cc71df27be8ae607d4fe5458860c776d1aa97f6a09f9d536e420",
-    "publication/test/git-time-limit.test.js": "df9c75938b094d83f73dfc9dd26200ea627a76043d7a007e760e5ab23060d3e7",
+    "publication/test/git-time-limit.test.js": "b29109293687b694e98c5cb79d7edb4bb08da4cb5de406def5c41ef605700d8c",
     "publication/test/helpers.js": "a2eb97e245138f67f9304dee000e0a73bed0185d391957dc2e3fdc97190eecbc",
     "publication/test/proof-time-limit.test.js": "8568c74aa2186b085d5760ec4d062af6167e7e387c0ee3ed89de355c209fd4ed",
     "publication/test/publisher.test.js": "404016554e140fb00059ba9706f42f1ed52216d5ce392f0e1a9cfd3b8c2778bb",

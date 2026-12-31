@@ -30,7 +30,7 @@ PINNED_ARTIFACTS: dict[str, tuple[Path, str]] = {
     ),
     "contract": (
         REPO_ROOT / "contracts" / "portfolio-primitives-v6.json",
-        "d12544e80ee71413cff52bba186e2de4f0c43b00a85b6941368ef12fefaef1ae",
+        "c518d07faafb38b0e3bd7ce85da5014277655319019e25ce3b92a4a1387e6ffc",
     ),
 }
 

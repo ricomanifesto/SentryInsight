@@ -42,6 +42,11 @@ async function eventually(check, attempts = 200) {
 const running = (text) => childProcess.execFileSync('ps', ['-axww', '-o', 'pid,command'], { encoding: 'utf8' })
   .split('\n').filter((line) => line.includes(text));
 
+// A container without an init process keeps an ended process listed as a zombie.
+const hasEnded = (pid) => /^(Z.*)?$/.test(
+  childProcess.spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim(),
+);
+
 const failure = (run) => {
   try {
     run();
@@ -174,14 +179,7 @@ test('a push that lands although the client was cut off counts as pushed, and it
     hookPid = Number(fs.readFileSync(pidFile, 'utf8'));
     assert.equal(error, null);
     assert.equal(tip(), second);
-    const waiting = () => {
-      try {
-        return process.kill(hookPid, 0);
-      } catch {
-        return false;
-      }
-    };
-    assert.ok(await eventually(() => !waiting()), 'the remote side of the push is still running');
+    assert.ok(await eventually(() => hasEnded(hookPid)), 'the remote side of the push is still running');
   }
 });
 

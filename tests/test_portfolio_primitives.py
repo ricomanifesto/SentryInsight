@@ -22,7 +22,7 @@ from src.core.article_policy import is_virtual_event_promotion
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / "contracts" / "portfolio-primitives-v6.json"
 VERIFIER_PATH = REPO_ROOT / "contracts" / "portfolio_primitives_verifier_v6.py"
-CONTRACT_SHA256 = "d12544e80ee71413cff52bba186e2de4f0c43b00a85b6941368ef12fefaef1ae"
+CONTRACT_SHA256 = "c518d07faafb38b0e3bd7ce85da5014277655319019e25ce3b92a4a1387e6ffc"
 VERIFIER_SHA256 = "0a69d626c26b20d18127b1552222bc4e346aef809d01f6b909c28ad7f0540479"
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
 
