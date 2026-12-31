@@ -11,6 +11,10 @@ from typing import Protocol
 
 from .retry_policy import DISPOSITIONS, MAX_ATTEMPTS
 
+# The command gives its Git commands 150 seconds in total and then ends them.
+# Stopping the command earlier would leave a running Git command behind.
+ADMISSION_TIMEOUT_SECONDS = 180
+
 
 class AttemptBudgetError(RuntimeError):
     def __init__(self):
@@ -164,7 +168,7 @@ class AdmissionAttemptBudget:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
-                timeout=60,
+                timeout=ADMISSION_TIMEOUT_SECONDS,
                 check=True,
             )
             if len(completed.stdout) > 4096:

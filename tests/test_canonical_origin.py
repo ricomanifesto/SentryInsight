@@ -650,8 +650,8 @@ def test_a_workflow_step_remembers_a_refusal_through_a_later_outage(
     def run(name: str, answers: list[Answer]) -> tuple[int, list[bytes]]:
         for side, given in (("primary", answers), ("mirror", [503])):
             for artifact in (
-                "portfolio-primitives-v5.json",
-                "portfolio-primitives-verifier-v5.py",
+                "portfolio-primitives-v6.json",
+                "portfolio-primitives-verifier-v6.py",
                 "reporting-identity-v1.json",
                 "reporting-identity-verifier-v1.py",
             ):

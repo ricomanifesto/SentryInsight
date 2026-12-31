@@ -396,6 +396,7 @@ export interface CreateAdmissionOptions {
   readonly sleep?: SleepFn;
   readonly now?: NowFn;
   readonly monotonic?: MonotonicNowFn;
+  readonly git?: GitClient;
   readonly gitEnv?: NodeJS.ProcessEnv;
   readonly hooks?: {
     beforeClaim?: () => Promise<void> | void;
@@ -426,7 +427,7 @@ export function createAdmission(options: CreateAdmissionOptions) {
     });
   }
 
-  const git = createGit(repoRoot, { env: gitEnv });
+  const git = options.git ?? createGit(repoRoot, { env: gitEnv });
   const store = createStore({
     git,
     remote,

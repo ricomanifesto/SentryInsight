@@ -2,9 +2,15 @@ import { Effect, Schedule, Schema } from "effect";
 
 import { buildArtifactTree, extractPayload } from "./artifact";
 import { inventoryOfDir, sha256 } from "./canonical";
+import { CommandStopped } from "./command";
 import { PublicationState, SiteConfig, ConsumerConfig, loadSiteConfig } from "./config";
-import { PublisherError, errorMessage, isCompareAndSetLost } from "./errors";
-import { createGit } from "./git";
+import {
+  CompareAndSetLost,
+  PublisherError,
+  errorMessage,
+  isCompareAndSetLost,
+} from "./errors";
+import { GitClient, createGit } from "./git";
 import {
   FetchUrlFn,
   ProofResult,
@@ -108,6 +114,9 @@ const TERMINAL_DELIVERY = new Set([
   "superseded",
 ]);
 const MAX_ADVANCE_ATTEMPTS = 5;
+// Git time that has to be left before a send: one command at its limit and the
+// rest of the record.
+const SEND_RECORD_RESERVE_MS = 60_000;
 
 export interface ArtifactHistoryEntry {
   readonly commit: string;
@@ -162,6 +171,8 @@ export interface CreatePublisherOptions {
   readonly sleep?: SleepFn;
   readonly now?: NowFn;
   readonly monotonic?: MonotonicNowFn;
+  // One client per run, so that all its commands share one time limit.
+  readonly git?: GitClient;
   readonly gitEnv?: NodeJS.ProcessEnv;
   readonly hooks?: PublisherHooks;
   readonly log?: (message: string) => void;
@@ -188,7 +199,7 @@ export function createPublisher(options: CreatePublisherOptions) {
     log = () => {},
   } = options;
 
-  const git = createGit(repoRoot, { env: gitEnv });
+  const git = options.git ?? createGit(repoRoot, { env: gitEnv });
   const branch = config.artifact_branch;
   const store = createStore({
     git,
@@ -548,6 +559,12 @@ export function createPublisher(options: CreatePublisherOptions) {
         if (!dispatch) {
           throw new PublisherError({ message: "dispatch callback is not configured" });
         }
+        // A send that cannot be recorded would be sent again by the next run.
+        if (git.timeLeftMs() < SEND_RECORD_RESERVE_MS) {
+          throw new PublisherError({
+            message: "not sent: too little Git time is left to record it",
+          });
+        }
         await dispatch(consumer, payload);
       } catch (error) {
         failed = true;
@@ -649,7 +666,11 @@ export function createPublisher(options: CreatePublisherOptions) {
     });
     if (hooks.beforeArtifactPush) await hooks.beforeArtifactPush();
     if (built.descriptor.kind === "release") requireAuthorizedSource(sourceRevision);
-    git.pushBranch(remote, commit, branch, ctx.tip);
+    const tip = git.pushBranch(remote, commit, branch, ctx.tip);
+    if (tip !== commit) {
+      // Production serves the later release, so this one can no longer be proved.
+      throw new CompareAndSetLost(`${branch} already moved on to ${tip}`);
+    }
     if (hooks.afterArtifactPush) await hooks.afterArtifactPush();
     await record([
       {
@@ -918,6 +939,8 @@ export function createPublisher(options: CreatePublisherOptions) {
         try {
           built = await stagePayload(sourceRevision, publication);
         } catch (error) {
+          // A command that was cut off says nothing about the source.
+          if (error instanceof CommandStopped) throw error;
           const reason = errorMessage(error);
           await record([
             { stage: "rejected", source_revision: sourceRevision, reason },

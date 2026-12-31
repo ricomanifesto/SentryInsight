@@ -1,4 +1,3 @@
-import childProcess from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +9,7 @@ import {
   findAdmissionReport,
 } from "./admission";
 import { canonicalJson, sha256 } from "./canonical";
+import { runCommand } from "./command";
 import {
   ConsumerConfig,
   PublicationState,
@@ -27,6 +27,8 @@ import { PROFILE, PROFILE_SHA256 } from "./verification-budget";
 
 const REMOTE = "origin";
 const FETCH_TIMEOUT_MS = 30000;
+// The largest site builds in under 20 seconds.
+export const PAYLOAD_BUILD_LIMIT_MS = 120_000;
 export const MAX_FETCH_BYTES = 10 * 1024 * 1024;
 const REPORT_PATHS: Record<string, string> = {
   SentryInsight: "index.md",
@@ -154,7 +156,7 @@ function buildPayloadWith(
     );
     scratchDirs.push(scratch);
     const [program, ...args] = config.payload_builder;
-    const result = childProcess.spawnSync(
+    const result = runCommand(
       program,
       [
         ...args,
@@ -167,11 +169,16 @@ function buildPayloadWith(
         "--receipts",
         path.join(scratch, "receipts"),
       ],
-      { cwd: repoRoot, env: payloadEnvironment(repoRoot), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      {
+        name: "payload build",
+        timeoutMs: PAYLOAD_BUILD_LIMIT_MS,
+        cwd: repoRoot,
+        env: payloadEnvironment(repoRoot),
+      },
     );
     if (result.status !== 0) {
       throw new CliError({
-        message: `payload build failed: ${String(result.stderr || result.error || "").trim().split("\n").slice(-3).join(" | ")}`,
+        message: `payload build failed: ${result.stderr.toString("utf8").trim().split("\n").slice(-3).join(" | ")}`,
       });
     }
     const pointer = JSON.parse(
@@ -338,6 +345,7 @@ export function runCli(cliOptions: RunCliOptions = {}): Promise<void> {
             remote: REMOTE,
             config,
             consumer: config.site,
+            git,
             fetchUrl,
             findRecoveredReport: async (key, admitted) => {
               git.run([
@@ -526,6 +534,7 @@ export function runCli(cliOptions: RunCliOptions = {}): Promise<void> {
           repoRoot,
           remote: REMOTE,
           config,
+          git,
           buildPayload,
           fetchUrl,
           dispatch: dispatchRelease,

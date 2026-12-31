@@ -1,13 +1,20 @@
-import childProcess from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { Effect } from "effect";
 
 import { assertRelativePath } from "./canonical";
-import { CompareAndSetLost } from "./errors";
+import { CommandStopped, runCommand } from "./command";
+import { CompareAndSetLost, errorMessage } from "./errors";
 import { runEffectSync, withTempDir } from "./runtime";
 
 export { CompareAndSetLost };
+
+// Network commands usually take about a second. The slowest full clone in the
+// publishing jobs took 24.
+export const GIT_COMMAND_LIMIT_MS = 45_000;
+// All Git commands of one client together. Two live checks, the sends and this
+// have to fit the publishing job.
+export const GIT_TOTAL_LIMIT_MS = 150_000;
 
 export interface GitRunOptions {
   readonly input?: string | Buffer;
@@ -43,50 +50,71 @@ export interface GitClient {
   isAncestor(ancestor: string, descendant: string): boolean;
   commitDate(revision: string): string;
   commitFiles(files: Map<string, Buffer | Uint8Array | string> | Iterable<[string, Buffer | Uint8Array | string]>, options: CommitFilesOptions): string;
-  pushBranch(remote: string, commit: string, branch: string, expected: string | null): void;
+  // Returns the tip, which is a later commit when another writer built on this one.
+  pushBranch(remote: string, commit: string, branch: string, expected: string | null): string;
   readBlobs(oids: ReadonlyArray<string>): Array<Buffer>;
+  timeLeftMs(): number;
 }
 
 export function createGit(
   repoRoot: string,
-  options: { readonly env?: NodeJS.ProcessEnv } = {},
+  options: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly commandLimitMs?: number;
+    readonly totalLimitMs?: number;
+  } = {},
 ): GitClient {
   const env = options.env ?? process.env;
+  const commandLimitMs = options.commandLimitMs ?? GIT_COMMAND_LIMIT_MS;
+  const totalLimitMs = options.totalLimitMs ?? GIT_TOTAL_LIMIT_MS;
+  let spentMs = 0;
+  const timeLeftMs = () => totalLimitMs - spentMs;
+
+  function runLimited(
+    args: ReadonlyArray<string>,
+    opts: Pick<GitRunOptions, "input" | "extraEnv">,
+  ) {
+    const name = `git ${args[0]}`;
+    const timeoutMs = Math.ceil(Math.min(commandLimitMs, timeLeftMs()));
+    if (timeoutMs <= 0) {
+      throw new CommandStopped(
+        `${name} was not started: this run has used its ${totalLimitMs / 1000} seconds for Git`,
+        false,
+      );
+    }
+    const startedAt = performance.now();
+    try {
+      return runCommand("git", args, {
+        name,
+        timeoutMs,
+        cwd: repoRoot,
+        env: { ...env, ...opts.extraEnv },
+        input: opts.input,
+        maxBuffer: 512 * 1024 * 1024,
+      });
+    } finally {
+      spentMs += performance.now() - startedAt;
+    }
+  }
 
   function run(
     args: ReadonlyArray<string>,
     opts: GitRunOptions = {},
   ): string | Buffer | null {
-    const {
-      input,
-      encoding = "utf8",
-      extraEnv = {},
-      allowFailure = false,
-    } = opts;
-    const result = childProcess.spawnSync("git", args, {
-      cwd: repoRoot,
-      env: { ...env, ...extraEnv },
-      input,
-      encoding: encoding === "buffer" ? undefined : encoding,
-      maxBuffer: 512 * 1024 * 1024,
-    });
+    const { encoding = "utf8", allowFailure = false } = opts;
+    const result = runLimited(args, opts);
     if (result.status !== 0) {
       if (allowFailure) return null;
-      const stderr = Buffer.isBuffer(result.stderr)
-        ? result.stderr.toString("utf8")
-        : String(result.stderr ?? "");
+      const stderr = result.stderr.toString("utf8");
       const error = new Error(
-        `git ${args.join(" ")} failed: ${String(stderr || result.error || "").trim()}`,
+        `git ${args.join(" ")} failed: ${stderr.trim()}`,
       ) as Error & { stderr?: string };
       error.stderr = stderr;
       throw error;
     }
-    if (encoding === "buffer") {
-      return Buffer.isBuffer(result.stdout)
-        ? result.stdout
-        : Buffer.from(result.stdout ?? "");
-    }
-    return String(result.stdout ?? "").trim();
+    return encoding === "buffer"
+      ? result.stdout
+      : result.stdout.toString("utf8").trim();
   }
 
   const git: GitClient = {
@@ -195,28 +223,43 @@ export function createGit(
     },
     pushBranch(remote, commit, branch, expected) {
       const lease = `--force-with-lease=refs/heads/${branch}:${expected || ""}`;
-      const result = run(
-        [
-          "push",
-          "--quiet",
-          "--porcelain",
-          lease,
-          remote,
-          `${commit}:refs/heads/${branch}`,
-        ],
-        { allowFailure: true },
-      );
-      if (result === null) {
-        const listed = run(["ls-remote", remote, `refs/heads/${branch}`]) as string;
-        const current = listed.split(/\s+/)[0] || null;
-        if (current === commit) return;
-        if (current !== (expected || null)) {
-          throw new CompareAndSetLost(
-            `${branch} moved on the remote (expected ${expected || "absent"}, found ${current || "absent"})`,
-          );
-        }
-        throw new Error(`push of ${branch} to ${remote} failed`);
+      let stopped: CommandStopped | null = null;
+      try {
+        const pushed = run(
+          [
+            "push",
+            "--quiet",
+            "--porcelain",
+            lease,
+            remote,
+            `${commit}:refs/heads/${branch}`,
+          ],
+          { allowFailure: true },
+        );
+        if (pushed !== null) return commit;
+      } catch (error) {
+        if (!(error instanceof CommandStopped) || !error.started) throw error;
+        stopped = error;
       }
+      // A failed push may still have landed, and another writer may already have
+      // built on it. Taking that for a lost race would record it twice.
+      let current: string | null;
+      try {
+        current = git.fetchBranch(remote, branch);
+        if (current !== null && git.isAncestor(commit, current)) return current;
+      } catch (error) {
+        throw new Error(
+          `push of ${branch} to ${remote} failed and its outcome is unknown: ${errorMessage(error)}`,
+        );
+      }
+      if (current !== (expected || null)) {
+        throw new CompareAndSetLost(
+          `${branch} moved on the remote (expected ${expected || "absent"}, found ${current || "absent"})`,
+        );
+      }
+      throw new Error(
+        `push of ${branch} to ${remote} failed${stopped ? `: ${stopped.message}, and it had not landed` : ""}`,
+      );
     },
     readBlobs(oids) {
       if (oids.length === 0) return [];
@@ -240,6 +283,7 @@ export function createGit(
       }
       return blobs;
     },
+    timeLeftMs,
   };
   return git;
 }

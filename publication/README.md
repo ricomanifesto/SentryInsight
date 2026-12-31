@@ -65,6 +65,20 @@ Both `publication-state` and `publication-admission` automatically seal
 historical records into content-verified `segments/*.json` chunks
 (`schema_version: 2`) once the active `state.json` tail exceeds 200 records.
 
+Each Git command may take 45 seconds and all Git commands of one run 150; a
+payload build may take two minutes. The publisher ends a command that reaches
+its limit together with the helpers it started. It never reads such a command
+as an absent file, a negative answer or a rejected source. When a push is cut
+off or fails, the publisher asks the remote: a commit that landed counts as
+pushed, even if another writer already built on it. If the remote does not
+answer, the run reports the outcome as unknown and the next run reads what is
+there. The publisher sends a release only while a minute of Git time is left to
+record it; otherwise the next run sends it.
+
+These limits need a running publisher. If something else ends the publisher, a
+Git command it started can go on. A caller that limits an admission command has
+to allow it more than 150 seconds.
+
 A rollback targets a release commit that was proved serving and never
 attested as a provider failure. Repeating a rollback that is already the tip
 is a no-op.
@@ -130,5 +144,6 @@ node publication/build.mjs --typecheck
 node --test --test-concurrency=1 publication/test/*.test.js
 ```
 
-The tests use temporary local repositories and a file-transport remote; they
-make no network calls and require no runtime `node_modules`.
+The tests use temporary local repositories, a file-transport remote and a local
+server that never answers. They make no outside network calls and require no
+runtime `node_modules`.
