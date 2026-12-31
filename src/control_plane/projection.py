@@ -60,7 +60,7 @@ URL_ENV = "CONTROL_PLANE_URL"
 TOKEN_ENV = "CONTROL_PLANE_TOKEN"
 MAX_FILE_BYTES = 4 * 1024 * 1024
 RETRY_DELAYS = (2.0, 8.0)
-# Report outcomes from the workflow; only these two leave a run to record.
+# Workflow outcomes that always leave a run to record; see plan_run for the rest.
 OUTCOMES = {"published": "succeeded", "failed": "failed", "cancelled": "failed"}
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
@@ -300,6 +300,9 @@ def plan_run(
     if run_snapshot.get("schema") != SNAPSHOT_SCHEMA:
         raise ProjectionError("run snapshot schema unsupported")
     outcome = OUTCOMES.get(workflow_outcome)
+    if workflow_outcome == "not-published" and run_snapshot.get("status") == "failed":
+        # Admission settled, so later runs may start, but this run still failed.
+        outcome = "failed"
     if outcome is None or not run_snapshot.get("articles"):
         return None
     source_revision = f"actions:{run_id}:{run_attempt}"

@@ -658,10 +658,11 @@ jobs:
           exit 1
 
       # The outcome is recorded whenever generation started and the run is
-      # still able to report it. A conclusive post-response candidate
-      # validation rejection settles the admission as not-published without
-      # publishing; a cancelled, uncertain, transport, budget, publication, or
-      # unclassified failure keeps the admission unresolved until a report is
+      # still able to report it. A failure settles the admission as
+      # not-published without publishing when every report and repair request was
+      # answered and rejected by validation, refused by the provider, or never
+      # sent; a cancelled, uncertain, budget, publication, or unclassified
+      # failure keeps the admission unresolved until a report is
       # recovered or an operator readmits; a runner lost mid-generation
       # likewise leaves the admission uncertain.
       - name: Record generation outcome

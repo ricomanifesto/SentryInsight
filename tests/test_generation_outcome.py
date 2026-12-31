@@ -15,7 +15,7 @@ import yaml
 from scripts.export_failure_receipt import main as export_failure_receipt_main
 from src.core.failure_receipt import (
     MAX_ATTEMPT_LINES,
-    is_conclusive_validation_rejection,
+    is_conclusive_failure,
     make_receipt,
     resolve_generation_outcome,
     write_receipt,
@@ -270,7 +270,7 @@ def test_conclusive_post_response_validation_rejections_map_to_not_published(
     )
     path = tmp_path / "outcome.json"
     write_receipt(path, receipt)
-    assert is_conclusive_validation_rejection(
+    assert is_conclusive_failure(
         receipt,
         admission_key=_IDENTITY_ENV["SENTRYINSIGHT_ADMISSION_KEY"],
         run_id=_IDENTITY_ENV["GITHUB_RUN_ID"],
@@ -445,6 +445,80 @@ def test_uncertain_infrastructure_and_repair_failures_stay_unresolved(
     ), label
 
 
+def _before_any_request(stage: str, codes: list[str], **changes) -> dict:
+    kwargs = {
+        "request": {**_request("not_sent", attempts=0), "request_sha256": None},
+        "attempts": [],
+        "field": None,
+        "finding_index": None,
+        **changes,
+    }
+    return _receipt_for(stage=stage, codes=codes, **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("stage", "codes"),
+    [
+        ("fetch", ["feed_fetch_failed"]),
+        ("fetch", ["feed_url_missing"]),
+        ("source_review", ["conflicting_source_metadata"]),
+        ("source_review", ["review_packet_write_failed"]),
+        ("analysis", ["analysis_failed", "input_budget_exceeded"]),
+    ],
+)
+def test_failures_before_any_report_request_are_conclusive(stage, codes):
+    assert is_conclusive_failure(_before_any_request(stage, codes))
+    # The same failure says nothing about a request that was made.
+    for state in ("reserved", "uncertain", "response_received"):
+        for attempts in (0, 1):
+            request = _request(state, attempts=attempts)
+            made = _before_any_request(stage, codes, request=request)
+            assert not is_conclusive_failure(made)
+
+
+@pytest.mark.parametrize(
+    ("stage", "codes"),
+    [
+        ("analysis", ["analysis_failed", "request_budget_unresolved"]),
+        ("analysis", ["analysis_failed", "analysis_exception"]),
+        ("site_publication", ["publication_recovery_required"]),
+        ("source_review", ["not_a_known_code"]),
+    ],
+)
+def test_other_failures_without_a_recorded_request_stay_unresolved(stage, codes):
+    assert not is_conclusive_failure(_before_any_request(stage, codes))
+
+
+@pytest.mark.parametrize(
+    "codes",
+    [
+        ["analysis_failed", "request_budget_unresolved"],
+        ["analysis_failed", "analysis_exception"],
+        ["analysis_failed", "model_identity_mismatch"],
+    ],
+)
+def test_a_refusal_with_another_failure_stays_unresolved(codes):
+    refused = {**_request("permanent_rejection"), "unprocessed": True}
+    attempts = [_attempt(1)]
+    kwargs = {"stage": "analysis", "request": refused, "attempts": attempts}
+    assert is_conclusive_failure(
+        _receipt_for(codes=["analysis_failed", "model_request_failed"], **kwargs)
+    )
+    assert not is_conclusive_failure(_receipt_for(codes=codes, **kwargs))
+
+
+def test_a_refusal_not_marked_unprocessed_stays_unresolved():
+    refused = {**_request("permanent_rejection"), "http_status": 404}
+    codes = ["analysis_failed", "model_request_failed"]
+    for request, conclusive in (
+        ({**refused, "unprocessed": True}, True),
+        ({**refused, "unprocessed": False}, False),
+        (refused, False),
+    ):
+        receipt = _receipt_for(stage="analysis", codes=codes, request=request)
+        assert is_conclusive_failure(receipt) is conclusive
+
+
 def test_missing_unexported_invalid_or_mismatched_receipt_stays_unresolved(tmp_path):
     receipt = _receipt_for()
     path = tmp_path / "outcome.json"
@@ -486,7 +560,7 @@ def test_missing_unexported_invalid_or_mismatched_receipt_stays_unresolved(tmp_p
     # Tampered receipt fails canonical validation.
     tampered = dict(receipt)
     tampered["extra"] = "forged"
-    assert not is_conclusive_validation_rejection(tampered)
+    assert not is_conclusive_failure(tampered)
 
 
 def test_standard_workflow_outcome_branches_are_preserved():
@@ -638,8 +712,32 @@ def _run_record_outcome_step(
     )
 
 
-def test_workflow_record_outcome_step_settles_conclusive_validation_rejection(
-    tmp_path, monkeypatch
+@pytest.mark.parametrize(
+    "failure",
+    [
+        {
+            "stage": "reporting_identity",
+            "codes": ["invalid_reporting_field_count"],
+            "field": "Reporting",
+            "finding_index": 14,
+        },
+        {
+            "stage": "analysis",
+            "codes": ["analysis_failed", "model_request_failed"],
+            "field": None,
+            "finding_index": None,
+            "request": {
+                **_request("permanent_rejection"),
+                "http_status": 404,
+                "provider_code": 404,
+                "unprocessed": True,
+            },
+        },
+    ],
+    ids=["answer_rejected", "request_refused"],
+)
+def test_workflow_record_outcome_step_settles_conclusive_failure(
+    tmp_path, monkeypatch, failure
 ):
     repo, remote, revision = _init_admission_workspace(tmp_path)
     event_path = tmp_path / "event.json"
@@ -686,10 +784,7 @@ def test_workflow_record_outcome_step_settles_conclusive_validation_rejection(
     raw_receipt = runner_temp / "sentryinsight-failure.json"
     exported_receipt = runner_temp / "failure-diagnostics" / "outcome.json"
     receipt = _receipt_for(
-        stage="reporting_identity",
-        codes=["invalid_reporting_field_count"],
-        field="Reporting",
-        finding_index=14,
+        **failure,
         environ={
             "GITHUB_RUN_ID": "101",
             "GITHUB_RUN_ATTEMPT": "1",

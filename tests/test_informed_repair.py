@@ -23,7 +23,12 @@ from src.core.exploitation_prompt import (
     ANALYSIS_SYSTEM_PROMPT,
     build_exploitation_prompt,
 )
-from src.core.failure_receipt import MAX_BYTES, make_receipt, validate_receipt
+from src.core.failure_receipt import (
+    MAX_BYTES,
+    is_conclusive_failure,
+    make_receipt,
+    validate_receipt,
+)
 from src.core.openrouter_client import (
     OpenRouterClient,
     OpenRouterError,
@@ -722,6 +727,125 @@ def test_a_wait_that_passes_the_total_time_stops_repair(monkeypatch):
     assert outcome.artifact is None
 
 
+def settles(outcome) -> bool:
+    """Whether a run that failed with this repair outcome holds no later run."""
+    assert outcome.error is not None
+    state = {
+        "status": "failed",
+        "failure": {"stage": "report_artifact", "codes": ["artifact_rejected"]},
+        "repair_attempts": list(outcome.attempts),
+    }
+    request = {
+        "state": "response_received",
+        "attempts": 1,
+        "limit": 3,
+        "http_status": 200,
+    }
+    receipt = make_receipt(state, request=request, environ={})
+    # Run history has a fixed schema and must not see the receipt's own field.
+    history = build_run_snapshot(state)["attempts"]
+    assert all("unprocessed" not in line for line in history)
+    assert len(history) == len(receipt["attempts"])
+    return is_conclusive_failure(receipt)
+
+
+@pytest.mark.parametrize(
+    "responses",
+    [
+        [rate_limit(status=404)],
+        [rate_limit(3)],
+        [rate_limit(3600)],
+        [still_invalid, rate_limit(status=402)],
+    ],
+)
+def test_a_refused_repair_settles_the_run(monkeypatch, responses):
+    outcome, _budget, spans = scheduled_repair(monkeypatch, responses)
+    assert spans and settles(outcome)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        rate_limit(3, envelope=False),
+        httpx.Response(502, json={"error": {"code": 400}}),
+        rate_limit(3, status=502),
+        httpx.Response(200, json={"error": {"code": 502}}),
+        httpx.Response(404, json={"error": {"code": 404}, "usage": {}}),
+        httpx.Response(
+            200,
+            json={
+                "model": MODEL.removeprefix("openrouter/"),
+                "choices": [
+                    {"finish_reason": "length", "message": {"content": "partial"}}
+                ],
+            },
+        ),
+    ],
+)
+def test_a_repair_that_may_have_run_stays_unresolved(monkeypatch, response):
+    outcome, _budget, spans = scheduled_repair(monkeypatch, [response])
+    assert spans and not settles(outcome)
+
+
+def test_an_unclassified_repair_error_stays_unresolved(monkeypatch):
+    plan, keys, results = world()
+    stub = install(monkeypatch, [RuntimeError("unknown")])
+    outcome = run(results, two_findings(keys, Severity="urgent"), plan)
+    assert len(stub.calls) == 1
+    assert outcome.attempts[-1]["outcome"] == "repair_request_failed"
+    assert not settles(outcome)
+
+
+def test_a_later_refusal_does_not_settle_an_uncertain_repair(monkeypatch):
+    outcome, _budget, spans = scheduled_repair(
+        monkeypatch, [rate_limit(3, envelope=False), rate_limit(status=404)]
+    )
+    assert len(spans) == 2 and not settles(outcome)
+
+
+def test_a_repair_with_no_time_left_to_send_settles_the_run(monkeypatch):
+    # Every answer is unusable. The next request would start with 25 seconds left.
+    outcome, _budget, spans = scheduled_repair(
+        monkeypatch, [still_invalid], took=587.5, count=3
+    )
+    assert len(spans) == 2
+    assert outcome.attempts[-1]["outcome"] == "budget_refused"
+    assert settles(outcome)
+
+
+def test_a_repair_that_cannot_start_settles_the_run(monkeypatch):
+    def unsupported(_name):
+        raise ValueError()
+
+    monkeypatch.setattr(report_repair, "validate_model", unsupported)
+    plan, keys, results = world()
+    outcome = run(results, two_findings(keys, Severity="urgent"), plan)
+    assert outcome.attempts[-1]["outcome"] == "budget_refused"
+    assert settles(outcome)
+
+
+def test_a_repair_prompt_over_the_input_limit_settles_the_run(monkeypatch):
+    plan, keys, results = world()
+    stub = install(monkeypatch, [draft([finding(TITLES[0], keys[0])])])
+    duplicated = _duplicated(draft([finding(TITLES[0], keys[0])]))
+    outcome = run(results, duplicated, plan, max_input_tokens=1)
+    assert stub.calls == []
+    assert outcome.attempts[-1]["outcome"] == "budget_refused"
+    assert settles(outcome)
+
+
+@pytest.mark.parametrize("lost", ["reserve", "finish"])
+def test_a_lost_repair_record_stays_unresolved(monkeypatch, lost):
+    async def lose(*_args, **_kwargs):
+        raise RepairBudgetError()
+
+    monkeypatch.setattr(MemoryRepairBudget, lost, lose)
+    outcome, _budget, spans = scheduled_repair(monkeypatch, [rate_limit(status=404)])
+    assert len(spans) == (lost == "finish")
+    assert outcome.attempts[-1]["outcome"] == "budget_refused"
+    assert not settles(outcome)
+
+
 def test_a_wait_is_spent_once(monkeypatch):
     _outcome, _budget, spans = scheduled_repair(
         monkeypatch, [rate_limit(7), still_invalid, fixed]
@@ -1196,3 +1320,4 @@ def test_without_the_production_client_no_repair_is_sent(monkeypatch):
     outcome = run(results, two_findings(keys, Severity="urgent"), plan)
     assert outcome.artifact is None and outcome.dropped_findings == ()
     assert outcome.attempts[-1]["outcome"] == "budget_refused"
+    assert not settles(outcome)

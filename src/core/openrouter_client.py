@@ -22,7 +22,12 @@ from .model_config import uses_paid_backup
 from .report_backup import BACKUP_MODEL, reserve_backup, valid_backup_usage
 from .model_route_provenance import ModelRouteObservation, ModelRoutePurpose
 from .opencode_client import ModelSelection
-from .retry_policy import MAX_ATTEMPTS, MAX_RETRY_DELAY, retry_decision
+from .retry_policy import (
+    MAX_ATTEMPTS,
+    MAX_RETRY_DELAY,
+    is_unprocessed,
+    retry_decision,
+)
 from .paid_verification import active_verification
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
@@ -391,7 +396,7 @@ class OpenRouterClient:
                 ),
             )
         except BaseException:
-            self.last_request["state"] = "uncertain"
+            self.last_request.update(state="uncertain", unprocessed=False)
             self._snapshot()
             raise
 
@@ -455,6 +460,7 @@ class OpenRouterClient:
             json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
         output_limit_recovered = False
+        unprocessed = True
         deadline = (
             time.monotonic() + self.total_timeout
             if self.total_timeout is not None
@@ -689,6 +695,13 @@ class OpenRouterClient:
                     ):
                         disposition = "deferred_rejection"
                 finally:
+                    # One send that may have run marks the whole request.
+                    unprocessed = unprocessed and is_unprocessed(
+                        disposition,
+                        http_status=self.last_request["http_status"],
+                        provider_code=self.last_request["provider_code"],
+                    )
+                    self.last_request["unprocessed"] = unprocessed
                     # Unexpected exceptions and cancellation retain uncertainty.
                     # A lost completion acknowledgement never permits a send.
                     await self._complete_attempt(reservation, disposition, delay)
@@ -857,7 +870,12 @@ class OpenRouterClient:
             state = "uncertain"
             if explicit_transient:
                 state = "retryable_rejection"
-            elif response.status_code in _PERMANENT_CODES or code in _PERMANENT_CODES:
+            elif (
+                response.status_code in _PERMANENT_CODES or code in _PERMANENT_CODES
+            ) and not (
+                isinstance(payload, dict) and payload.keys() & {"choices", "usage"}
+            ):
+                # An error that carries output or usage may still be charged.
                 state = "permanent_rejection"
             message = f"OpenRouter chat completion failed: HTTP {response.status_code}"
             if has_error:

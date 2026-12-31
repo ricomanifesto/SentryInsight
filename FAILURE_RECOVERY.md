@@ -147,8 +147,11 @@ bounded repair, which never reopens that episode:
 | Publication failure after validation | Investigate/recover existing artifacts through the publisher; do not regenerate |
 
 An explicit error envelope permits a bounded policy decision; it is not proof
-that the provider performed no work. This mechanism limits sends and preserves
-uncertainty; it does not claim exactly-once execution inside a provider.
+that the provider performed no work. Only a refusal status (400, 401, 402, 403,
+404, 413, 422, 429 or 503) that the provider's own error code repeats, without
+completion or usage evidence, counts as a request that never ran. This mechanism
+limits sends and preserves uncertainty; it does not claim exactly-once execution
+inside a provider.
 The free-model price ceilings and no-fallback guard remain unchanged. Automatic
 generation, new evaluation requests, token/cost changes and deployment remain
 separate operational decisions.
@@ -156,12 +159,17 @@ separate operational decisions.
 `retry.action` is advisory and uses fixed values: `stop`, `repair_required`,
 `review_required`, `reconcile`, `retry_after`, or `recover_publication`. A report
 validation rejection does not silently become a conclusive publication success:
-when the validated diagnostic receipt proves a post-response candidate
-validation rejection with no uncertain or interrupted repair attempt, the
-workflow records the conclusive non-published outcome (`not-published`) so
-last-good output is preserved without wedging subsequent admissions. Any
-cancelled, in-flight, uncertain, transport, budget, publication, or
-unclassified failure still records `failed`/`cancelled` (`unresolved`). No
+when the validated diagnostic receipt shows that every report and repair request
+was answered and rejected by validation, refused by the provider, or never sent,
+the workflow records the conclusive non-published outcome (`not-published`) so
+last-good output is preserved without wedging subsequent admissions. The run
+itself still fails. When the report request ends without an answer, one send that
+may have run keeps the run unresolved, even when the last send was refused; this
+includes an answer cut off at the output limit. Any cancelled, in-flight, uncertain, publication, or unclassified
+failure, and any lost budget record, still records `failed`/`cancelled`
+(`unresolved`). Article triage requests have their own budget and never hold a
+run. A repeated event for the same settled release is skipped as a duplicate;
+the next scheduled or manual run, or a release with new content, generates. No
 output is published merely because a receipt exists or a provider returned HTTP
 200.
 

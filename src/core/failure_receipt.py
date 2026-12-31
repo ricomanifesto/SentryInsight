@@ -12,6 +12,7 @@ from .retry_policy import REQUEST_STATES, retry_decision
 from .validation_diagnostics import (
     CONTENT_CODES,
     EVIDENCE_CODES,
+    SOURCE_CODES,
     UNKNOWN_CODE,
     sanitize_diagnostic,
 )
@@ -139,6 +140,24 @@ _CONCLUSIVE_ATTEMPT_OUTCOMES = frozenset(
         "blocked_min_findings",
     }
 )
+# Outcomes of a repair that got no answer; each line says if it is known unrun.
+_UNANSWERED_ATTEMPT_OUTCOMES = frozenset({"repair_request_failed", "budget_refused"})
+_REFUSED_REQUEST_CODES = frozenset(
+    {
+        "analysis_failed",
+        "model_provider_unavailable",
+        "model_rate_limited",
+        "model_auth_rejected",
+        "model_request_failed",
+    }
+)
+# Failures that end a run before its first report request.
+_UNREQUESTED_CODES = {
+    "fetch": frozenset({"feed_url_missing", "feed_fetch_failed"}),
+    "source_review": (SOURCE_CODES - CANDIDATE_SOURCE_REJECTION_CODES)
+    | {"review_packet_write_failed"},
+    "analysis": frozenset({"analysis_failed", "input_budget_exceeded"}),
+}
 
 
 class FailureReceiptError(RuntimeError):
@@ -193,6 +212,7 @@ def sanitize_request(value: object) -> dict:
             and 0 <= elapsed <= 86400
             else None
         ),
+        **({"unprocessed": True} if raw.get("unprocessed") is True else {}),
     }
 
 
@@ -236,8 +256,11 @@ def decision_for(status, diagnostic, request, report_generated):
     return advice
 
 
-def sanitize_attempts(value: object) -> list[dict]:
-    """Keep only bounded, allowlisted per-attempt receipt lines; never text or secrets."""
+def sanitize_attempts(value: object, *, receipt: bool = False) -> list[dict]:
+    """Keep only bounded, allowlisted per-attempt receipt lines; never text or secrets.
+
+    Only the receipt keeps ``unprocessed``; run history accepts no extra field.
+    """
     if type(value) is not list:
         return []
     sanitized: list[dict] = []
@@ -268,6 +291,13 @@ def sanitize_attempts(value: object) -> list[dict]:
                 "field": _label(raw.get("field"), _SAFE_FIELD_PATTERN),
                 "outcome": outcome,
                 "request_sha256": _label(raw.get("request_sha256"), r"[a-f0-9]{64}"),
+                **(
+                    {"unprocessed": True}
+                    if receipt
+                    and raw.get("unprocessed") is True
+                    and outcome in _UNANSWERED_ATTEMPT_OUTCOMES
+                    else {}
+                ),
             }
         )
     return sanitized
@@ -330,7 +360,9 @@ def make_receipt(
     identity["source_revision"] = _label(
         env.get("SENTRYINSIGHT_SOURCE_REVISION", env.get("GITHUB_SHA")), r"[a-f0-9]{40}"
     )
-    attempts = [] if started else sanitize_attempts(state.get("repair_attempts"))
+    attempts = (
+        [] if started else sanitize_attempts(state.get("repair_attempts"), receipt=True)
+    )
     dropped = (
         [] if started else sanitize_dropped_findings(state.get("dropped_findings"))
     )
@@ -432,7 +464,47 @@ def finish_receipt(path: Path, state: dict | None) -> None:
     write_receipt(path, make_receipt(state, request=request))
 
 
-def is_conclusive_validation_rejection(
+def _answer_was_rejected(receipt: dict) -> bool:
+    """The model answered and validation refused the answer."""
+    request, retry = receipt["request"], receipt["retry"]
+    diagnostic = receipt["diagnostic"]
+    return (
+        request["state"] == "response_received"
+        and type(request["attempts"]) is int
+        and request["attempts"] >= 1
+        and retry["action"] == "repair_required"
+        and retry["reason"] == "validation_or_configuration_failed"
+        and diagnostic["stage"] in _VALIDATION_REJECTION_STAGES
+        and _VALIDATION_REJECTION_CODES.issuperset(diagnostic["codes"])
+    )
+
+
+def _request_was_refused(receipt: dict) -> bool:
+    """Every send of the report request was refused or never left."""
+    request, diagnostic = receipt["request"], receipt["diagnostic"]
+    return (
+        type(request["attempts"]) is int
+        and request["attempts"] >= 1
+        and request.get("unprocessed") is True
+        and diagnostic["stage"] == "analysis"
+        and _REFUSED_REQUEST_CODES.issuperset(diagnostic["codes"])
+    )
+
+
+def _nothing_was_requested(receipt: dict) -> bool:
+    """The run failed before its first report request was reserved."""
+    request, diagnostic = receipt["request"], receipt["diagnostic"]
+    return (
+        request["state"] == "not_sent"
+        and type(request["attempts"]) is int
+        and request["attempts"] == 0
+        and _UNREQUESTED_CODES.get(diagnostic["stage"], frozenset()).issuperset(
+            diagnostic["codes"]
+        )
+    )
+
+
+def is_conclusive_failure(
     receipt: object,
     *,
     admission_key: str | None = None,
@@ -440,9 +512,11 @@ def is_conclusive_validation_rejection(
     run_attempt: str | None = None,
     source_revision: str | None = None,
 ) -> bool:
-    """Return True only when a validated receipt proves a post-response rejection.
+    """Return True only when a validated receipt accounts for the report and repairs.
 
-    Uncertain, in-flight, transport, budget, publication, configuration, and
+    Each of those requests was answered and rejected by validation, refused by
+    the provider, or never sent. Article triage has its own budget and is not
+    considered. Uncertain, in-flight, budget, publication and
     unclassified failures return False so the admission ledger remains
     unresolved until recovery or explicit operator readmission.
     """
@@ -462,40 +536,22 @@ def is_conclusive_validation_rejection(
 
     if validated["status"] != "failed" or validated["report_generated"] is not False:
         return False
-
-    request = validated["request"]
-    if (
-        request["state"] != "response_received"
-        or type(request["attempts"]) is not int
-        or request["attempts"] < 1
-    ):
-        return False
-
-    retry = validated["retry"]
-    if (
-        retry["action"] != "repair_required"
-        or retry["reason"] != "validation_or_configuration_failed"
-    ):
-        return False
-
     diagnostic = validated["diagnostic"]
-    if type(diagnostic) is not dict:
+    if type(diagnostic) is not dict or not diagnostic["codes"]:
         return False
-    if diagnostic["stage"] not in _VALIDATION_REJECTION_STAGES:
-        return False
-    codes = diagnostic["codes"]
-    if not codes or not all(code in _VALIDATION_REJECTION_CODES for code in codes):
+    if not (
+        _answer_was_rejected(validated)
+        or _request_was_refused(validated)
+        or _nothing_was_requested(validated)
+    ):
         return False
 
     attempts = validated["attempts"]
-    if len(attempts) >= MAX_ATTEMPT_LINES:
-        return False
-    if any(
-        attempt["outcome"] not in _CONCLUSIVE_ATTEMPT_OUTCOMES for attempt in attempts
-    ):
-        return False
-
-    return True
+    return len(attempts) < MAX_ATTEMPT_LINES and all(
+        attempt["outcome"] in _CONCLUSIVE_ATTEMPT_OUTCOMES
+        or attempt.get("unprocessed") is True
+        for attempt in attempts
+    )
 
 
 def resolve_generation_outcome(
@@ -524,7 +580,7 @@ def resolve_generation_outcome(
                 receipt = read_receipt(receipt_path)
             except FailureReceiptError:
                 return "failed"
-            if is_conclusive_validation_rejection(
+            if is_conclusive_failure(
                 receipt,
                 admission_key=admission_key,
                 run_id=run_id,

@@ -18,6 +18,28 @@ REQUEST_STATES = frozenset(
 DISPOSITIONS = REQUEST_STATES.difference({"reserved"})
 
 
+# Statuses that refuse a request before any model runs. A 5xx other than 503, a
+# 408 or an error inside an HTTP 200 answer can also follow work that is charged.
+REFUSAL_STATUSES = frozenset({400, 401, 402, 403, 404, 413, 422, 429, 503})
+
+
+def is_unprocessed(
+    state: str, *, http_status: int | None, provider_code: int | None
+) -> bool:
+    """Whether one send is known never to have run a model.
+
+    This is stricter than being safe to retry. An answered send counts only when
+    the provider's own code confirms a refusal status.
+    """
+    if http_status is None:
+        return state in {"not_sent", "deferred_rejection"}
+    return (
+        state in {"retryable_rejection", "deferred_rejection", "permanent_rejection"}
+        and http_status in REFUSAL_STATUSES
+        and provider_code == http_status
+    )
+
+
 def retry_decision(state: str, *, attempts: int, limit: int, delay: float = 0) -> dict:
     coherent = (
         type(state) is str
