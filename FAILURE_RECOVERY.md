@@ -149,8 +149,9 @@ bounded repair, which never reopens that episode:
 An explicit error envelope permits a bounded policy decision; it is not proof
 that the provider performed no work. Only a refusal status (400, 401, 402, 403,
 404, 413, 422, 429 or 503) that the provider's own error code repeats, without
-completion or usage evidence, counts as a request that never ran. This mechanism limits sends and preserves
-uncertainty; it does not claim exactly-once execution inside a provider.
+completion or usage evidence, counts as a request that never ran. This mechanism
+limits sends and preserves uncertainty; it does not claim exactly-once execution
+inside a provider.
 The free-model price ceilings and no-fallback guard remain unchanged. Automatic
 generation, new evaluation requests, token/cost changes and deployment remain
 separate operational decisions.
@@ -162,9 +163,9 @@ when the validated diagnostic receipt shows that every report and repair request
 was answered and rejected by validation, refused by the provider, or never sent,
 the workflow records the conclusive non-published outcome (`not-published`) so
 last-good output is preserved without wedging subsequent admissions. The run
-itself still fails. One send that may have run keeps the run unresolved, even
-when a later send was refused; this includes an answer cut off at the output
-limit. Any cancelled, in-flight, uncertain, publication, or unclassified
+itself still fails. When the report request ends without an answer, one send that
+may have run keeps the run unresolved, even when the last send was refused; this
+includes an answer cut off at the output limit. Any cancelled, in-flight, uncertain, publication, or unclassified
 failure, and any lost budget record, still records `failed`/`cancelled`
 (`unresolved`). Article triage requests have their own budget and never hold a
 run. A repeated event for the same settled release is skipped as a duplicate;

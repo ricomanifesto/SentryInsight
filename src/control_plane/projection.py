@@ -60,7 +60,7 @@ URL_ENV = "CONTROL_PLANE_URL"
 TOKEN_ENV = "CONTROL_PLANE_TOKEN"
 MAX_FILE_BYTES = 4 * 1024 * 1024
 RETRY_DELAYS = (2.0, 8.0)
-# Report outcomes from the workflow; only these two leave a run to record.
+# Workflow outcomes that always leave a run to record; see plan_run for the rest.
 OUTCOMES = {"published": "succeeded", "failed": "failed", "cancelled": "failed"}
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
