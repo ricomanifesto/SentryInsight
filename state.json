@@ -2070,6 +2070,12 @@
       "run_id": "53157087007",
       "source_revision": "e6a3f3e37504982ad1b6047609e440a787124829",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:e6a3f3e37504982ad1b6047609e440a787124829",
+      "at": "2027-01-01T15:15:13.894Z",
+      "run_id": "53157087007",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
