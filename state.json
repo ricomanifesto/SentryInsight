@@ -1966,6 +1966,17 @@
       "run_id": "53118069582",
       "stage": "request_finished",
       "token": "5478b2aef7d87e9edba81275376ae2c2"
+    },
+    {
+      "admission_key": "digest:5cab280d6e6ed4c65779d2db4fbabb2b86182d26",
+      "at": "2027-01-01T09:22:30.207Z",
+      "max_repairs": 6,
+      "request_sha256": "25b97188801c6b5dfacb58ca956052e72afe1a0486e044bb1ba4da9981732972",
+      "revision": "e00d17e6c8c00244ace34a9d08045d002b1ee37c",
+      "run_id": "53118069582",
+      "slot": 1,
+      "stage": "repair_reserved",
+      "token": "f5ed331a1e6b00988919022ebf152416"
     }
   ],
   "schema_version": 2,
