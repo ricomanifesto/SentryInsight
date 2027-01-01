@@ -1936,6 +1936,12 @@
       "run_id": "53118069582",
       "source_revision": "5cab280d6e6ed4c65779d2db4fbabb2b86182d26",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:5cab280d6e6ed4c65779d2db4fbabb2b86182d26",
+      "at": "2027-01-01T09:17:13.121Z",
+      "run_id": "53118069582",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
