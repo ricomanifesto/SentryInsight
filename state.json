@@ -2015,6 +2015,12 @@
       "run_id": "53137272736",
       "source_revision": "51c5ac75e4ef9bf0c625d516a307d8b6e2944ba9",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:51c5ac75e4ef9bf0c625d516a307d8b6e2944ba9",
+      "at": "2027-01-01T12:18:55.832Z",
+      "run_id": "53137272736",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
