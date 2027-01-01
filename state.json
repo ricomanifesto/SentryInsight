@@ -1990,6 +1990,16 @@
       "slot": 1,
       "stage": "repair_finished",
       "token": "f5ed331a1e6b00988919022ebf152416"
+    },
+    {
+      "admission_key": "digest:5cab280d6e6ed4c65779d2db4fbabb2b86182d26",
+      "at": "2027-01-01T09:24:01.717Z",
+      "binding": "feed-bytes",
+      "digest_content_digest": "3e9cfe5f4cf85c9e79bac9254b16eae341a8a2be44689d9d4bb4ea52a5cc9913",
+      "outcome": "published",
+      "release_key": "a8d5ed248275ae7063001ee8c785f1a92055f655f87bed264e422bf0e18af3d5",
+      "run_id": "53118069582",
+      "stage": "completed"
     }
   ],
   "schema_version": 2,
