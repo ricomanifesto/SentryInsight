@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "as_of_report_date": "2027-01-01",
-  "generated_at": "2027-01-01T15:21:23Z",
+  "as_of_report_date": "2027-01-02",
+  "generated_at": "2027-01-02T03:19:26Z",
   "window_days": 30,
-  "corpus_report_dates": 89,
+  "corpus_report_dates": 90,
   "earliest_report_date": "2026-08-13",
-  "latest_report_date": "2027-01-01",
+  "latest_report_date": "2027-01-02",
   "epistemic_disclosure": "Counts reflect SentryInsight dated reports (one report per UTC report date, the last published that day) and describe what published reports cited rather than real-world vulnerability incidence. Missing UTC dates in a window are listed explicitly and are never treated as zero activity; unmeasured baselines or prior-window comparisons are emitted as null.",
   "current_window": {
-    "start_date": "2026-12-03",
-    "end_date": "2027-01-01",
+    "start_date": "2026-12-04",
+    "end_date": "2027-01-02",
     "report_date_count": 27,
     "missing_date_count": 3,
     "missing_dates": [
@@ -17,20 +17,19 @@
       "2026-12-25",
       "2026-12-26"
     ],
-    "distinct_cve_count": 161,
-    "distinct_cves_per_report_date": 5.96,
-    "mean_cves_per_report_date": 11.26,
-    "recurring_cve_count": 77,
-    "newly_observed_cve_count": 138,
+    "distinct_cve_count": 162,
+    "distinct_cves_per_report_date": 6.0,
+    "mean_cves_per_report_date": 12.15,
+    "recurring_cve_count": 79,
+    "newly_observed_cve_count": 139,
     "unmeasured_reason": null
   },
   "prior_window_comparison": {
-    "start_date": "2026-11-03",
-    "end_date": "2026-12-02",
-    "report_date_count": 23,
-    "missing_date_count": 7,
+    "start_date": "2026-11-04",
+    "end_date": "2026-12-03",
+    "report_date_count": 24,
+    "missing_date_count": 6,
     "missing_dates": [
-      "2026-11-03",
       "2026-11-04",
       "2026-11-12",
       "2026-11-14",
@@ -40,13 +39,13 @@
     ],
     "current_window_missing_date_count": 3,
     "distinct_cve_count": 189,
-    "distinct_cves_per_report_date": 8.22,
-    "mean_cves_per_report_date": 11.7,
+    "distinct_cves_per_report_date": 7.88,
+    "mean_cves_per_report_date": 11.21,
     "comparison_state": "partial_date_coverage",
     "unmeasured_reason": null,
-    "distinct_cve_delta": -28,
-    "distinct_cves_per_report_date_delta": -2.26,
-    "mean_cves_per_report_date_delta": -0.44
+    "distinct_cve_delta": -27,
+    "distinct_cves_per_report_date_delta": -1.88,
+    "mean_cves_per_report_date_delta": 0.94
   },
   "recurring_cves": [
     {
@@ -74,6 +73,30 @@
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/reports/2026-12-15.html#cve-2026-105519"
     },
     {
+      "cve_id": "CVE-2026-19490",
+      "window_report_dates": 5,
+      "total_archive_dates": 7,
+      "first_reported_date": "2026-09-06",
+      "latest_reported_date": "2027-01-02",
+      "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-19490"
+    },
+    {
+      "cve_id": "CVE-2026-90436",
+      "window_report_dates": 5,
+      "total_archive_dates": 7,
+      "first_reported_date": "2026-11-13",
+      "latest_reported_date": "2027-01-02",
+      "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-90436"
+    },
+    {
+      "cve_id": "CVE-2026-107101",
+      "window_report_dates": 5,
+      "total_archive_dates": 5,
+      "first_reported_date": "2026-12-24",
+      "latest_reported_date": "2027-01-02",
+      "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-107101"
+    },
+    {
       "cve_id": "CVE-2026-138442",
       "window_report_dates": 5,
       "total_archive_dates": 5,
@@ -82,28 +105,20 @@
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/reports/2026-12-23.html#cve-2026-138442"
     },
     {
-      "cve_id": "CVE-2026-19490",
+      "cve_id": "CVE-2026-88772",
       "window_report_dates": 4,
-      "total_archive_dates": 6,
-      "first_reported_date": "2026-09-06",
-      "latest_reported_date": "2027-01-01",
-      "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-19490"
+      "total_archive_dates": 8,
+      "first_reported_date": "2026-09-27",
+      "latest_reported_date": "2027-01-02",
+      "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-88772"
     },
     {
-      "cve_id": "CVE-2026-90436",
+      "cve_id": "CVE-2026-88771",
       "window_report_dates": 4,
       "total_archive_dates": 6,
-      "first_reported_date": "2026-11-13",
-      "latest_reported_date": "2027-01-01",
-      "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-90436"
-    },
-    {
-      "cve_id": "CVE-2026-107101",
-      "window_report_dates": 4,
-      "total_archive_dates": 4,
-      "first_reported_date": "2026-12-24",
-      "latest_reported_date": "2027-01-01",
-      "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-107101"
+      "first_reported_date": "2026-09-27",
+      "latest_reported_date": "2027-01-02",
+      "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-88771"
     },
     {
       "cve_id": "CVE-2026-140097",
@@ -112,72 +127,63 @@
       "first_reported_date": "2026-12-11",
       "latest_reported_date": "2026-12-14",
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/reports/2026-12-14.html#cve-2026-140097"
-    },
-    {
-      "cve_id": "CVE-2026-141110",
-      "window_report_dates": 4,
-      "total_archive_dates": 4,
-      "first_reported_date": "2026-12-15",
-      "latest_reported_date": "2026-12-30",
-      "latest_report_url": "https://sentryinsight.ricomanifesto.com/reports/2026-12-30.html#cve-2026-141110"
-    },
-    {
-      "cve_id": "CVE-2026-147577",
-      "window_report_dates": 4,
-      "total_archive_dates": 4,
-      "first_reported_date": "2026-12-11",
-      "latest_reported_date": "2026-12-24",
-      "latest_report_url": "https://sentryinsight.ricomanifesto.com/reports/2026-12-24.html#cve-2026-147577"
     }
   ],
   "newly_observed_cves": [
     {
+      "cve_id": "CVE-2026-113897",
+      "first_reported_date": "2027-01-02",
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 1,
+      "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-113897"
+    },
+    {
       "cve_id": "CVE-2026-132519",
       "first_reported_date": "2027-01-01",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 1,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 2,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-132519"
     },
     {
       "cve_id": "CVE-2026-159194",
       "first_reported_date": "2027-01-01",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 1,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 2,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-159194"
     },
     {
       "cve_id": "CVE-2026-149566",
       "first_reported_date": "2026-12-31",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 2,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 3,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-149566"
     },
     {
       "cve_id": "CVE-2026-160591",
       "first_reported_date": "2026-12-31",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 2,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 3,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-160591"
     },
     {
       "cve_id": "CVE-2026-160621",
       "first_reported_date": "2026-12-31",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 2,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 3,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-160621"
     },
     {
       "cve_id": "CVE-2026-160777",
       "first_reported_date": "2026-12-31",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 2,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 3,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-160777"
     },
     {
       "cve_id": "CVE-2026-94182",
       "first_reported_date": "2026-12-31",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 2,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 3,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-94182"
     },
     {
@@ -232,44 +238,37 @@
     {
       "cve_id": "CVE-2026-149407",
       "first_reported_date": "2026-12-30",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 3,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 4,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-149407"
     },
     {
       "cve_id": "CVE-2026-162355",
       "first_reported_date": "2026-12-30",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 3,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 4,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-162355"
     },
     {
       "cve_id": "CVE-2026-162356",
       "first_reported_date": "2026-12-30",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 3,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 4,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-162356"
     },
     {
       "cve_id": "CVE-2026-162357",
       "first_reported_date": "2026-12-30",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 3,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 4,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-162357"
     },
     {
       "cve_id": "CVE-2026-162358",
       "first_reported_date": "2026-12-30",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 3,
+      "latest_reported_date": "2027-01-02",
+      "window_report_dates": 4,
       "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-162358"
-    },
-    {
-      "cve_id": "CVE-2026-162359",
-      "first_reported_date": "2026-12-30",
-      "latest_reported_date": "2027-01-01",
-      "window_report_dates": 3,
-      "latest_report_url": "https://sentryinsight.ricomanifesto.com/#cve-2026-162359"
     }
   ]
 }
