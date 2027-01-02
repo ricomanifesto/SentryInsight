@@ -9820,6 +9820,17 @@
       "release_key": "730f825ec10e269d8a9c3701e7bce9deeae175a446ee51e50c0fe2103f0b5128",
       "release_ref": "d2cd0f3962a218f3e2eb93af1ab219849c949a78",
       "stage": "serving"
+    },
+    {
+      "at": "2027-01-02T03:24:37.953Z",
+      "kind": "release",
+      "payload_digest": "fd833324c2dc9507c1fbf33cc3450829f789c0e497c3db153f313fdbf7e0a37b",
+      "proof": "on",
+      "release_key": "a82a8e7997f1a552d3a35a89d75eb0d981bb522482c39a9840a849a4d37aaa26",
+      "release_ref": "a3e4e89974b6145715d151b77ba3fbf5d175840c",
+      "source_revision": "f3a6edbded08c6b08cbfabb4d11d0dc460603a84",
+      "stage": "released",
+      "tree_digest": "d5124a04f64b9cfe32bc6f7e19291ae1f1b30cb5c73d74e7eb297706dd43d9c3"
     }
   ],
   "schema_version": 2,
