@@ -10,6 +10,19 @@
       "run_id": "53240705591",
       "stage": "request_reserved",
       "token": "66346b7a0dc5726a93c6aba678d65b89"
+    },
+    {
+      "admission_key": "digest:321dedf97221bd21ed01552d7802d02103cb88ab",
+      "at": "2027-01-02T03:19:24.356Z",
+      "attempt": 1,
+      "disposition": "response_received",
+      "limit": 3,
+      "request_sha256": "6de99226d099a482b9a644843e4f1c7562c3aeac73c3920ed72849ff1ac390d7",
+      "retry_after": 0,
+      "revision": "45be44f8e79dac893aebcba2491550dbf6106076",
+      "run_id": "53240705591",
+      "stage": "request_finished",
+      "token": "66346b7a0dc5726a93c6aba678d65b89"
     }
   ],
   "schema_version": 2,
