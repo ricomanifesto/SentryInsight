@@ -2125,6 +2125,12 @@
       "run_id": "53240705591",
       "source_revision": "321dedf97221bd21ed01552d7802d02103cb88ab",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:321dedf97221bd21ed01552d7802d02103cb88ab",
+      "at": "2027-01-02T03:16:15.183Z",
+      "run_id": "53240705591",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
