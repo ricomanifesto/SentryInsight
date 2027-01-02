@@ -10082,6 +10082,17 @@
       "release_key": "0d9d0aecb9eaacbdc30a63a05c65290d1d48550380a202f7d6867f7bf88479d9",
       "release_ref": "d72fa22c3e8c28051bfa148ab62dcfb052304fca",
       "stage": "serving"
+    },
+    {
+      "at": "2027-01-02T15:23:16.577Z",
+      "kind": "release",
+      "payload_digest": "e9091e3673f82cd72c45f5a0ce48a3d891da8c902aea8b2b3eb5c8e4b173495f",
+      "proof": "on",
+      "release_key": "672c4e750ac5d464773fa3f7fab606ec1f4d2eb2b0f3de70dc42737f160f9bdc",
+      "release_ref": "13630e327f71b9ef9661e519b3773c4631dbebd0",
+      "source_revision": "5e99321f3a41b8f91ccacc45a602155d42099c52",
+      "stage": "released",
+      "tree_digest": "96acadddbf4ab04cc77821b7d9bf1cf65d7a041e5497ceb2e0b04c7d9d8f469c"
     }
   ],
   "schema_version": 2,
