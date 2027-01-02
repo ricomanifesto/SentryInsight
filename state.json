@@ -103,6 +103,12 @@
       "run_id": "53315746611",
       "source_revision": "cfb25de975702e8e85473d874715d8d44baf0cfb",
       "stage": "admitted"
+    },
+    {
+      "admission_key": "digest:cfb25de975702e8e85473d874715d8d44baf0cfb",
+      "at": "2027-01-02T15:14:01.005Z",
+      "run_id": "53315746611",
+      "stage": "invoked"
     }
   ],
   "schema_version": 2,
